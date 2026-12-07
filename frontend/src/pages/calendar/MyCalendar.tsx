@@ -45,7 +45,7 @@ interface Link {
 interface AgendaItem {
   id: string
   source: string
-  kind: 'booking' | 'event' | 'external'
+  kind: 'booking' | 'event' | 'seminar' | 'external'
   title: string
   start: string
   end: string
@@ -110,7 +110,7 @@ export default function MyCalendar() {
     status: 'approved' as const,
     user: { name: i.title },
     purpose: [i.location, i.calendar].filter(Boolean).join(' · '),
-    color: i.kind === 'external' ? i.color : i.kind === 'event' ? 'pink' : 'indigo',
+    color: i.kind === 'external' ? i.color : i.kind === 'event' ? 'pink' : i.kind === 'seminar' ? 'teal' : 'indigo',
     url: i.url,
   }))
 
@@ -126,6 +126,7 @@ export default function MyCalendar() {
         <Group gap={6}>
           <Badge color="indigo" variant="light">{t('agenda.legendBookings')}</Badge>
           <Badge color="pink" variant="light">{t('agenda.legendEvents')}</Badge>
+          <Badge color="teal" variant="light">{t('agenda.legendSeminars')}</Badge>
           {links.data?.map((l) => (
             <Badge key={l.id} color={l.color} variant="light">{l.calendar_name || l.name}</Badge>
           ))}

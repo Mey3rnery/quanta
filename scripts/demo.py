@@ -351,6 +351,36 @@ def seed() -> None:
     ok(joao.post("/gases/requests", json={"lab_id": lmm["id"], "gas": "LN2", "amount": 15, "unit": "L",
                                          "needed_by": at(1, 8), "purpose": "armadilha fria da evaporadora"}))
 
+    # ---------------- seminars on server A
+    def sem_at(days, hour, minute=0):
+        return (datetime.now(TZ) + timedelta(days=days)).replace(hour=hour, minute=minute, second=0, microsecond=0)
+
+    for who, days, title in [("joao", -35, "Kitaev em redes de favo de mel (PRL 2025)"),
+                             ("carla", -21, "Revisão: DFT+U e a escolha de U"),
+                             ("marcos", -7, "Novo protocolo de calibração do SQUID")]:
+        st = sem_at(days, 14)
+        ok(carla.post("/seminars", json={"lab_id": lmm["id"], "kind": "journal_club", "title": title, "speaker_id": ids[who],
+                                         "start": st.isoformat(), "end": (st + timedelta(hours=1)).isoformat(),
+                                         "location": "Sala 104"}))
+    st = sem_at(1, 10)
+    ok(joao.post("/seminars", json={
+        "lab_id": lmm["id"], "kind": "seminar", "title": "Magnetita em filmes finos: da síntese sol-gel ao XRD",
+        "speaker_id": ids["joao"], "start": st.isoformat(), "end": (st + timedelta(minutes=45)).isoformat(),
+        "location": "Sala 210", "online_url": "https://meet.example.org/lmm-seminario",
+        "abstract": "Apresento a síntese de filmes de $\\mathrm{Fe_3O_4}$ por sol-gel e a caracterização por XRD.\n\n"
+                    "A largura dos picos dá o tamanho de cristalito pela equação de Scherrer:\n\n"
+                    "$$D = \\frac{K\\lambda}{\\beta\\cos\\theta}$$\n\n"
+                    "e a magnetização segue $M(T) = M_0\\left[1 - (T/T_C)^{3/2}\\right]$ a baixas temperaturas."}))
+    st = sem_at(6, 16)
+    ok(carla.post("/seminars", json={
+        "lab_id": lmm["id"], "kind": "colloquium", "title": "Spintrônica com materiais 2D", "open": True,
+        "speaker_name": "Profa. Helena Duarte", "speaker_affiliation": "UFY", "start": st.isoformat(),
+        "end": (st + timedelta(hours=1)).isoformat(), "location": "Auditório do Instituto de Física"}))
+    st = sem_at(3, 9)
+    ok(carla.post("/seminars", json={
+        "lab_id": lmm["id"], "kind": "group_meeting", "title": "Reunião do grupo — andamento das amostras",
+        "speaker_id": ids["carla"], "start": st.isoformat(), "end": (st + timedelta(hours=1)).isoformat(), "location": "Sala 104"}))
+
     # ---------------- chat on server A
     carla = client(A, "carla")
     grp = ok(carla.post("/chat/groups", json={

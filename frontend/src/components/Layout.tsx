@@ -33,6 +33,7 @@ import {
   IconMessages,
   IconMail,
   type Icon,
+  IconPresentation,
 } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation } from 'react-router-dom'
@@ -103,6 +104,7 @@ export default function Layout() {
         { to: '/inventory', label: t('nav.inventory'), icon: IconPackage, badge: inv.data ? inv.data.low + inv.data.expired : 0 },
         { to: '/gases', label: t('nav.gases'), icon: IconGasStation, badge: gas.data ? gas.data.attention + gas.data.open_requests : 0 },
         { to: '/compute', label: t('nav.computing'), icon: IconCpu },
+        { to: '/seminars', label: t('nav.seminars'), icon: IconPresentation },
 
       ],
     },

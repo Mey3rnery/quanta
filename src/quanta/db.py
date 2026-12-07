@@ -53,6 +53,7 @@ def import_all_models() -> None:
     from .inventory import models as _inventory  # noqa: F401
     from .gases import models as _gases  # noqa: F401
     from .compute import models as _compute  # noqa: F401
+    from .seminars import models as _seminars  # noqa: F401
 
 
 def make_engine(url: str) -> Engine:

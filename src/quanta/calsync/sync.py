@@ -71,6 +71,12 @@ def desired(db: Session, user: User, settings: Settings) -> dict[str, Item]:
             title=ev["title"] + (" (talvez)" if status == "maybe" else ""), start=start, end=end,
             location=ev.get("location", ""), description=ev.get("description", ""),
             url=ev.get("url") or f"{settings.public_url}/chat/{m.conversation_id}")
+    from ..seminars.api import seminars_for, speaker_label
+
+    for s in seminars_for(db, user, now - timedelta(days=1), now + PUSH_AFTER):
+        out[f"quanta-seminar-{s.id}"] = Item(
+            title=f"{s.title} [{s.lab.code}]", start=s.start, end=s.end, location=s.location or s.online_url,
+            description="\n".join(x for x in (speaker_label(s), s.online_url) if x), url=f"{settings.public_url}/seminars/{s.id}")
     return out
 
 

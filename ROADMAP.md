@@ -128,11 +128,16 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ⬜ Monitoramento de nós (carga, disco, temperatura) usando os medidores
 - ⬜ Registro de simulações no caderno: parâmetros, commit do código, ambiente, seed, hardware
 
-## 6. Agenda do laboratório ⬜
+## 6. Agenda do laboratório ✅ (primeira versão)
 
-- Seminários (apresentador, título, resumo, slides), reuniões de grupo, defesas, eventos
-- Rodízio de apresentadores, lembretes
-- Calendário unificado (reservas + manutenções + seminários), exportação iCal
+- ✅ Seminários, journal clubs, reuniões de grupo, colóquios, defesas, qualificações, minicursos
+- ✅ Apresentador do laboratório ou convidado (nome + instituição); resumo com Markdown e LaTeX;
+  slides e artigos anexados; local e link online
+- ✅ Aviso a todos ao agendar, mudar ou cancelar; lembrete um dia antes
+- ✅ Presença (vou / não vou); seminários abertos a todos do servidor (colóquios, defesas)
+- ✅ Rodízio de apresentadores (quem apresentou há mais tempo vem primeiro)
+- ✅ Entram sozinhos na Minha agenda, no link iCal e nas agendas sincronizadas (Google, Outlook, CalDAV)
+- ⬜ Compartilhar com laboratórios parceiros (federação); gravação e ata da reunião no caderno
 
 ## 7. Dados e medidas ⬜
 

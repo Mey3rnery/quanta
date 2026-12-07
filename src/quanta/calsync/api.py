@@ -226,7 +226,8 @@ def agenda(start: datetime, end: datetime, user: User = Depends(current_user), d
     items = []
     for uid, it in desired(db, user, settings).items():
         if it.end > start and it.start < end:
-            items.append({"id": uid, "source": "quanta", "kind": "booking" if "booking" in uid else "event",
+            kind = "booking" if "booking" in uid else "seminar" if "seminar" in uid else "event"
+            items.append({"id": uid, "source": "quanta", "kind": kind,
                           "title": it.title, "start": it.start, "end": it.end, "location": it.location, "url": it.url})
     links = {link.id: link for link in db.scalars(select(CalendarLink).where(CalendarLink.user_id == user.id))}
     if links:

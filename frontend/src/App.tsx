@@ -17,6 +17,7 @@ import PdfAnnotator from './pages/chat/PdfAnnotator'
 import Inventory, { ByCode, ItemForm, ItemPage } from './pages/inventory/Inventory'
 import Gases, { GasPage } from './pages/gases/Gases'
 import Compute, { ResourcePage } from './pages/compute/Compute'
+import Seminars, { SeminarPage } from './pages/seminars/Seminars'
 import Mail from './pages/mail/Mail'
 import MyCalendar from './pages/calendar/MyCalendar'
 import Users from './pages/admin/Users'
@@ -103,6 +104,8 @@ function AuthedRoutes() {
         <Route path="bookings/remote/:bookingId" element={<RemoteBookingPage />} />
         <Route path="partners/:peerId/equipment/:equipmentId" element={<PartnerEquipmentPage />} />
         <Route path="maintenance" element={<MaintenanceOverview />} />
+        <Route path="seminars" element={<Seminars />} />
+        <Route path="seminars/:seminarId" element={<SeminarPage />} />
         <Route path="compute" element={<Compute />} />
         <Route path="compute/:resourceId" element={<ResourcePage />} />
         <Route path="gases" element={<Gases />} />

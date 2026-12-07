@@ -524,7 +524,9 @@ def start_inventory_worker(app, every_seconds: int = 3600) -> threading.Event:
                 with app.state.sessionmaker() as db:
                     from ..gases.api import check_gases
 
-                    if check_all(db) + check_gases(db):
+                    from ..seminars.api import send_reminders
+
+                    if check_all(db) + check_gases(db) + send_reminders(db, app.state.settings):
                         deliver_pending_emails(app.state.sessionmaker, app.state.settings)
             except Exception as e:
                 log.warning("inventory alerts: %s", e)

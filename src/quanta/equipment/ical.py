@@ -54,7 +54,7 @@ def _dt(d: datetime) -> str:
     return d.strftime("%Y%m%dT%H%M%SZ")
 
 
-def build_ics(bookings: list[Booking], user: User, settings: Settings, host: str, chat_events=()) -> str:
+def build_ics(bookings: list[Booking], user: User, settings: Settings, host: str, chat_events=(), seminars=()) -> str:
     labels = LABEL.get(user.locale, LABEL["en"])
     lines = [
         "BEGIN:VCALENDAR",
@@ -106,6 +106,23 @@ def build_ics(bookings: list[Booking], user: User, settings: Settings, host: str
             f"DESCRIPTION:{_esc(desc)}",
             "END:VEVENT",
         ]
+    for s in seminars:  # lab seminars I attend
+        from ..seminars.api import speaker_label
+
+        desc = "\n".join(x for x in (speaker_label(s), s.online_url, f"{settings.public_url}/seminars/{s.id}") if x)
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:seminar-{s.id}@{host}",
+            f"DTSTAMP:{stamp}",
+            f"DTSTART:{_dt(s.start.astimezone(UTC))}",
+            f"DTEND:{_dt(s.end.astimezone(UTC))}",
+            "STATUS:CONFIRMED",
+            f"SUMMARY:{_esc(f'{s.title} [{s.lab.code}]')}",
+            f"LOCATION:{_esc(s.location or s.online_url)}",
+            f"DESCRIPTION:{_esc(desc)}",
+            f"URL:{settings.public_url}/seminars/{s.id}",
+            "END:VEVENT",
+        ]
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold(line) for line in lines) + "\r\n"
 
@@ -150,7 +167,10 @@ def calendar_feed(
         )
         if datetime.fromisoformat(m.meta["end"]) > now - timedelta(days=90)
     ]
-    body = build_ics(list(db.scalars(stmt)), user, settings, host, chat_events)
+    from ..seminars.api import seminars_for
+
+    seminars = seminars_for(db, user, now - timedelta(days=90), now + timedelta(days=400))
+    body = build_ics(list(db.scalars(stmt)), user, settings, host, chat_events, seminars)
     return Response(
         body,
         media_type="text/calendar; charset=utf-8",

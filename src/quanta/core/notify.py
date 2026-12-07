@@ -103,6 +103,10 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
         "gas.test_overdue": ("[{lab}] Inspeção vencida: {code}", "O teste/inspeção de {code} ({gas}) venceu em {date}. Não use até regularizar."),
         "compute.quota80": ("[{lab}] 80% da cota em {resource}", "{user} já usou {used} de {quota} core-horas este mês em {resource}."),
         "compute.quota100": ("[{lab}] Cota esgotada em {resource}", "{user} usou {used} core-horas este mês em {resource} (cota: {quota})."),
+        "seminar.new": ("[{lab}] Seminário: {title}", "{speaker} — {title}\n{when} · {location}"),
+        "seminar.changed": ("[{lab}] Seminário alterado: {title}", "Novo horário/local: {when} · {location}"),
+        "seminar.cancelled": ("[{lab}] Cancelado: {title}", "O seminário de {when} foi cancelado."),
+        "seminar.reminder": ("[{lab}] Amanhã/hoje: {title}", "{speaker} — {title}\n{when} · {location}"),
         "sensor.recovered": (
             "[{lab}] Normalizado: {channel} em {equipment}",
             "{channel} de {equipment} voltou ao normal: {value} {unit}.",
@@ -205,6 +209,10 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
         "gas.test_overdue": ("[{lab}] Inspection overdue: {code}", "The test/inspection of {code} ({gas}) expired on {date}. Don't use it until renewed."),
         "compute.quota80": ("[{lab}] 80% of quota on {resource}", "{user} has used {used} of {quota} core-hours this month on {resource}."),
         "compute.quota100": ("[{lab}] Quota used up on {resource}", "{user} used {used} core-hours this month on {resource} (quota: {quota})."),
+        "seminar.new": ("[{lab}] Seminar: {title}", "{speaker} — {title}\n{when} · {location}"),
+        "seminar.changed": ("[{lab}] Seminar changed: {title}", "New time/place: {when} · {location}"),
+        "seminar.cancelled": ("[{lab}] Cancelled: {title}", "The seminar on {when} was cancelled."),
+        "seminar.reminder": ("[{lab}] Coming up: {title}", "{speaker} — {title}\n{when} · {location}"),
         "sensor.recovered": (
             "[{lab}] Back to normal: {channel} on {equipment}",
             "{channel} on {equipment} is back to normal: {value} {unit}.",
