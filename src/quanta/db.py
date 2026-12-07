@@ -74,5 +74,38 @@ def migrate(engine: Engine) -> None:
         command.upgrade(cfg, "head")
 
 
+def set_aside_legacy_sqlite(url: str) -> Path | None:
+    """Quanta 0.1 created its SQLite schema without migrations; that schema is incompatible.
+
+    If such a database is found, rename it (and its WAL files) to a timestamped backup so a
+    fresh database can be created. Nothing is deleted. Returns the backup path, if any.
+    """
+    if not url.startswith("sqlite:///"):
+        return None
+    path = Path(url.removeprefix("sqlite:///"))
+    if not path.is_file():
+        return None
+    import sqlite3
+
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        versioned = "alembic_version" in tables and con.execute(
+            "SELECT count(*) FROM alembic_version"
+        ).fetchone()[0] > 0
+    finally:
+        con.close()
+    if versioned or "projects" not in tables or "users" in tables:
+        return None
+
+    backup = path.with_name(f"{path.name}.v0.1-backup-{utcnow():%Y%m%d-%H%M%S}")
+    path.rename(backup)
+    for suffix in ("-wal", "-shm"):
+        side = path.with_name(path.name + suffix)
+        if side.exists():
+            side.rename(backup.with_name(backup.name + suffix))
+    return backup
+
+
 def make_sessionmaker(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(engine, expire_on_commit=False)

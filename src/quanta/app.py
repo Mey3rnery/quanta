@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -7,8 +8,11 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from .config import Settings, load_settings
 from .core.api import router as core_router
-from .db import make_engine, make_sessionmaker, migrate
+from .db import make_engine, make_sessionmaker, migrate, set_aside_legacy_sqlite
 from .notebook.api import router as notebook_router
+
+# uvicorn.error is the logger uvicorn prints to the terminal
+log = logging.getLogger("uvicorn.error")
 
 # Built React app (frontend/ → `npm run build` writes here).
 DIST = Path(__file__).parent / "static" / "dist"
@@ -16,6 +20,12 @@ DIST = Path(__file__).parent / "static" / "dist"
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
+    if backup := set_aside_legacy_sqlite(settings.database_url):
+        log.warning(
+            "Found a database from Quanta 0.1 (incompatible schema). It was kept as %s "
+            "and a new database was created.",
+            backup,
+        )
     engine = make_engine(settings.database_url)
     migrate(engine)
 
