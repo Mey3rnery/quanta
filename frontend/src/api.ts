@@ -471,3 +471,4 @@ export interface Conversation {
 export type ChatEvent =
   | { type: 'message' | 'message_updated'; conversation_id: number; message: ChatMessage }
   | { type: 'read' | 'conversation'; conversation_id: number }
+  | { type: 'annotations'; conversation_id: number; attachment_id: number }

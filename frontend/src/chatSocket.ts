@@ -5,6 +5,10 @@ import type { ChatEvent, ChatMessage } from './api'
 
 /** Apply a real-time chat event to the React Query cache. */
 export function applyChatEvent(qc: QueryClient, ev: ChatEvent) {
+  if (ev.type === 'annotations') {
+    qc.invalidateQueries({ queryKey: ['pdf-ann', ev.attachment_id] })
+    return
+  }
   if (ev.type === 'message' || ev.type === 'message_updated') {
     const key = ['chat-messages', ev.conversation_id]
     qc.setQueryData<ChatMessage[]>(key, (old) => {

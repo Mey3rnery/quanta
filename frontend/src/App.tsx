@@ -13,6 +13,7 @@ import Setup from './pages/Setup'
 import Soon from './pages/Soon'
 import Network from './pages/admin/Network'
 import Chat from './pages/chat/Chat'
+import PdfAnnotator from './pages/chat/PdfAnnotator'
 import Mail from './pages/mail/Mail'
 import MyCalendar from './pages/calendar/MyCalendar'
 import Users from './pages/admin/Users'
@@ -85,6 +86,7 @@ function AuthedRoutes() {
         <Route path="notebook/entries/:entryId/edit" element={<EntryEditor />} />
         <Route path="chat" element={<Chat />} />
         <Route path="chat/:conversationId" element={<Chat />} />
+        <Route path="chat/files/:attachmentId/pdf" element={<PdfAnnotator />} />
         <Route path="mail" element={<Mail />} />
         <Route path="calendar" element={<MyCalendar />} />
         <Route path="labs" element={<Labs />} />

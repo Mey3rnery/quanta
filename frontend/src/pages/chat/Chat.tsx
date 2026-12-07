@@ -47,7 +47,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, type ChatAttachment, type ChatMessage, type Conversation } from '../../api'
 import { useAuth } from '../../auth'
 import CodeView, { LANGUAGE_OPTIONS, languageFor } from '../../components/CodeView'
@@ -524,7 +524,7 @@ function Attachments({
       )}
       <Stack gap={4} mt={4}>
         {others.map((a) => (
-          <FileCard key={a.id} a={a} comments={m.comments.filter((c) => c.attachment_id === a.id)} onComment={(l, b) => onComment(l, b, a.id)} onDeleteComment={onDeleteComment} />
+          <FileCard key={a.id} a={a} convId={m.conversation_id} comments={m.comments.filter((c) => c.attachment_id === a.id)} onComment={(l, b) => onComment(l, b, a.id)} onDeleteComment={onDeleteComment} />
         ))}
       </Stack>
       <Modal opened={!!zoom} onClose={() => setZoom(null)} size="auto" title={zoom?.filename} centered>
@@ -543,11 +543,13 @@ function Attachments({
 
 function FileCard({
   a,
+  convId,
   comments,
   onComment,
   onDeleteComment,
 }: {
   a: ChatAttachment
+  convId: number
   comments: ChatMessage['comments']
   onComment: (l: number, b: string) => Promise<void>
   onDeleteComment: (id: number) => void
@@ -585,8 +587,8 @@ function FileCard({
             </Button>
           )}
           {isPdf && (
-            <Button size="compact-xs" variant="light" component="a" href={`/api/chat/attachments/${a.id}?inline=1`} target="_blank" rel="noopener">
-              {t('chat.openFile')}
+            <Button size="compact-xs" variant="filled" component={Link} to={`/chat/files/${a.id}/pdf?conv=${convId}&name=${encodeURIComponent(a.filename)}`}>
+              {t('pdf.annotate')}
             </Button>
           )}
           <Tooltip label={t('chat.download')}>

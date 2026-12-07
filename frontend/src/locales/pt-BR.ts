@@ -651,6 +651,22 @@ const ptBR = {
     oauthError: "Autorização recusada",
     conflict: "Você tem outro compromisso neste horário",
   },
+  pdf: {
+    annotate: "Abrir e anotar",
+    pages: "{{count}} página(s)",
+    select: "Selecionar",
+    highlight: "Marca-texto (arraste)",
+    rect: "Retângulo (arraste)",
+    ink: "Caneta (desenhe)",
+    note: "Comentário (clique no ponto)",
+    original: "Original",
+    annotated: "Baixar anotado",
+    comments: "Comentários",
+    noComments: "Nenhum comentário ainda. Use o marca-texto, o retângulo ou o comentário.",
+    page: "pág. {{n}}",
+    reply: "Responder…",
+    notePlaceholder: "Escreva o comentário sobre este ponto da página",
+  },
 }
 
 export default ptBR

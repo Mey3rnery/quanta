@@ -165,3 +165,26 @@ class UserImage(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     media_type: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class PdfAnnotation(Base):
+    """Highlight, rectangle, ink stroke or note on a page of a PDF shared in a conversation.
+
+    Coordinates are fractions of the page (0..1, origin top-left), so they don't depend on zoom.
+    """
+
+    __tablename__ = "pdf_annotations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    attachment_id: Mapped[int] = mapped_column(ForeignKey("message_attachments.id", ondelete="CASCADE"), index=True)
+    page: Mapped[int] = mapped_column(Integer)  # 1-based
+    kind: Mapped[str] = mapped_column(String(16))  # highlight | rect | ink | note
+    data: Mapped[dict] = mapped_column(JSON)
+    color: Mapped[str] = mapped_column(String(9), default="#f5c518")
+    body: Mapped[str] = mapped_column(Text, default="")
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("pdf_annotations.id", ondelete="CASCADE"))  # replies
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    author: Mapped[User | None] = relationship()

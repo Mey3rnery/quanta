@@ -268,3 +268,19 @@ mark { background: #ffe58a; color: #000; border-radius: 2px; padding: 0 1px; }
 .wp-swatch { width: 64px; height: 44px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; }
 .wp-swatch[data-active] { border-color: var(--mantine-primary-color-filled); }
 .wp-swatch.wp-plain { background: var(--mantine-primary-color-light); }
+
+/* PDF annotator */
+.pdfa { display: flex; flex-direction: column; height: calc(100vh - 56px - 2 * var(--mantine-spacing-lg)); border: 1px solid var(--mantine-color-default-border); border-radius: 12px; overflow: hidden; background: var(--mantine-color-body); }
+.pdfa-bar { border-bottom: 1px solid var(--mantine-color-default-border); }
+.pdfa-main { flex: 1; display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
+.pdfa-pages { overflow: auto; background: var(--mantine-color-default-hover); padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.pdfa-page { position: relative; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); flex-shrink: 0; }
+.pdfa-page canvas, .pdfa-page svg { position: absolute; inset: 0; }
+.pdfa-pages[data-tool='highlight'] svg, .pdfa-pages[data-tool='rect'] svg { cursor: crosshair; }
+.pdfa-pages[data-tool='ink'] svg { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='3' cy='17' r='2.5' fill='black'/%3E%3C/svg%3E") 3 17, crosshair; }
+.pdfa-pages[data-tool='note'] svg { cursor: copy; }
+.pdfa-pages[data-tool='select'] .pdfa-ann { cursor: pointer; }
+.pdfa-pages:not([data-tool='select']) .pdfa-ann { pointer-events: none; }
+.pdfa-num { position: absolute; bottom: -18px; right: 0; font-size: 11px; color: var(--mantine-color-dimmed); }
+.pdfa-side { border-left: 1px solid var(--mantine-color-default-border); }
+@media (max-width: 900px) { .pdfa-main { grid-template-columns: 1fr; } .pdfa-side { display: none; } }

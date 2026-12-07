@@ -653,6 +653,22 @@ const en: Messages = {
     oauthError: "Authorization refused",
     conflict: "You have another commitment at this time",
   },
+  pdf: {
+    annotate: "Open and annotate",
+    pages: "{{count}} page(s)",
+    select: "Select",
+    highlight: "Highlighter (drag)",
+    rect: "Rectangle (drag)",
+    ink: "Pen (draw)",
+    note: "Comment (click a spot)",
+    original: "Original",
+    annotated: "Download annotated",
+    comments: "Comments",
+    noComments: "No comments yet. Use the highlighter, rectangle or comment.",
+    page: "p. {{n}}",
+    reply: "Reply…",
+    notePlaceholder: "Write a comment about this spot of the page",
+  },
 }
 
 export default en

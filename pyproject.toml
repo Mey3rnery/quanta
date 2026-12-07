@@ -20,6 +20,7 @@ dependencies = [
     "nh3>=0.2.18",
     "caldav>=1.4",
     "icalendar>=6.0",
+    "pypdf>=5.0",
 ]
 
 [project.optional-dependencies]

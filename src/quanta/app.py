@@ -17,6 +17,7 @@ from .federation.api import router as federation_router
 from .federation.service import start_outbox_worker
 from .chat.api import router as chat_router
 from .chat.hub import Hub
+from .chat.pdf import router as pdf_router
 from .mail.api import router as mail_router
 from .stickers.api import router as stickers_router
 from .calsync.api import router as calsync_router
@@ -70,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(maintenance_router)
     app.include_router(ingest_router)
     app.include_router(chat_router)
+    app.include_router(pdf_router)
     app.include_router(mail_router)
     app.include_router(stickers_router)
     app.include_router(calsync_router)

@@ -34,6 +34,9 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Conversas personalizáveis**: balões ou lista, cor das minhas mensagens, fundos (papel
   milimetrado, caderno pautado, quadro-negro, céu estrelado…) ou foto própria, tamanho do texto —
   para todas as conversas ou só uma
+- **Anotador de PDF** no chat: marca-texto, retângulo, caneta à mão livre e comentários com
+  respostas, em tempo real para a conversa; **baixar anotado** gera anotações PDF de verdade
+  (editáveis no Acrobat, Okular, Zotero…); o original nunca é alterado
 - **Figurinhas**: importe do WhatsApp (.webp pelo WhatsApp Web, pasta do Android em .zip,
   pacotes .wastickers), GIFs, vídeos curtos e **figurinhas de áudio**; pacotes pessoais ou
   compartilhados com o servidor; salve figurinhas que recebeu

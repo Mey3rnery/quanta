@@ -76,8 +76,9 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 
 - ✅ Conversas diretas e grupos, tempo real, Markdown + LaTeX, imagens, arquivos, código com
   comentários por linha, respostas, edição, silenciar, cópia por e-mail opcional
-- 🔜 **Anotador de PDF**: marcar trechos, comentários presos a pontos da página, desenho livre;
-  baixar original ou anotado (pdf.js); a mesma camada de desenho para imagens
+- ✅ **Anotador de PDF**: marca-texto, retângulo, caneta, comentários com respostas, tempo real,
+  exportação com anotações PDF padrão
+- ⬜ A mesma camada de desenho para imagens; marca-texto que segue o texto selecionado
 - ⬜ Responder pelo e-mail (depende da etapa de e-mail integrado)
 - ⬜ Conversas com pessoas de laboratórios parceiros (via federação)
 - ⬜ Busca nas mensagens; menções (@pessoa); reações; mensagens fixadas
