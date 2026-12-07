@@ -1,0 +1,129 @@
+"""Read-only iCalendar (RFC 5545) feed per user.
+
+Subscribing to the URL in Google Calendar, Outlook or a phone shows the user's bookings and,
+for lab heads/technicians, every booking on their labs' equipment. No OAuth needed.
+"""
+
+from datetime import datetime, timedelta
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from ..config import Settings
+from ..core.deps import get_db, get_settings
+from ..core.models import CalendarToken, User
+from ..db import utcnow
+from ..labs.models import LabMembership
+from .models import Booking, Equipment
+
+router = APIRouter(prefix="/api/calendar")
+
+STATUS = {"approved": "CONFIRMED", "pending": "TENTATIVE", "rejected": "CANCELLED", "cancelled": "CANCELLED"}
+LABEL = {
+    "pt-BR": {"pending": "aguardando aprovação", "rejected": "recusada", "cancelled": "cancelada"},
+    "en": {"pending": "awaiting approval", "rejected": "rejected", "cancelled": "cancelled"},
+}
+
+
+def _esc(text: str) -> str:
+    return (
+        text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r\n", "\\n")
+        .replace("\n", "\\n")
+    )
+
+
+def _fold(line: str) -> str:
+    """Lines longer than 75 octets are folded (RFC 5545 §3.1)."""
+    data = line.encode()
+    if len(data) <= 75:
+        return line
+    parts, chunk = [], b""
+    for ch in line:
+        b = ch.encode()
+        if len(chunk) + len(b) > (75 if not parts else 74):
+            parts.append(chunk.decode())
+            chunk = b""
+        chunk += b
+    parts.append(chunk.decode())
+    return "\r\n ".join(parts)
+
+
+def _dt(d: datetime) -> str:
+    return d.strftime("%Y%m%dT%H%M%SZ")
+
+
+def build_ics(bookings: list[Booking], user: User, settings: Settings, host: str) -> str:
+    labels = LABEL.get(user.locale, LABEL["en"])
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Quanta//Lab bookings//EN",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        f"X-WR-CALNAME:Quanta – {_esc(user.display_name)}",
+        "X-PUBLISHED-TTL:PT1H",
+        "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
+    ]
+    stamp = _dt(utcnow())
+    for b in bookings:
+        eq = b.equipment
+        summary = f"{eq.name} [{eq.lab.code}]"
+        if b.user_id != user.id:
+            summary += f" – {b.user.display_name}"
+        if b.status in labels:
+            summary += f" ({labels[b.status]})"
+        desc = "\n".join(x for x in (b.purpose, f"{settings.public_url}/bookings/{b.id}") if x)
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:booking-{b.id}@{host}",
+            f"DTSTAMP:{stamp}",
+            f"DTSTART:{_dt(b.start)}",
+            f"DTEND:{_dt(b.end)}",
+            f"SEQUENCE:{b.sequence}",
+            f"STATUS:{STATUS[b.status]}",
+            f"SUMMARY:{_esc(summary)}",
+            f"LOCATION:{_esc(eq.location or eq.lab.location or eq.lab.name)}",
+            f"DESCRIPTION:{_esc(desc)}",
+            f"URL:{settings.public_url}/bookings/{b.id}",
+            "END:VEVENT",
+        ]
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(_fold(line) for line in lines) + "\r\n"
+
+
+@router.get("/{token}.ics", include_in_schema=False)
+def calendar_feed(
+    token: str, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
+):
+    row = db.scalar(select(CalendarToken).where(CalendarToken.token == token))
+    if row is None:
+        raise HTTPException(404, "unknown calendar")
+    user = db.get(User, row.user_id)
+    if user is None or not user.active:
+        raise HTTPException(404, "unknown calendar")
+
+    now = utcnow()
+    staff_labs = select(LabMembership.lab_id).where(
+        LabMembership.user_id == user.id, LabMembership.role.in_(("head", "technician"))
+    )
+    stmt = (
+        select(Booking)
+        .join(Equipment)
+        .where(
+            or_(Booking.user_id == user.id, Equipment.lab_id.in_(staff_labs)),
+            Booking.end > now - timedelta(days=90),
+            Booking.start < now + timedelta(days=400),
+            # cancelled/rejected stay in the feed for a while so calendars remove them
+            or_(Booking.status.in_(("pending", "approved")), Booking.start > now - timedelta(days=30)),
+        )
+        .order_by(Booking.start)
+    )
+    host = urlsplit(settings.public_url).hostname or "quanta"
+    body = build_ics(list(db.scalars(stmt)), user, settings, host)
+    return Response(
+        body,
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": 'inline; filename="quanta.ics"', "Cache-Control": "no-store"},
+    )

@@ -15,6 +15,21 @@ class Settings:
     # Set to true when served over HTTPS (cloud), so cookies are never sent in clear text.
     cookie_secure: bool = False
     session_days: int = 14
+    # Address users reach the app at; used for links in e-mails and calendar feeds.
+    public_url: str = "http://127.0.0.1:8642"
+    # Lab-wide time zone for e-mails and calendar text (the API itself is always UTC).
+    timezone: str = "America/Sao_Paulo"
+    # Outgoing e-mail (notifications). Disabled when smtp_host is empty.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_security: str = "starttls"  # starttls | ssl | none
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from)
 
     @property
     def attachments_dir(self) -> Path:
@@ -43,4 +58,12 @@ def load_settings(data_dir: str | Path | None = None, database_url: str | None =
         database_url=url,
         cookie_secure=_bool("QUANTA_COOKIE_SECURE", False),
         session_days=int(os.environ.get("QUANTA_SESSION_DAYS", "14")),
+        public_url=os.environ.get("QUANTA_PUBLIC_URL", "http://127.0.0.1:8642").rstrip("/"),
+        timezone=os.environ.get("QUANTA_TIMEZONE", "America/Sao_Paulo"),
+        smtp_host=os.environ.get("QUANTA_SMTP_HOST", ""),
+        smtp_port=int(os.environ.get("QUANTA_SMTP_PORT", "587")),
+        smtp_user=os.environ.get("QUANTA_SMTP_USER", ""),
+        smtp_password=os.environ.get("QUANTA_SMTP_PASSWORD", ""),
+        smtp_from=os.environ.get("QUANTA_SMTP_FROM", ""),
+        smtp_security=os.environ.get("QUANTA_SMTP_SECURITY", "starttls"),
     )

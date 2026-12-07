@@ -1,4 +1,6 @@
 import { Center, Loader } from '@mantine/core'
+import { DatesProvider } from '@mantine/dates'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { api } from './api'
@@ -10,6 +12,13 @@ import Profile from './pages/Profile'
 import Setup from './pages/Setup'
 import Soon from './pages/Soon'
 import Users from './pages/admin/Users'
+import BookingPage from './pages/bookings/BookingPage'
+import Bookings from './pages/bookings/Bookings'
+import EquipmentForm from './pages/equipment/EquipmentForm'
+import EquipmentList from './pages/equipment/EquipmentList'
+import EquipmentPage from './pages/equipment/EquipmentPage'
+import LabPage from './pages/labs/LabPage'
+import Labs from './pages/labs/Labs'
 import EntryEditor from './pages/notebook/EntryEditor'
 import EntryPage from './pages/notebook/EntryPage'
 import NotebookHome from './pages/notebook/NotebookHome'
@@ -38,8 +47,19 @@ export default function App() {
   }
   return (
     <AuthProvider user={me.data}>
-      <AuthedRoutes />
+      <LocalizedDates>
+        <AuthedRoutes />
+      </LocalizedDates>
     </AuthProvider>
+  )
+}
+
+function LocalizedDates({ children }: { children: React.ReactNode }) {
+  const { i18n } = useTranslation()
+  return (
+    <DatesProvider settings={{ locale: i18n.language === 'pt-BR' ? 'pt-br' : 'en', firstDayOfWeek: 1 }}>
+      {children}
+    </DatesProvider>
   )
 }
 
@@ -55,6 +75,14 @@ function AuthedRoutes() {
         <Route path="notebook/entries/:entryId" element={<EntryPage />} />
         <Route path="notebook/entries/:entryId/rev/:rev" element={<EntryPage />} />
         <Route path="notebook/entries/:entryId/edit" element={<EntryEditor />} />
+        <Route path="labs" element={<Labs />} />
+        <Route path="labs/:labId" element={<LabPage />} />
+        <Route path="equipment" element={<EquipmentList />} />
+        <Route path="equipment/new" element={<EquipmentForm />} />
+        <Route path="equipment/:equipmentId" element={<EquipmentPage />} />
+        <Route path="equipment/:equipmentId/edit" element={<EquipmentForm />} />
+        <Route path="bookings" element={<Bookings />} />
+        <Route path="bookings/:bookingId" element={<BookingPage />} />
         <Route path="profile" element={<Profile />} />
         {can('admin') && <Route path="admin/users" element={<Users />} />}
         <Route path="soon/:module" element={<Soon />} />

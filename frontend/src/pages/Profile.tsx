@@ -16,6 +16,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api, type Locale, type User } from '../api'
 import { useAuth } from '../auth'
+import CalendarLinkCard from '../components/CalendarLinkCard'
 
 export default function Profile() {
   const { t } = useTranslation()
@@ -69,6 +70,8 @@ export default function Profile() {
           </div>
         </Stack>
       </Paper>
+
+      <CalendarLinkCard />
 
       <Paper withBorder p="lg">
         <form

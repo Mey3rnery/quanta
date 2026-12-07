@@ -5,7 +5,7 @@ import { useParams } from 'react-router-dom'
 const MODULE_TEXT: Record<string, string> = {
   equipment: 'equipment',
   bookings: 'equipment',
-  maintenance: 'equipment',
+  maintenance: 'maintenance',
   inventory: 'inventory',
   gases: 'gases',
   computing: 'computing',

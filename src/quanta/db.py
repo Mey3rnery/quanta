@@ -42,6 +42,8 @@ def import_all_models() -> None:
     """Make sure every module's tables are registered on Base.metadata."""
     from .core import models as _core  # noqa: F401
     from .notebook import models as _notebook  # noqa: F401
+    from .labs import models as _labs  # noqa: F401
+    from .equipment import models as _equipment  # noqa: F401
 
 
 def make_engine(url: str) -> Engine:

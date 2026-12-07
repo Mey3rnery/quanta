@@ -112,3 +112,105 @@ export const qs = (params: Record<string, string | number | undefined | null>) =
   const s = p.toString()
   return s ? `?${s}` : ''
 }
+
+// ---------------------------------------------------------------- labs & equipment
+
+export type LabRole = 'head' | 'technician' | 'member'
+export type EquipmentStatus = 'available' | 'maintenance' | 'out_of_service'
+export type ApprovalPolicy = 'none' | 'technician'
+export type BookingStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+
+export interface Person {
+  id: number
+  username: string
+  name: string
+}
+
+export interface LabMember {
+  user_id: number
+  username: string
+  name: string
+  email: string
+  role: LabRole
+}
+
+export interface Lab {
+  id: number
+  name: string
+  code: string
+  description: string
+  location: string
+  email: string
+  members: LabMember[]
+  my_role: LabRole | null
+}
+
+export interface EquipmentInput {
+  lab_id: number
+  name: string
+  category: string
+  manufacturer: string
+  model: string
+  serial_number: string
+  asset_tag: string
+  location: string
+  description: string
+  status: EquipmentStatus
+  status_note: string
+  responsible_id: number | null
+  approval_policy: ApprovalPolicy
+  requires_training: boolean
+  max_booking_hours: number | null
+  min_notice_hours: number
+}
+
+export interface Equipment extends EquipmentInput {
+  id: number
+  lab_code: string
+  lab_name: string
+  responsible: Person | null
+  usage_hours: number
+  trained: Person[]
+  i_am_trained: boolean
+  can_manage: boolean
+}
+
+export interface Booking {
+  id: number
+  equipment_id: number
+  equipment_name: string
+  lab_id: number
+  lab_code: string
+  user: Person
+  project_id: number | null
+  start: string
+  end: string
+  purpose: string
+  status: BookingStatus
+  decided_by: Person | null
+  decided_at: string | null
+  decision_note: string
+  checkin_at: string | null
+  checkout_at: string | null
+  used_hours: number | null
+  user_trained: boolean
+  training_missing: boolean
+  can_decide: boolean
+  can_cancel: boolean
+  can_check: boolean
+}
+
+export interface UsageRow {
+  user: Person
+  bookings: number
+  hours: number
+}
+
+export interface AppNotification {
+  id: number
+  kind: string
+  params: Record<string, string | number | boolean>
+  link: string
+  created_at: string
+  read_at: string | null
+}

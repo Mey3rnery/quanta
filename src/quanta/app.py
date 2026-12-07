@@ -9,6 +9,9 @@ from . import __version__
 from .config import Settings, load_settings
 from .core.api import router as core_router
 from .db import make_engine, make_sessionmaker, migrate, set_aside_legacy_sqlite
+from .equipment.api import router as equipment_router
+from .equipment.ical import router as ical_router
+from .labs.api import router as labs_router
 from .notebook.api import router as notebook_router
 
 # uvicorn.error is the logger uvicorn prints to the terminal
@@ -34,6 +37,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessionmaker = make_sessionmaker(engine)
     app.include_router(core_router)
     app.include_router(notebook_router)
+    app.include_router(labs_router)
+    app.include_router(equipment_router)
+    app.include_router(ical_router)
 
     @app.get("/api/health", include_in_schema=False)
     def health():

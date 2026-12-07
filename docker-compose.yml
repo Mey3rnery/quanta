@@ -31,6 +31,14 @@ services:
     environment:
       QUANTA_DATABASE_URL: postgresql+psycopg://quanta:${POSTGRES_PASSWORD}@db:5432/quanta
       QUANTA_COOKIE_SECURE: ${QUANTA_COOKIE_SECURE:-false}
+      QUANTA_PUBLIC_URL: ${QUANTA_PUBLIC_URL:-http://localhost:8642}
+      QUANTA_TIMEZONE: ${QUANTA_TIMEZONE:-America/Sao_Paulo}
+      QUANTA_SMTP_HOST: ${QUANTA_SMTP_HOST:-}
+      QUANTA_SMTP_PORT: ${QUANTA_SMTP_PORT:-587}
+      QUANTA_SMTP_SECURITY: ${QUANTA_SMTP_SECURITY:-starttls}
+      QUANTA_SMTP_USER: ${QUANTA_SMTP_USER:-}
+      QUANTA_SMTP_PASSWORD: ${QUANTA_SMTP_PASSWORD:-}
+      QUANTA_SMTP_FROM: ${QUANTA_SMTP_FROM:-}
     volumes:
       - files:/data          # attachments and measurement files
     ports:

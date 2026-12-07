@@ -15,7 +15,8 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ SQLite (uso local) ou PostgreSQL (servidor/nuvem), migrações com Alembic
 - ✅ Interface React + Mantine, português e inglês, tema claro/escuro
 - ✅ Docker + docker-compose (servidor do lab ou nuvem)
-- ⬜ Notificações (no app e por e-mail) usadas por todos os módulos
+- ✅ Notificações no app (sino) e por e-mail (SMTP), no idioma de cada pessoa
+- ✅ Laboratórios com chefe, técnicos e membros; vários labs no mesmo servidor
 - ⬜ Grupos/equipes e permissões por projeto
 - ⬜ Login institucional (LDAP / OAuth / ORCID)
 - ⬜ Limite de tentativas de login; autenticação em dois fatores
@@ -34,13 +35,15 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ⬜ Comentários e menções
 - ⬜ Busca full-text nativa no PostgreSQL (tsvector)
 
-## 2. Equipamentos 🔜
+## 2. Equipamentos ✅ (base) → expandir
 
-- 🔜 Cadastro: fabricante, modelo, nº de série, patrimônio, localização, responsável, manuais, fotos
-- 🔜 Status: disponível, em uso, em manutenção, fora de serviço
-- 🔜 **Agendamento** em calendário: reservas, conflitos, regras (duração máxima, antecedência,
-  aprovação por técnico), fila de espera, treinamento exigido para usar
-- 🔜 **Tempo de máquina**: check-in/check-out, horímetro, uso por usuário/projeto, relatórios
+- ✅ Cadastro: fabricante, modelo, nº de série, patrimônio, localização, técnico responsável
+- ✅ Situação: disponível, em manutenção, fora de serviço (com observação)
+- ✅ **Agendamento** em calendário semanal: pedidos de qualquer laboratório, sem sobreposição,
+  regras (duração máxima, antecedência), técnico aprova e chefe é avisado, treinamento exigido
+- ✅ **Tempo de máquina**: check-in/check-out, horas por pessoa
+- ✅ Link iCal pessoal (Google Agenda, Outlook, celular)
+- ⬜ Manuais e fotos; fila de espera; reservas recorrentes; relatórios de uso por projeto/período (CSV/PDF)
 - 🔜 **Manutenção preventiva**: planos por tempo ou por horas de uso, checklists, alertas
 - 🔜 **Manutenção corretiva**: abertura de chamado, histórico, custo, tempo parado
 - ⬜ **Manutenção preditiva**: leitura de sensores (temperatura, vácuo, vibração, horas de lâmpada/filamento,
@@ -48,6 +51,18 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ⬜ Calibrações: certificados, validade, rastreabilidade
 - ⬜ QR code no equipamento → abre a página dele no celular
 - ⬜ Integração com o caderno: medida feita no equipamento X liga a entrada à reserva
+
+## 2b. Rede entre laboratórios e integrações 🔜
+
+- 🔜 **Federação**: servidores Quanta de laboratórios diferentes se conectam por um código de
+  convite; cada um vê e reserva equipamentos do outro, e a aprovação acontece no servidor dono
+  do equipamento (como o e-mail entre provedores diferentes)
+- ⬜ **E-mail integrado**: ler e responder e-mails do laboratório dentro do Quanta (IMAP/SMTP,
+  Gmail e Outlook via OAuth), ligados a reservas, equipamentos e projetos
+- ⬜ **Google Agenda / Outlook** com sincronização nos dois sentidos (OAuth)
+- ⬜ **Google Drive / OneDrive / Nextcloud**: anexar arquivos direto da nuvem e salvar exportações
+- ⬜ Avisos em Slack, Microsoft Teams, Telegram ou WhatsApp
+- ⬜ API pública com tokens para scripts e instrumentos
 
 ## 3. Inventário ⬜
 

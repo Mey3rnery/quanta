@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from ..config import Settings
@@ -49,4 +49,13 @@ def audit(db: Session, user: User | None, action: str, obj=None, **details) -> N
             object_id=str(getattr(obj, "id", "") or ""),
             details=details,
         )
+    )
+
+
+def send_notifications_later(request: Request, background: BackgroundTasks) -> None:
+    """Call after committing notifications: e-mails go out once the response is sent."""
+    from .notify import deliver_pending_emails
+
+    background.add_task(
+        deliver_pending_emails, request.app.state.sessionmaker, request.app.state.settings
     )

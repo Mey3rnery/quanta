@@ -1,14 +1,17 @@
 import re
+import secrets
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..config import Settings
 from .deps import COOKIE, audit, current_user, get_db, get_settings, require
-from .models import User
+from ..db import utcnow
+from .models import CalendarToken, Notification, User
 from .security import (
     MIN_PASSWORD,
     create_session,
@@ -228,3 +231,98 @@ def admin_update_user(
     audit(db, admin, "user.update", user, fields=sorted(data.model_dump(exclude_none=True)))
     db.commit()
     return user
+
+
+# ---------------------------------------------------------------- notifications
+
+
+class NotificationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    kind: str
+    params: dict
+    link: str
+    created_at: datetime
+    read_at: datetime | None
+
+
+@router.get("/notifications", response_model=list[NotificationOut])
+def list_notifications(
+    unread: bool = False,
+    limit: int = 50,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    stmt = select(Notification).where(Notification.user_id == user.id)
+    if unread:
+        stmt = stmt.where(Notification.read_at.is_(None))
+    return db.scalars(stmt.order_by(Notification.id.desc()).limit(min(limit, 200))).all()
+
+
+@router.get("/notifications/unread-count")
+def unread_count(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    n = db.scalar(
+        select(func.count())
+        .select_from(Notification)
+        .where(Notification.user_id == user.id, Notification.read_at.is_(None))
+    )
+    return {"count": n}
+
+
+class MarkReadIn(BaseModel):
+    ids: list[int] = []
+
+
+@router.post("/notifications/read", status_code=204)
+def mark_read(
+    data: MarkReadIn, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    """Mark the given notifications (or all, when no ids are sent) as read."""
+    stmt = (
+        update(Notification)
+        .where(Notification.user_id == user.id, Notification.read_at.is_(None))
+        .values(read_at=utcnow())
+    )
+    if data.ids:
+        stmt = stmt.where(Notification.id.in_(data.ids))
+    db.execute(stmt)
+    db.commit()
+
+
+# ---------------------------------------------------------------- calendar feed token
+
+
+def _calendar_url(settings: Settings, token: str) -> str:
+    return f"{settings.public_url}/api/calendar/{token}.ics"
+
+
+@router.get("/calendar-link")
+def calendar_link(
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    """Personal iCal URL (created on first use). Paste it in Google Calendar / Outlook."""
+    row = db.get(CalendarToken, user.id)
+    if row is None:
+        row = CalendarToken(user_id=user.id, token=secrets.token_urlsafe(24))
+        db.add(row)
+        db.commit()
+    return {"url": _calendar_url(settings, row.token)}
+
+
+@router.post("/calendar-link/reset")
+def reset_calendar_link(
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    """New secret URL; the old one stops working (use if it leaked)."""
+    row = db.get(CalendarToken, user.id)
+    token = secrets.token_urlsafe(24)
+    if row is None:
+        db.add(CalendarToken(user_id=user.id, token=token))
+    else:
+        row.token = token
+    db.commit()
+    return {"url": _calendar_url(settings, token)}

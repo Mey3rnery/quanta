@@ -28,17 +28,21 @@ import {
   IconUsers,
   IconCalendarTime,
   IconGasStation,
+  IconBuildingCommunity,
   type Icon,
 } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth'
+import { useBookingsSummary } from '../pages/bookings/Bookings'
+import NotificationBell from './NotificationBell'
 
 interface Item {
   to: string
   label: string
   icon: Icon
   soon?: boolean
+  badge?: number
 }
 
 function initials(name: string) {
@@ -55,6 +59,7 @@ export default function Layout() {
   const { user, can, logout } = useAuth()
   const [opened, { toggle, close }] = useDisclosure()
   const { pathname } = useLocation()
+  const summary = useBookingsSummary()
 
   const sections: { title?: string; items: Item[] }[] = [
     { items: [{ to: '/', label: t('nav.home'), icon: IconHome }] },
@@ -69,8 +74,9 @@ export default function Layout() {
     {
       title: t('nav.sections.lab'),
       items: [
-        { to: '/soon/equipment', label: t('nav.equipment'), icon: IconMicroscope, soon: true },
-        { to: '/soon/bookings', label: t('nav.bookings'), icon: IconCalendarTime, soon: true },
+        { to: '/labs', label: t('nav.labs'), icon: IconBuildingCommunity },
+        { to: '/equipment', label: t('nav.equipment'), icon: IconMicroscope },
+        { to: '/bookings', label: t('nav.bookings'), icon: IconCalendarTime, badge: summary.data?.to_approve },
         { to: '/soon/maintenance', label: t('nav.maintenance'), icon: IconTool, soon: true },
         { to: '/soon/inventory', label: t('nav.inventory'), icon: IconPackage, soon: true },
         { to: '/soon/gases', label: t('nav.gases'), icon: IconGasStation, soon: true },
@@ -107,6 +113,8 @@ export default function Layout() {
               {t('app.tagline')}
             </Text>
           </Group>
+          <Group gap="xs">
+          <NotificationBell />
           <Menu position="bottom-end" width={200}>
             <Menu.Target>
               <UnstyledButton>
@@ -131,6 +139,7 @@ export default function Layout() {
               </Menu.Item>
             </Menu.Dropdown>
           </Menu>
+          </Group>
         </Group>
       </AppShell.Header>
 
@@ -151,7 +160,11 @@ export default function Layout() {
                   label={item.label}
                   leftSection={<item.icon size={18} stroke={1.6} />}
                   rightSection={
-                    item.soon ? (
+                    item.badge ? (
+                      <Badge size="sm" color="red" circle>
+                        {item.badge}
+                      </Badge>
+                    ) : item.soon ? (
                       <Badge size="xs" variant="light" color="gray">
                         {t('nav.soon')}
                       </Badge>

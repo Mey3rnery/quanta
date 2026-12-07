@@ -10,6 +10,13 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
   tags, busca full-text (ignora acentos), anexos
 - **Integridade**: cada edição vira uma nova revisão; as revisões formam uma cadeia SHA-256,
   então qualquer alteração direta no banco é detectada ("Verificar cadeia")
+- **Laboratórios**: vários labs no mesmo servidor, cada um com chefe, técnicos e membros
+- **Equipamentos**: cadastro, situação (disponível / manutenção / fora de serviço), pessoas
+  habilitadas, regras de reserva (aprovação, duração máxima, antecedência)
+- **Agendamento**: calendário semanal, pedidos de qualquer laboratório, **técnico aprova e o chefe
+  é avisado**, sem sobreposição de horários, check-in/check-out com **tempo de máquina** por pessoa
+- **Notificações** no app (sino) e por e-mail (SMTP)
+- **Link de agenda (iCal)** pessoal para Google Agenda, Outlook e celular — sem configuração
 - **Interface** em português e inglês, tema claro/escuro, funciona no celular
 
 ## Rodar no seu computador (desenvolvimento)
@@ -55,6 +62,13 @@ docker compose exec app quanta create-user pedro --role admin --name "Pedro"
 | `QUANTA_DATABASE_URL` | SQLite em `QUANTA_DATA_DIR` | ex.: `postgresql+psycopg://user:pw@host/quanta` |
 | `QUANTA_COOKIE_SECURE` | `false` | `true` quando servido por HTTPS |
 | `QUANTA_SESSION_DAYS` | `14` | duração do login |
+| `QUANTA_PUBLIC_URL` | `http://127.0.0.1:8642` | endereço que as pessoas usam; vai nos e-mails e no link de agenda |
+| `QUANTA_TIMEZONE` | `America/Sao_Paulo` | fuso dos horários nos e-mails |
+| `QUANTA_SMTP_HOST` | (vazio = sem e-mail) | servidor de envio, ex.: `smtp.gmail.com`, `smtp.office365.com` |
+| `QUANTA_SMTP_PORT` | `587` | |
+| `QUANTA_SMTP_SECURITY` | `starttls` | `starttls`, `ssl` (porta 465) ou `none` |
+| `QUANTA_SMTP_USER` / `QUANTA_SMTP_PASSWORD` | | no Gmail, use uma *senha de app* |
+| `QUANTA_SMTP_FROM` | | remetente, ex.: `Quanta LMM <lmm@universidade.br>` |
 
 ## Estrutura
 
@@ -62,6 +76,8 @@ docker compose exec app quanta create-user pedro --role admin --name "Pedro"
 src/quanta/
   core/         usuários, login, papéis, auditoria
   notebook/     caderno: projetos, entradas, revisões, anexos, busca
+  labs/         laboratórios e papéis (chefe, técnico, membro)
+  equipment/    equipamentos, reservas, aprovação, tempo de máquina, feed iCal
   migrations/   migrações do banco (Alembic)
 frontend/       interface React + TypeScript + Mantine
 tests/          testes da API (pytest)

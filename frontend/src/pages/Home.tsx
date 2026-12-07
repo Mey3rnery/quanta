@@ -6,17 +6,20 @@ import {
   IconCpu,
   IconGasStation,
   IconMicroscope,
+  IconTool,
+  IconCalendarTime,
   IconPackage,
 } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { api, type EntrySummary } from '../api'
+import { api, type Booking, type EntrySummary } from '../api'
 import { useAuth } from '../auth'
 import EntryList from './notebook/EntryList'
+import { BookingCard, useBookingsSummary } from './bookings/Bookings'
 
 const MODULES = [
-  { key: 'equipment', icon: IconMicroscope, color: 'orange' },
+  { key: 'maintenance', icon: IconTool, color: 'orange' },
   { key: 'inventory', icon: IconPackage, color: 'teal' },
   { key: 'gases', icon: IconGasStation, color: 'cyan' },
   { key: 'computing', icon: IconCpu, color: 'grape' },
@@ -29,10 +32,67 @@ export default function Home() {
   const { t } = useTranslation()
   const { user } = useAuth()
   const recent = useQuery({ queryKey: ['entries', {}], queryFn: () => api<EntrySummary[]>('/entries') })
+  const summary = useBookingsSummary()
+  const upcoming = useQuery({
+    queryKey: ['bookings', 'mine-upcoming'],
+    queryFn: () => api<Booking[]>(`/bookings?mine=true&status=pending,approved&start=${new Date().toISOString()}`),
+  })
+  const toApprove = summary.data?.to_approve ?? 0
 
   return (
     <Stack gap="xl">
       <Title order={2}>{t('home.greeting', { name: user.full_name.split(' ')[0] || user.username })}</Title>
+
+      <SimpleGrid cols={{ base: 1, sm: 3 }}>
+        <Card withBorder component={Link} to="/equipment" className="card-link">
+          <Group>
+            <ThemeIcon variant="light" color="orange" size="xl">
+              <IconMicroscope size={24} />
+            </ThemeIcon>
+            <div>
+              <Text fw={600}>{t('equipment.title')}</Text>
+              <Text size="sm" c="dimmed">{t('equipment.book')} →</Text>
+            </div>
+          </Group>
+        </Card>
+        <Card withBorder component={Link} to="/bookings" className="card-link">
+          <Group>
+            <ThemeIcon variant="light" color="indigo" size="xl">
+              <IconCalendarTime size={24} />
+            </ThemeIcon>
+            <div>
+              <Text fw={600}>{t('bookings.mine')}</Text>
+              <Text size="sm" c="dimmed">{t('bookings.upcoming')}: {summary.data?.my_upcoming ?? '–'}</Text>
+            </div>
+          </Group>
+        </Card>
+        {toApprove > 0 && (
+          <Card withBorder component={Link} to="/bookings?tab=approve" className="card-link" style={{ borderColor: 'var(--mantine-color-red-filled)' }}>
+            <Group>
+              <ThemeIcon variant="filled" color="red" size="xl">
+                <Text fw={700}>{toApprove}</Text>
+              </ThemeIcon>
+              <div>
+                <Text fw={600}>{t('bookings.toApprove')}</Text>
+                <Text size="sm" c="dimmed">{t('bookings.approve')} →</Text>
+              </div>
+            </Group>
+          </Card>
+        )}
+      </SimpleGrid>
+
+      {upcoming.data && upcoming.data.length > 0 && (
+        <section>
+          <Title order={4} mb="sm">
+            {t('bookings.upcoming')}
+          </Title>
+          <Stack gap="xs">
+            {[...upcoming.data].sort((a, b) => a.start.localeCompare(b.start)).slice(0, 4).map((b) => (
+              <BookingCard key={b.id} b={b} />
+            ))}
+          </Stack>
+        </section>
+      )}
 
       <section>
         <Group justify="space-between" mb="sm">

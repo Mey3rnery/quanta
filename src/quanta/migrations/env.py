@@ -18,10 +18,17 @@ import_all_models()
 target_metadata = Base.metadata
 
 
+def _include_name(name, type_, parent_names) -> bool:
+    # The SQLite FTS5 search index (entry_fts and its shadow tables) is managed by hand
+    # in the migrations, not by the models; autogenerate must never drop it.
+    return not (type_ == "table" and name and name.startswith("entry_fts"))
+
+
 def _run(connection) -> None:
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
+        include_name=_include_name,
         render_as_batch=connection.dialect.name == "sqlite",  # SQLite ALTER TABLE support
         compare_type=True,
     )
