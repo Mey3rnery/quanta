@@ -274,6 +274,44 @@ def seed() -> None:
             "expiry_date": str(today + timedelta(days=exp)),
             "extra": {"version": ver, "seats": seats, "license_server": server, "holders": "grupo de teoria e simulação"}}))
 
+    # ---------------- computing on server A
+    carla = client(A, "carla")
+    dirac = ok(marcos.post("/compute/resources", json={
+        "lab_id": lmm["id"], "name": "Cluster Dirac", "kind": "cluster", "hostname": "dirac.fis.ufx.br", "scheduler": "slurm",
+        "cores": 768, "gpus": 8, "gpu_model": "A100 40GB", "memory_gb": 6144, "monthly_core_hours": 250000,
+        "description": "12 nós × 64 núcleos + 2 nós com 4 GPUs. Fila 'long' até 7 dias."}))
+    ctoken = ok(marcos.post(f"/compute/resources/{dirac['id']}/token"))["token"]
+    lines, n = [], 5000
+    now_l = datetime.now(TZ).replace(tzinfo=None)
+    for who, acct, names, scale in [("joao.s", "fis-dft", ["relax_Fe3O4", "scf_NiO_U5", "bands_Fe3O4", "phonons_CoFe2O4"], 1.0),
+                                    ("carla.m", "fis-mc", ["ising3d_L64", "heisenberg_L48", "wl_dos"], 0.6),
+                                    ("lucas_ext", "visitante", ["test_mpi"], 0.1)]:
+        for k in range(int(140 * scale)):
+            end = now_l - timedelta(hours=rnd.uniform(1, 24 * 150))
+            dur = timedelta(hours=rnd.choice([0.5, 2, 6, 12, 24, 48, 72]))
+            cores = rnd.choice([16, 32, 64, 128])
+            gpu = "gres/gpu=2," if rnd.random() < 0.12 else ""
+            state = rnd.choices(["COMPLETED", "FAILED", "TIMEOUT", "CANCELLED by 1001"], [85, 6, 5, 4])[0]
+            n += 1
+            lines.append(f"{n}|{who}|{rnd.choice(names)}|{acct}|{(end - dur).isoformat(timespec='seconds')}|"
+                         f"{end.isoformat(timespec='seconds')}|{cores}|billing={cores},cpu={cores},{gpu}node=1|{state}")
+    lines.append(f"{n + 1}|joao.s|md_long|fis-dft|{(now_l - timedelta(hours=5)).isoformat(timespec='seconds')}|Unknown|256|cpu=256|RUNNING")
+    ok(httpx.post(A + "/api/compute/ingest/sacct", content="\n".join(lines),
+                  headers={"Authorization": f"Bearer {ctoken}", "Content-Type": "text/plain"}))
+    ok(joao.post(f"/compute/resources/{dirac['id']}/accounts", json={"remote_username": "joao.s"}))
+    ok(marcos.post(f"/compute/resources/{dirac['id']}/accounts", json={"remote_username": "carla.m", "user_id": ids["carla"]}))
+    ok(marcos.put(f"/compute/resources/{dirac['id']}/quotas", json={"user_id": ids["joao"], "core_hours": 60000}))
+    ok(marcos.put(f"/compute/resources/{dirac['id']}/quotas", json={"user_id": ids["carla"], "core_hours": 40000}))
+    ws = ok(marcos.post("/compute/resources", json={
+        "lab_id": lmm["id"], "name": "Workstation do grupo (RTX 4090)", "kind": "workstation", "scheduler": "none",
+        "cores": 32, "gpus": 1, "gpu_model": "RTX 4090", "memory_gb": 256}))
+    ok(joao.post(f"/compute/resources/{ws['id']}/jobs", json={"name": "ajuste de curvas M(T) (Python)", "cores": 8, "hours": 3}))
+    ok(carla.post(f"/compute/resources/{ws['id']}/jobs", json={"name": "Monte Carlo GPU (Ising 2D, L=4096)", "cores": 2, "gpus": 1, "hours": 20}))
+    ok(marcos.post("/compute/resources", json={
+        "lab_id": lmm["id"], "name": "SDumont — projeto magnetismo", "kind": "external", "scheduler": "none",
+        "monthly_core_hours": 80000, "allocation_ends": (datetime.now(TZ) + timedelta(days=210)).isoformat(),
+        "description": "Alocação no LNCC até o fim do edital; registre aqui o uso de cada mês."}))
+
     # ---------------- gases and cryogenics on server A
     lhe = ok(marcos.post("/gases/containers", json={
         "lab_id": lmm["id"], "kind": "dewar", "gas": "LHe", "capacity": 100, "capacity_unit": "L", "supplier": "Air Liquide",

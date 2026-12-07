@@ -22,6 +22,8 @@ from .mail.api import router as mail_router
 from .stickers.api import router as stickers_router
 from .calsync.api import router as calsync_router
 from .calsync.sync import start_calendar_worker
+from .compute.api import ingest_router as compute_ingest_router
+from .compute.api import router as compute_router
 from .gases.api import router as gases_router
 from .inventory.api import router as inventory_router
 from .inventory.api import start_inventory_worker
@@ -81,6 +83,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(calsync_router)
     app.include_router(inventory_router)
     app.include_router(gases_router)
+    app.include_router(compute_router)
+    app.include_router(compute_ingest_router)
 
     @app.get("/api/health", include_in_schema=False)
     def health():

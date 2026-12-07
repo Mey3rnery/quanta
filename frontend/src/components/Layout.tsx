@@ -102,7 +102,7 @@ export default function Layout() {
         { to: '/maintenance', label: t('nav.maintenance'), icon: IconTool, badge: maint.data ? maint.data.counts.overdue + maint.data.counts.open_tickets + maint.data.counts.sensor_alerts : 0 },
         { to: '/inventory', label: t('nav.inventory'), icon: IconPackage, badge: inv.data ? inv.data.low + inv.data.expired : 0 },
         { to: '/gases', label: t('nav.gases'), icon: IconGasStation, badge: gas.data ? gas.data.attention + gas.data.open_requests : 0 },
-        { to: '/soon/computing', label: t('nav.computing'), icon: IconCpu, soon: true },
+        { to: '/compute', label: t('nav.computing'), icon: IconCpu },
 
       ],
     },

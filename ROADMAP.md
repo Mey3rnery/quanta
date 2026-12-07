@@ -116,13 +116,17 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ⬜ Recuperação de hélio (volume recuperado × consumido), pedidos ao fornecedor por e-mail
 - ⬜ Mapa de cilindros por sala, checklist de segurança (correntes, reguladores, O₂ ambiente)
 
-## 5. Computação ⬜
+## 5. Computação ✅ (primeira versão)
 
-- Cadastro de servidores, clusters, GPUs e licenças (VASP, etc.)
-- Horas de CPU/GPU por usuário e projeto (integração Slurm `sacct`, PBS, etc.)
-- Agendamento/reserva de máquinas e GPUs
-- Monitoramento: uso, disco, temperatura, filas
-- Registro de simulações no caderno: parâmetros, commit do código, ambiente, seed, hardware
+- ✅ Clusters, servidores, workstations, GPUs, nuvem e alocações externas (SDumont, CENAPAD…)
+- ✅ Horas de CPU/GPU por pessoa e por conta/projeto; histórico de 12 meses; CSV para relatórios
+- ✅ Importação automática do Slurm (`sacct` via cron, sem o Quanta acessar o cluster) ou JSON
+  para outros escalonadores; reenvio não duplica; login do cluster vinculado à pessoa
+- ✅ Uso anotado à mão (servidor sem escalonador, centro externo)
+- ✅ Cotas mensais com aviso em 80 % (pessoa) e 100 % (pessoa + chefia)
+- ✅ Licenças de software no inventário (VASP, Mathematica… com assentos e validade)
+- ⬜ Monitoramento de nós (carga, disco, temperatura) usando os medidores
+- ⬜ Registro de simulações no caderno: parâmetros, commit do código, ambiente, seed, hardware
 
 ## 6. Agenda do laboratório ⬜
 

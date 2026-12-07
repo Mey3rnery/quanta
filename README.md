@@ -34,6 +34,8 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Conversas personalizáveis**: balões ou lista, cor das minhas mensagens, fundos (papel
   milimetrado, caderno pautado, quadro-negro, céu estrelado…) ou foto própria, tamanho do texto —
   para todas as conversas ou só uma
+- **Computação**: clusters, servidores e alocações externas; horas de CPU/GPU por pessoa e projeto,
+  importadas do Slurm ou anotadas à mão, cotas com avisos e relatório mensal
 - **Gases e criogenia**: cilindros, dewars e tanques com medidores de nível/pressão **anotados à mão,
   automáticos ou os dois**, previsão de quando acaba, lembrete de leitura, trocas e pedidos de N₂/He líquido
 - **Inventário**: reagentes (CAS conferido, PubChem, GHS, FDS), materiais e terras raras, fontes
