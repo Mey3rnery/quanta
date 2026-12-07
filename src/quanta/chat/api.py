@@ -29,7 +29,17 @@ from ..core.security import user_for_token
 from ..db import utcnow
 from ..notebook import storage
 from ..notebook.render import render_markdown
-from .models import ChatSettings, Conversation, ConversationMember, LineComment, Message, MessageAttachment
+from . import rich
+from .models import (
+    ChatSettings,
+    Conversation,
+    ConversationMember,
+    EventRsvp,
+    LineComment,
+    Message,
+    MessageAttachment,
+    PollVote,
+)
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api/chat")
@@ -82,6 +92,9 @@ class MessageOut(BaseModel):
     deleted: bool
     attachments: list[AttachmentOut]
     comments: list[CommentOut]
+    poll: dict | None = None
+    event: dict | None = None
+    voice: dict | None = None
 
 
 class MemberOut(Person):
@@ -138,11 +151,29 @@ class LineCommentIn(BaseModel):
     attachment_id: int | None = None
 
 
+class VoteIn(BaseModel):
+    option_ids: list[int] = Field(max_length=20)
+
+
+class RsvpIn(BaseModel):
+    status: Literal["yes", "maybe", "no"] | None
+
+
 class SettingsIn(BaseModel):
     email_mode: Literal["never", "offline", "always"]
 
 
 # ---------------------------------------------------------------- helpers
+
+
+def attachment_header(filename: str) -> str:
+    """Content-Disposition that works with accents (RFC 5987) and an ASCII fallback."""
+    import unicodedata
+    from urllib.parse import quote
+
+    ascii_name = unicodedata.normalize("NFKD", filename).encode("ascii", "ignore").decode() or "arquivo"
+    ascii_name = ascii_name.replace('"', "").replace("\\", "")
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"
 
 
 def hub(request_or_ws):
@@ -166,7 +197,7 @@ def _member_or_404(db: Session, conv_id: int, user: User) -> ConversationMember:
     return m
 
 
-def _message_out(m: Message, h=None, replies: dict[int, dict] | None = None) -> MessageOut:
+def _message_out(m: Message, h=None, replies: dict[int, dict] | None = None, me_id: int | None = None) -> MessageOut:
     deleted = m.deleted_at is not None
     reply = (replies or {}).get(m.reply_to_id) if m.reply_to_id else None
     return MessageOut(
@@ -191,6 +222,7 @@ def _message_out(m: Message, h=None, replies: dict[int, dict] | None = None) -> 
                        body=c.body, created_at=c.created_at)
             for c in m.comments
         ],
+        **rich.extras(m, me_id),
     )
 
 
@@ -209,7 +241,7 @@ def _reply_map(db: Session, msgs: list[Message]) -> dict[int, dict]:
     }
 
 
-def _preview(m: Message | None) -> str:
+def _preview(m: Message | None, locale: str = "pt-BR") -> str:
     if m is None:
         return ""
     if m.deleted_at:
@@ -218,9 +250,16 @@ def _preview(m: Message | None) -> str:
         return f"</> {m.code_filename or m.code_language or 'code'}"
     if m.kind == "system":
         return ""
+    pt = locale == "pt-BR"
+    if m.kind == "poll":
+        return ("Enquete: " if pt else "Poll: ") + (m.meta or {}).get("question", "")[:110]
+    if m.kind == "event":
+        return ("Evento: " if pt else "Event: ") + (m.meta or {}).get("title", "")[:110]
+    if m.kind == "voice":
+        return ("Áudio" if pt else "Voice") + f" ({(m.meta or {}).get('duration', 0):.0f} s)"
     text = " ".join(m.body.split())[:120]
     if not text and m.attachments:
-        return "📎 " + ", ".join(a.filename for a in m.attachments)[:120]
+        return ", ".join(a.filename for a in m.attachments)[:120]
     return text
 
 
@@ -243,7 +282,7 @@ def _conv_out(db: Session, c: Conversation, me: User, h=None) -> ConversationOut
     return ConversationOut(
         id=c.id, kind=c.kind, title=title, description=c.description,
         members=[MemberOut(**_person(m.user, h).model_dump(), role=m.role) for m in c.members],
-        last_message_at=c.last_message_at, last_message=_preview(last), unread=unread,
+        last_message_at=c.last_message_at, last_message=_preview(last, me.locale), unread=unread,
         muted=mine.muted, my_role=mine.role,
     )
 
@@ -260,9 +299,11 @@ def _system(db: Session, c: Conversation, actor: User, event: str, **params) -> 
 
 
 def _publish_message(request: Request, db: Session, c: Conversation, m: Message, event: str = "message") -> None:
-    h = hub(request)
-    out = _message_out(m, h, _reply_map(db, [m]))
-    h.publish(_member_ids(c), {"type": event, "conversation_id": c.id, "message": out.model_dump(mode="json")})
+    h, replies = hub(request), _reply_map(db, [m])
+    for uid in _member_ids(c):
+        if h.online(uid):
+            out = _message_out(m, h, replies, me_id=uid)
+            h.publish([uid], {"type": event, "conversation_id": c.id, "message": out.model_dump(mode="json")})
 
 
 def _check_users(db: Session, ids: list[int]) -> list[User]:
@@ -297,7 +338,14 @@ def email_new_message(factory, settings: Settings, hub_, message_id: int) -> int
                 continue
             if mem.last_emailed_at and utcnow() - mem.last_emailed_at < EMAIL_COOLDOWN:
                 continue  # don't flood the inbox in a busy conversation
-            text = m.body if m.kind == "text" else f"[código: {m.code_filename or m.code_language}]"
+            text = {
+                "text": m.body,
+                "code": f"[código: {m.code_filename or m.code_language}]",
+                "voice": "[mensagem de voz]",
+                "poll": f"[enquete] {(m.meta or {}).get('question', '')}",
+                "event": f"[evento] {(m.meta or {}).get('title', '')} — {(m.meta or {}).get('start', '')[:16]}"
+                         f" {(m.meta or {}).get('location', '')}",
+            }.get(m.kind, m.body)
             files = "".join(f"\n📎 {a.filename}" for a in m.attachments)
             body = (f"{author} escreveu em \"{where}\":\n\n{text[:4000]}{files}\n\n"
                     f"Responda no Quanta: {settings.public_url}/chat/{conv.id}\n\n— Quanta")
@@ -459,7 +507,7 @@ def list_messages(
     rows = db.scalars(stmt.order_by(Message.id.desc()).limit(min(max(limit, 1), 200))).all()
     msgs = list(reversed(rows))
     h, replies = hub(request), _reply_map(db, msgs)
-    return [_message_out(m, h, replies) for m in msgs]
+    return [_message_out(m, h, replies, me_id=user.id) for m in msgs]
 
 
 @router.post("/conversations/{conv_id}/messages", response_model=MessageOut, status_code=201, dependencies=authed)
@@ -468,7 +516,8 @@ def send_message(
     request: Request,
     background: BackgroundTasks,
     body: str = Form(""),
-    kind: Literal["text", "code"] = Form("text"),
+    kind: Literal["text", "code", "voice", "poll", "event"] = Form("text"),
+    meta: str = Form("", max_length=20_000),
     code_language: str = Form("", max_length=40),
     code_filename: str = Form("", max_length=255),
     reply_to_id: int | None = Form(None),
@@ -477,12 +526,13 @@ def send_message(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    """Text (Markdown + LaTeX), a code snippet, and/or files (images, PDFs, data, code)."""
+    """Text (Markdown + LaTeX), code, voice note, poll or event — plus files."""
     m = _member_or_404(db, conv_id, user)
     c = m.conversation
     if len(body) > 200_000:
         raise HTTPException(413, "message too long")
-    if not body.strip() and not files:
+    structured = rich.validate_meta(kind, meta, files)
+    if not body.strip() and not files and structured is None:
         raise HTTPException(422, "empty message")
     if kind == "code" and not body.strip():
         raise HTTPException(422, "code is empty")
@@ -499,7 +549,8 @@ def send_message(
 
     msg = Message(conversation_id=c.id, author_id=user.id, kind=kind, body=body,
                   code_language=code_language if kind == "code" else "",
-                  code_filename=code_filename if kind == "code" else "", reply_to_id=reply_to_id)
+                  code_filename=code_filename if kind == "code" else "", reply_to_id=reply_to_id,
+                  meta=structured)
     for f in files:
         sha, size = storage.store(settings.attachments_dir, f.file)
         if size > limit:  # size unknown up-front (chunked upload)
@@ -515,7 +566,7 @@ def send_message(
     db.refresh(msg)
     _publish_message(request, db, c, msg)
     background.add_task(email_new_message, request.app.state.sessionmaker, settings, hub(request), msg.id)
-    return _message_out(msg, hub(request), _reply_map(db, [msg]))
+    return _message_out(msg, hub(request), _reply_map(db, [msg]), me_id=user.id)
 
 
 def _own_message(db: Session, message_id: int, user: User) -> Message:
@@ -539,7 +590,7 @@ def edit_message(message_id: int, data: EditIn, request: Request, user: User = D
     db.commit()
     c = db.get(Conversation, msg.conversation_id)
     _publish_message(request, db, c, msg, "message_updated")
-    return _message_out(msg, hub(request))
+    return _message_out(msg, hub(request), me_id=user.id)
 
 
 @router.delete("/messages/{message_id}", status_code=204, dependencies=authed)
@@ -579,7 +630,7 @@ def comment_line(message_id: int, data: LineCommentIn, request: Request, user: U
     db.commit()
     db.refresh(msg)
     _publish_message(request, db, db.get(Conversation, msg.conversation_id), msg, "message_updated")
-    return _message_out(msg, hub(request))
+    return _message_out(msg, hub(request), me_id=user.id)
 
 
 @router.delete("/comments/{comment_id}", status_code=204, dependencies=authed)
@@ -607,7 +658,7 @@ def _attachment(db: Session, att_id: int, user: User) -> MessageAttachment:
     return a
 
 
-SAFE_INLINE = ("image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain")
+SAFE_INLINE = ("image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain", *rich.AUDIO_TYPES)
 
 
 @router.get("/attachments/{att_id}", dependencies=authed)
@@ -620,7 +671,7 @@ def download_attachment(
     if not path.exists():
         raise HTTPException(410, "file is missing from storage")
     # only render known-safe types in the browser (an uploaded .html/.svg could run scripts)
-    show = inline and a.media_type in SAFE_INLINE
+    show = inline and a.media_type.split(";")[0] in SAFE_INLINE
     return FileResponse(
         path, media_type=a.media_type if show else "application/octet-stream",
         filename=a.filename, content_disposition_type="inline" if show else "attachment",
@@ -658,7 +709,7 @@ def download_code(message_id: int, user: User = Depends(current_user), db: Sessi
     _member_or_404(db, msg.conversation_id, user)
     name = msg.code_filename or f"codigo-{msg.id}.{EXT.get(msg.code_language, 'txt')}"
     return Response(msg.body.encode(), media_type="application/octet-stream",
-                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+                    headers={"Content-Disposition": attachment_header(name)})
 
 
 # ---------------------------------------------------------------- settings
@@ -708,3 +759,79 @@ async def chat_socket(ws: WebSocket):
     finally:
         sender.cancel()
         h.disconnect(user_id, q)
+
+
+# ---------------------------------------------------------------- polls & events
+
+
+def _rich_message(db: Session, message_id: int, user: User, kind: str) -> Message:
+    msg = db.get(Message, message_id)
+    if msg is None or msg.kind != kind or msg.deleted_at:
+        raise HTTPException(404, f"{kind} not found")
+    _member_or_404(db, msg.conversation_id, user)
+    return msg
+
+
+@router.post("/messages/{message_id}/vote", response_model=MessageOut, dependencies=authed)
+def vote(message_id: int, data: VoteIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Replace my votes in a poll (empty list = withdraw)."""
+    msg = _rich_message(db, message_id, user, "poll")
+    meta = msg.meta or {}
+    if rich.poll_closed(meta):
+        raise HTTPException(409, "poll is closed")
+    valid = {o["id"] for o in meta.get("options", [])}
+    chosen = set(data.option_ids)
+    if not chosen <= valid:
+        raise HTTPException(422, "unknown option")
+    if len(chosen) > 1 and not meta.get("multiple"):
+        raise HTTPException(422, "this poll allows a single choice")
+    for v in [v for v in msg.votes if v.user_id == user.id]:
+        msg.votes.remove(v)
+    for oid in sorted(chosen):
+        msg.votes.append(PollVote(user_id=user.id, option_id=oid))
+    db.commit()
+    db.refresh(msg)
+    _publish_message(request, db, db.get(Conversation, msg.conversation_id), msg, "message_updated")
+    return _message_out(msg, hub(request), me_id=user.id)
+
+
+@router.post("/messages/{message_id}/close", response_model=MessageOut, dependencies=authed)
+def close_poll(message_id: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    msg = _rich_message(db, message_id, user, "poll")
+    if msg.author_id != user.id:
+        raise HTTPException(403, "only who created the poll can close it")
+    msg.meta = {**(msg.meta or {}), "closed": True}  # reassign so the JSON change is saved
+    db.commit()
+    db.refresh(msg)
+    _publish_message(request, db, db.get(Conversation, msg.conversation_id), msg, "message_updated")
+    return _message_out(msg, hub(request), me_id=user.id)
+
+
+@router.post("/messages/{message_id}/rsvp", response_model=MessageOut, dependencies=authed)
+def rsvp(message_id: int, data: RsvpIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Going / maybe / not going (null clears). Yes and maybe show up in my calendar feed."""
+    msg = _rich_message(db, message_id, user, "event")
+    mine = next((r for r in msg.rsvps if r.user_id == user.id), None)
+    if data.status is None:
+        if mine:
+            msg.rsvps.remove(mine)
+    elif mine:
+        mine.status, mine.updated_at = data.status, utcnow()
+    else:
+        msg.rsvps.append(EventRsvp(user_id=user.id, status=data.status))
+    db.commit()
+    db.refresh(msg)
+    _publish_message(request, db, db.get(Conversation, msg.conversation_id), msg, "message_updated")
+    return _message_out(msg, hub(request), me_id=user.id)
+
+
+@router.get("/messages/{message_id}/event.ics", dependencies=authed)
+def event_ics(message_id: int, user: User = Depends(current_user), db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+    """The event as a calendar file — opens in Apple Calendar, Outlook, Thunderbird, phones…"""
+    msg = _rich_message(db, message_id, user, "event")
+    from urllib.parse import urlsplit
+
+    host = urlsplit(settings.public_url).hostname or "quanta"
+    safe = "".join(ch for ch in msg.meta["title"] if ch.isalnum() or ch in " -_")[:60].strip() or "evento"
+    return Response(rich.event_ics(msg, host, settings.public_url), media_type="text/calendar; charset=utf-8",
+                    headers={"Content-Disposition": attachment_header(f"{safe}.ics")})

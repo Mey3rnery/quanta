@@ -27,7 +27,13 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Mensagens**: conversas diretas e grupos em tempo real, com Markdown + LaTeX, imagens (colar
   print com Ctrl+V, arrastar e soltar), PDFs e qualquer arquivo; **código colorido** (Python, C/C++,
   Fortran, Julia, MATLAB, LaTeX, inputs do QE/VASP…) com **comentários por linha**, copiar e
-  baixar; respostas, edição, silenciar; cópia por e-mail opcional (nunca / quando offline / sempre)
+  baixar; **mensagens de voz**; **enquetes** (escolha única/múltipla, anônimas, com prazo);
+  **eventos** com Vou/Talvez/Não vou e "Adicionar à agenda" (Google, Outlook, .ics) — quem
+  confirma vê o evento no seu link de agenda; respostas, edição, silenciar; cópia por e-mail
+  opcional (nunca / quando offline / sempre)
+- **LaTeX** em todo lugar: `$…$`, `$$…$$`, `\(…\)`, `\[…\]`, atalhos do pacote `physics`
+  (`\ket`, `\braket`, `\dv`, `\pdv`, `\abs`…), pré-visualização ao digitar, menu Σ de fórmulas
+  e correção automática de `/int` → `\int`; "R$ 50" continua sendo dinheiro
 - **Notificações** no app (sino) e por e-mail (SMTP)
 - **Link de agenda (iCal)** pessoal para Google Agenda, Outlook e celular — sem configuração
 - **Interface** em português e inglês, tema claro/escuro, funciona no celular
@@ -73,7 +79,8 @@ cp .env.example .env                # defina POSTGRES_PASSWORD
 docker compose up -d                # http://<servidor>:8642
 ```
 
-O chat usa WebSocket em `/api/chat/ws`: no proxy, encaminhe também o *upgrade* de conexão
+Gravar mensagens de voz exige HTTPS (ou `localhost`): os navegadores só liberam o microfone
+em conexões seguras. O chat usa WebSocket em `/api/chat/ws`: no proxy, encaminhe também o *upgrade* de conexão
 (no Nginx: `proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`).
 Na nuvem, coloque atrás de um proxy HTTPS (Caddy, Nginx, Traefik) e use
 `QUANTA_COOKIE_SECURE=true`. Recomenda-se criar o administrador pela linha de comando

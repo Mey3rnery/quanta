@@ -79,6 +79,9 @@ def test_code_messages_line_comments_and_download(people):
     assert caio.post(f"/api/chat/messages/{m['id']}/comments", json={"line": 99, "body": "x"}).status_code == 422
     d = bia.get(f"/api/chat/messages/{m['id']}/download")
     assert d.content.decode() == code and "autovalores.py" in d.headers["content-disposition"]
+    acc = send(bia, conv["id"], "x = 1", kind="code", code_language="python", code_filename="cálculo_ação.py")
+    cd = bia.get(f"/api/chat/messages/{acc['id']}/download").headers["content-disposition"]
+    assert "filename*=UTF-8''c%C3%A1lculo_a%C3%A7%C3%A3o.py" in cd and 'filename="calculo_acao.py"' in cd
     # only the author deletes a comment
     cid = r.json()["comments"][0]["id"]
     assert bia.delete(f"/api/chat/comments/{cid}").status_code == 403
@@ -171,3 +174,105 @@ def test_email_by_preference(app, people, monkeypatch):
     send(bia, g["id"], "e tragam os dados")
     assert len(sent) == 1  # cooldown: no flood of e-mails
     assert caio.get("/api/chat/settings").json() == {"email_mode": "offline"}
+
+
+# ---------------------------------------------------------------- polls, events, voice
+
+import json  # noqa: E402
+from datetime import UTC, datetime, timedelta  # noqa: E402
+
+
+def group_of(people):
+    ids = people["ids"]
+    return people["bia"].post("/api/chat/groups", json={"title": "Decisões", "member_ids": [ids["caio"], ids["duda"]]}).json()
+
+
+def test_poll_single_choice_votes_and_close(people):
+    bia, caio, duda = people["bia"], people["caio"], people["duda"]
+    g = group_of(people)
+    poll = send(bia, g["id"], kind="poll", meta=json.dumps({"question": "Qual dia para a reunião?", "options": ["Terça", "Quinta", " ", "Sexta"]}))
+    assert poll["kind"] == "poll" and [o["text"] for o in poll["poll"]["options"]] == ["Terça", "Quinta", "Sexta"]
+    tues, thu = poll["poll"]["options"][0]["id"], poll["poll"]["options"][1]["id"]
+    assert caio.post(f"/api/chat/messages/{poll['id']}/vote", json={"option_ids": [tues, thu]}).status_code == 422  # single choice
+    r = caio.post(f"/api/chat/messages/{poll['id']}/vote", json={"option_ids": [thu]}).json()
+    assert r["poll"]["my_votes"] == [thu] and r["poll"]["options"][1]["voters"] == ["caio"]
+    duda.post(f"/api/chat/messages/{poll['id']}/vote", json={"option_ids": [thu]})
+    caio.post(f"/api/chat/messages/{poll['id']}/vote", json={"option_ids": [tues]})  # change my mind
+    view = bia.get(f"/api/chat/conversations/{g['id']}/messages").json()[-1]["poll"]
+    assert [o["votes"] for o in view["options"]] == [1, 1, 0] and view["total_voters"] == 2 and view["my_votes"] == []
+    assert caio.post(f"/api/chat/messages/{poll['id']}/close").status_code == 403  # only the author
+    assert bia.post(f"/api/chat/messages/{poll['id']}/close").json()["poll"]["closed"] is True
+    assert duda.post(f"/api/chat/messages/{poll['id']}/vote", json={"option_ids": [tues]}).status_code == 409
+
+
+def test_anonymous_multiple_poll_hides_voters(people):
+    bia, caio = people["bia"], people["caio"]
+    g = group_of(people)
+    poll = send(bia, g["id"], kind="poll", meta=json.dumps({"question": "Quais técnicas?", "options": ["XRD", "XPS", "Raman"], "multiple": True, "anonymous": True}))
+    ids = [o["id"] for o in poll["poll"]["options"]]
+    r = caio.post(f"/api/chat/messages/{poll['id']}/vote", json={"option_ids": ids[:2]}).json()
+    assert r["poll"]["my_votes"] == ids[:2]
+    seen_by_bia = bia.get(f"/api/chat/conversations/{g['id']}/messages").json()[-1]["poll"]
+    assert [o["votes"] for o in seen_by_bia["options"]] == [1, 1, 0]
+    assert all(o["voters"] == [] for o in seen_by_bia["options"]) and seen_by_bia["my_votes"] == []
+
+
+def test_poll_validation_and_deadline(people):
+    bia = people["bia"]
+    g = group_of(people)
+    bad = bia.post(f"/api/chat/conversations/{g['id']}/messages", data={"kind": "poll", "meta": json.dumps({"question": "?", "options": ["só uma"]})})
+    assert bad.status_code == 422
+    dup = bia.post(f"/api/chat/conversations/{g['id']}/messages", data={"kind": "poll", "meta": json.dumps({"question": "?", "options": ["A", "a"]})})
+    assert dup.status_code == 422
+    past = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    p = send(bia, g["id"], kind="poll", meta=json.dumps({"question": "Prazo?", "options": ["A", "B"], "closes_at": past}))
+    assert p["poll"]["closed"] is True  # past deadline = closed
+    assert people["caio"].post(f"/api/chat/messages/{p['id']}/vote", json={"option_ids": [1]}).status_code == 409
+
+
+def test_event_rsvp_links_ics_and_calendar_feed(people, anon):
+    bia, caio = people["bia"], people["caio"]
+    g = group_of(people)
+    start = datetime(2026, 12, 10, 14, 0, tzinfo=UTC)
+    ev = send(bia, g["id"], kind="event", meta=json.dumps({
+        "title": "Seminário: magnetismo em filmes finos", "start": start.isoformat(),
+        "end": (start + timedelta(hours=1, minutes=30)).isoformat(), "location": "Auditório do IF, sala 101",
+        "description": "Apresentação da Carla", "url": "https://meet.example/abc"}))
+    e = ev["event"]
+    assert e["title"].startswith("Seminário") and e["my_rsvp"] is None
+    assert "dates=20261210T140000Z%2F20261210T153000Z" in e["links"]["google"]
+    assert "openstreetmap.org/search?query=Audit" in e["links"]["map"]
+    r = caio.post(f"/api/chat/messages/{ev['id']}/rsvp", json={"status": "yes"}).json()
+    assert r["event"]["my_rsvp"] == "yes" and r["event"]["rsvp"]["yes"] == ["caio"]
+    caio.post(f"/api/chat/messages/{ev['id']}/rsvp", json={"status": "maybe"})
+    assert bia.get(f"/api/chat/conversations/{g['id']}/messages").json()[-1]["event"]["rsvp"]["maybe"] == ["caio"]
+
+    ics = caio.get(f"/api/chat/messages/{ev['id']}/event.ics")
+    assert ics.headers["content-type"].startswith("text/calendar")
+    assert "Semin%C3%A1rio" in ics.headers["content-disposition"]
+    assert "DTSTART:20261210T140000Z" in ics.text and "LOCATION:Auditório do IF\\, sala 101" in ics.text
+
+    # it shows up in caio's personal calendar feed (maybe → tentative), not in duda's
+    url = caio.get("/api/calendar-link").json()["url"].split("/api/", 1)[1]
+    feed = anon.get("/api/" + url).text
+    assert "chat-event-" in feed and "STATUS:TENTATIVE" in feed and "Seminário" in feed
+    duda_url = people["duda"].get("/api/calendar-link").json()["url"].split("/api/", 1)[1]
+    assert "chat-event-" not in anon.get("/api/" + duda_url).text
+    bad = bia.post(f"/api/chat/conversations/{g['id']}/messages", data={"kind": "event", "meta": json.dumps({"title": "x", "start": "2026-12-10T10:00"})})
+    assert bad.status_code == 422  # no time zone
+
+
+def test_voice_message(people):
+    bia, caio = people["bia"], people["caio"]
+    conv = bia.post("/api/chat/direct", json={"user_id": people["ids"]["caio"]}).json()
+    audio = b"\x1aE\xdf\xa3" + b"\x00" * 200  # webm header
+    v = send(bia, conv["id"], kind="voice", meta=json.dumps({"duration": 7.34}),
+             files=[("files", ("voz.webm", io.BytesIO(audio), "audio/webm;codecs=opus"))])
+    assert v["kind"] == "voice" and v["voice"] == {"duration": 7.3}
+    r = caio.get(f"/api/chat/attachments/{v['attachments'][0]['id']}?inline=1")
+    assert r.content == audio and r.headers["content-disposition"].startswith("inline")
+    # a voice note must carry exactly one audio file
+    bad = bia.post(f"/api/chat/conversations/{conv['id']}/messages", data={"kind": "voice", "meta": json.dumps({"duration": 3})},
+                   files=[("files", ("x.txt", io.BytesIO(b"oi"), "text/plain"))])
+    assert bad.status_code == 422
+    assert caio.get("/api/chat/conversations").json()[0]["last_message"] == "Áudio (7 s)"

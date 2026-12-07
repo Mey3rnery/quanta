@@ -4,7 +4,7 @@ Subscribing to the URL in Google Calendar, Outlook or a phone shows the user's b
 for lab heads/technicians, every booking on their labs' equipment. No OAuth needed.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -22,8 +22,8 @@ router = APIRouter(prefix="/api/calendar")
 
 STATUS = {"approved": "CONFIRMED", "pending": "TENTATIVE", "rejected": "CANCELLED", "cancelled": "CANCELLED"}
 LABEL = {
-    "pt-BR": {"pending": "aguardando aprovação", "rejected": "recusada", "cancelled": "cancelada"},
-    "en": {"pending": "awaiting approval", "rejected": "rejected", "cancelled": "cancelled"},
+    "pt-BR": {"pending": "aguardando aprovação", "rejected": "recusada", "cancelled": "cancelada", "maybe": "talvez"},
+    "en": {"pending": "awaiting approval", "rejected": "rejected", "cancelled": "cancelled", "maybe": "maybe"},
 }
 
 
@@ -54,7 +54,7 @@ def _dt(d: datetime) -> str:
     return d.strftime("%Y%m%dT%H%M%SZ")
 
 
-def build_ics(bookings: list[Booking], user: User, settings: Settings, host: str) -> str:
+def build_ics(bookings: list[Booking], user: User, settings: Settings, host: str, chat_events=()) -> str:
     labels = LABEL.get(user.locale, LABEL["en"])
     lines = [
         "BEGIN:VCALENDAR",
@@ -89,6 +89,23 @@ def build_ics(bookings: list[Booking], user: User, settings: Settings, host: str
             f"URL:{settings.public_url}/bookings/{b.id}",
             "END:VEVENT",
         ]
+    for m, status in chat_events:  # events from conversations I said yes/maybe to
+        ev = m.meta
+        start, end = datetime.fromisoformat(ev["start"]), datetime.fromisoformat(ev["end"])
+        desc = "\n".join(x for x in (ev.get("description", ""), ev.get("url", ""), f"{settings.public_url}/chat/{m.conversation_id}") if x)
+        summary = ev["title"] + (f" ({LABEL.get(user.locale, LABEL['en'])['maybe']})" if status == "maybe" else "")
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:chat-event-{m.id}@{host}",
+            f"DTSTAMP:{stamp}",
+            f"DTSTART:{_dt(start.astimezone(UTC))}",
+            f"DTEND:{_dt(end.astimezone(UTC))}",
+            f"STATUS:{'CONFIRMED' if status == 'yes' else 'TENTATIVE'}",
+            f"SUMMARY:{_esc(summary)}",
+            f"LOCATION:{_esc(ev.get('location', ''))}",
+            f"DESCRIPTION:{_esc(desc)}",
+            "END:VEVENT",
+        ]
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold(line) for line in lines) + "\r\n"
 
@@ -121,7 +138,19 @@ def calendar_feed(
         .order_by(Booking.start)
     )
     host = urlsplit(settings.public_url).hostname or "quanta"
-    body = build_ics(list(db.scalars(stmt)), user, settings, host)
+    from ..chat.models import EventRsvp, Message
+
+    chat_events = [
+        (m, status)
+        for m, status in db.execute(
+            select(Message, EventRsvp.status)
+            .join(EventRsvp, EventRsvp.message_id == Message.id)
+            .where(EventRsvp.user_id == user.id, EventRsvp.status.in_(("yes", "maybe")),
+                   Message.kind == "event", Message.deleted_at.is_(None))
+        )
+        if datetime.fromisoformat(m.meta["end"]) > now - timedelta(days=90)
+    ]
+    body = build_ics(list(db.scalars(stmt)), user, settings, host, chat_events)
     return Response(
         body,
         media_type="text/calendar; charset=utf-8",

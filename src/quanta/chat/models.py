@@ -2,14 +2,15 @@
 
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.models import User
 from ..db import Base, utcnow
 
 CONVERSATION_KINDS = ("direct", "group")
-MESSAGE_KINDS = ("text", "code", "system")
+MESSAGE_KINDS = ("text", "code", "voice", "poll", "event", "system")
+RSVP = ("yes", "maybe", "no")
 EMAIL_MODES = ("never", "offline", "always")
 
 
@@ -68,6 +69,9 @@ class Message(Base):
     code_language: Mapped[str] = mapped_column(String(40), default="")
     code_filename: Mapped[str] = mapped_column(String(255), default="")
     reply_to_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id", ondelete="SET NULL"))
+    # structured content: poll {question, options, multiple, anonymous, closes_at, closed},
+    # event {title, start, end, location, description, url}, voice {duration}
+    meta: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     edited_at: Mapped[datetime | None]
     deleted_at: Mapped[datetime | None]
@@ -79,6 +83,8 @@ class Message(Base):
     comments: Mapped[list["LineComment"]] = relationship(
         back_populates="message", order_by="LineComment.id", cascade="all, delete-orphan"
     )
+    votes: Mapped[list["PollVote"]] = relationship(cascade="all, delete-orphan", order_by="PollVote.id")
+    rsvps: Mapped[list["EventRsvp"]] = relationship(cascade="all, delete-orphan", order_by="EventRsvp.id")
 
 
 class MessageAttachment(Base):
@@ -111,3 +117,31 @@ class LineComment(Base):
 
     message: Mapped[Message] = relationship(back_populates="comments")
     author: Mapped[User | None] = relationship()
+
+
+class PollVote(Base):
+    __tablename__ = "poll_votes"
+    __table_args__ = (UniqueConstraint("message_id", "user_id", "option_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    option_id: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+
+class EventRsvp(Base):
+    """Answer to an event posted in a conversation: yes / maybe / no."""
+
+    __tablename__ = "event_rsvps"
+    __table_args__ = (UniqueConstraint("message_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(8))
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    user: Mapped[User] = relationship()

@@ -210,6 +210,29 @@ def seed() -> None:
     ok(joao.post(f"/chat/messages/{m['id']}/comments", json={
         "line": 8, "body": "ecutwfc = 40 Ry está convergido? Testei 60 e mudou 2 meV/átomo.", "attachment_id": att["id"]}))
     say(marcos, "Lembrete: o goniômetro está com manutenção vencida, vou fazer amanhã cedo.")
+    import io
+    import json
+    import struct
+    import wave
+
+    poll = say(carla, kind="poll", meta=json.dumps({
+        "question": "Qual dia para o seminário de dezembro?", "options": ["Terça 15h", "Quinta 10h", "Sexta 14h"]}))
+    ok(joao.post(f"/chat/messages/{poll['id']}/vote", json={"option_ids": [poll["poll"]["options"][1]["id"]]}))
+    ok(marcos.post(f"/chat/messages/{poll['id']}/vote", json={"option_ids": [poll["poll"]["options"][1]["id"]]}))
+    start = (datetime.now(TZ) + timedelta(days=3)).replace(hour=10, minute=0, second=0, microsecond=0)
+    ev = say(carla, kind="event", meta=json.dumps({
+        "title": "Seminário: magnetismo em filmes finos de Fe₃O₄", "start": start.isoformat(),
+        "end": (start + timedelta(hours=1, minutes=30)).isoformat(), "location": "Auditório do Instituto de Física",
+        "url": "https://meet.jit.si/quanta-demo-seminario", "description": "Apresentação dos resultados de XRD, SQUID e DFT+U."}))
+    ok(joao.post(f"/chat/messages/{ev['id']}/rsvp", json={"status": "yes"}))
+    ok(marcos.post(f"/chat/messages/{ev['id']}/rsvp", json={"status": "maybe"}))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:  # 2.5 s of a soft two-tone beep
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+        w.writeframes(b"".join(struct.pack("<h", int(6000 * __import__("math").sin(2 * 3.14159 * (440 if i < 20000 else 660) * i / 16000)))
+                               for i in range(40000)))
+    say(joao, kind="voice", meta=json.dumps({"duration": 2.5}),
+        files=[("files", ("voz-joao.wav", buf.getvalue(), "audio/wav"))])
 
     # ---------------- server B: Óptica Quântica – UFY
     b = client(B)

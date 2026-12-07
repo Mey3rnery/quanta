@@ -40,6 +40,8 @@ import {
   IconSettings,
   IconUsersGroup,
   IconX,
+  IconChartBar,
+  IconCalendarEvent,
 } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -53,6 +55,8 @@ import { useUsers } from '../../components/common'
 import Markdown from '../../components/Markdown'
 import { fmtSize } from '../../i18n'
 import GroupSettings from './GroupSettings'
+import { EventCard, EventModal, PollCard, PollModal, VoicePlayer, VoiceRecorder } from './RichMessages'
+import { MathPreview, SlashHint, SnippetMenu } from '../../components/MathTools'
 
 const initials = (name: string) =>
   name
@@ -362,11 +366,17 @@ function MessageRow({ m, prev, onReply }: { m: ChatMessage; prev?: ChatMessage; 
           </Stack>
         ) : m.kind === 'code' ? (
           <CodeMessage m={m} onComment={comment} onDeleteComment={deleteComment} />
+        ) : m.kind === 'poll' && m.poll ? (
+          <PollCard m={m} />
+        ) : m.kind === 'event' && m.event ? (
+          <EventCard m={m} />
+        ) : m.kind === 'voice' && m.attachments[0] ? (
+          <VoicePlayer src={`/api/chat/attachments/${m.attachments[0].id}?inline=1`} duration={m.voice?.duration ?? 0} />
         ) : (
           m.body && <Markdown html={m.html} />
         )}
 
-        {!m.deleted && m.attachments.length > 0 && <Attachments m={m} onComment={comment} onDeleteComment={deleteComment} />}
+        {!m.deleted && m.kind !== 'voice' && m.attachments.length > 0 && <Attachments m={m} onComment={comment} onDeleteComment={deleteComment} />}
         {m.edited_at && !m.deleted && (
           <Text size="xs" c="dimmed">
             ({t('chat.edited')})
@@ -585,6 +595,9 @@ function Composer({
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [codeOpen, codeModal] = useDisclosure()
+  const [pollOpen, pollModal] = useDisclosure()
+  const [eventOpen, eventModal] = useDisclosure()
+  const [recording, setRecording] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
 
@@ -627,6 +640,22 @@ function Composer({
     }
   }
 
+  const sendRich = async (kind: 'poll' | 'event', meta: object, close: () => void) => {
+    const form = new FormData()
+    form.append('kind', kind)
+    form.append('meta', JSON.stringify(meta))
+    if (await post(form)) close()
+  }
+
+  const sendVoice = async (blob: Blob, seconds: number) => {
+    const ext = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'm4a' : 'webm'
+    const form = new FormData()
+    form.append('kind', 'voice')
+    form.append('meta', JSON.stringify({ duration: Math.min(seconds, 1800) }))
+    form.append('files', new File([blob], `voz-${dayjs().format('YYYYMMDD-HHmmss')}.${ext}`, { type: blob.type || 'audio/webm' }))
+    await post(form)
+  }
+
   const sendCode = async (code: string, language: string, filename: string) => {
     const form = new FormData()
     form.append('body', code)
@@ -655,17 +684,29 @@ function Composer({
           ))}
         </Group>
       )}
+      <SlashHint text={text} onFix={setText} />
+      <MathPreview text={text} />
       <Group gap="xs" align="flex-end" wrap="nowrap">
-        <Tooltip label={t('chat.attach')}>
-          <ActionIcon variant="subtle" color="gray" size="lg" onClick={() => fileInput.current?.click()} aria-label={t('chat.attach')}>
-            <IconPaperclip size={20} />
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip label={t('chat.code')}>
-          <ActionIcon variant="subtle" color="gray" size="lg" onClick={codeModal.open} aria-label={t('chat.code')}>
-            <IconCode size={20} />
-          </ActionIcon>
-        </Tooltip>
+        {!recording && (
+          <>
+            <Menu position="top-start" withinPortal>
+              <Menu.Target>
+                <Tooltip label={t('chat.more')}>
+                  <ActionIcon variant="subtle" color="gray" size="lg" aria-label={t('chat.more')}>
+                    <IconPlus size={20} />
+                  </ActionIcon>
+                </Tooltip>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item leftSection={<IconPaperclip size={16} />} onClick={() => fileInput.current?.click()}>{t('chat.attach')}</Menu.Item>
+                <Menu.Item leftSection={<IconCode size={16} />} onClick={codeModal.open}>{t('chat.code')}</Menu.Item>
+                <Menu.Item leftSection={<IconChartBar size={16} />} onClick={pollModal.open}>{t('chat.poll')}</Menu.Item>
+                <Menu.Item leftSection={<IconCalendarEvent size={16} />} onClick={eventModal.open}>{t('chat.event')}</Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+            <SnippetMenu textarea={box} value={text} onChange={setText} />
+          </>
+        )}
         <input
           ref={fileInput}
           type="file"
@@ -676,6 +717,7 @@ function Composer({
             e.currentTarget.value = ''
           }}
         />
+        {!recording && (
         <Textarea
           ref={box}
           style={{ flex: 1 }}
@@ -700,11 +742,18 @@ function Composer({
             }
           }}
         />
-        <ActionIcon size="lg" onClick={send} loading={busy} disabled={!text.trim() && !files.length} aria-label={t('chat.send')}>
-          <IconSend size={18} />
-        </ActionIcon>
+        )}
+        {text.trim() || files.length ? (
+          <ActionIcon size="lg" onClick={send} loading={busy} aria-label={t('chat.send')}>
+            <IconSend size={18} />
+          </ActionIcon>
+        ) : (
+          <VoiceRecorder onSend={sendVoice} disabled={busy} onRecordingChange={setRecording} />
+        )}
       </Group>
       <CodeModal opened={codeOpen} onClose={codeModal.close} onSend={sendCode} busy={busy} />
+      <PollModal opened={pollOpen} onClose={pollModal.close} busy={busy} onSend={(meta) => sendRich('poll', meta, pollModal.close)} />
+      <EventModal opened={eventOpen} onClose={eventModal.close} busy={busy} onSend={(meta) => sendRich('event', meta, eventModal.close)} />
     </div>
   )
 }

@@ -188,3 +188,14 @@ mark { background: #ffe58a; color: #000; border-radius: 2px; padding: 0 1px; }
   .chat[data-thread] .chat-list { display: none; }
   .chat:not([data-thread]) .chat-thread { display: none; }
 }
+
+/* voice, polls, events */
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--mantine-color-red-filled); animation: rec 1s infinite; }
+@keyframes rec { 50% { opacity: 0.25; } }
+.poll-option { display: block; width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--mantine-color-default-border); }
+.poll-option:hover:not([disabled]) { background: var(--mantine-color-default-hover); }
+.poll-option[data-mine] { border-color: var(--mantine-primary-color-filled); }
+.event-date { width: 56px; flex-shrink: 0; text-align: center; border-radius: 10px; overflow: hidden; border: 1px solid var(--mantine-color-default-border); }
+.event-date .month { background: var(--mantine-color-red-filled); color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 2px 0; }
+.event-date .day { font-size: 22px; font-weight: 700; line-height: 1.2; padding-top: 2px; }
+.event-date .dow { font-size: 11px; color: var(--mantine-color-dimmed); padding-bottom: 4px; text-transform: capitalize; }

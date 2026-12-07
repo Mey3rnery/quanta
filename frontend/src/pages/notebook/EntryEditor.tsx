@@ -2,11 +2,12 @@ import { Button, Grid, Group, Paper, ScrollArea, Stack, TagsInput, Text, Textare
 import { useDebouncedValue, useHotkeys } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, type Entry } from '../../api'
 import Markdown from '../../components/Markdown'
+import { SlashHint, SnippetMenu } from '../../components/MathTools'
 import { useProjects } from './EntryList'
 
 export default function EntryEditor() {
@@ -27,6 +28,7 @@ export default function EntryEditor() {
   const [body, setBody] = useState('')
   const [tags, setTags] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
   const [loaded, setLoaded] = useState(entryId === null)
 
   useEffect(() => {
@@ -113,7 +115,12 @@ export default function EntryEditor() {
 
       <Grid gap="md">
         <Grid.Col span={{ base: 12, md: 6 }}>
+          <SlashHint text={body} onFix={setBody} />
+          <Group justify="flex-end" mb={4}>
+            <SnippetMenu textarea={bodyRef} value={body} onChange={setBody} />
+          </Group>
           <Textarea
+            ref={bodyRef}
             className="editor-text"
             placeholder={t('notebook.bodyPlaceholder')}
             value={body}

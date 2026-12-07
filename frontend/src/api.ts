@@ -436,7 +436,7 @@ export interface ChatMessage {
   id: number
   conversation_id: number
   author: ChatPerson | null
-  kind: 'text' | 'code' | 'system'
+  kind: 'text' | 'code' | 'voice' | 'poll' | 'event' | 'system'
   body: string
   html: string
   code_language: string
@@ -447,6 +447,9 @@ export interface ChatMessage {
   deleted: boolean
   attachments: ChatAttachment[]
   comments: LineComment[]
+  poll?: import('./pages/chat/RichMessages').PollView
+  event?: import('./pages/chat/RichMessages').EventView
+  voice?: { duration: number }
 }
 
 export interface Conversation {
