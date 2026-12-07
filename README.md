@@ -22,6 +22,18 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Link de agenda (iCal)** pessoal para Google Agenda, Outlook e celular — sem configuração
 - **Interface** em português e inglês, tema claro/escuro, funciona no celular
 
+## Experimentar (demo com dois laboratórios)
+
+```bash
+cd frontend && npm install && npm run build && cd ..
+uv run python scripts/demo.py
+```
+
+Sobe dois servidores já conectados e com dados de exemplo (pessoas, equipamentos, reservas):
+servidor A em http://localhost:8701 e servidor B em http://127.0.0.1:8702, senha `demo1234`
+para todos. Os dados ficam em `demo-data/` e são recriados a cada execução (use `--keep` para
+manter). Não mexe nos seus dados reais.
+
 ## Rodar no seu computador (desenvolvimento)
 
 Requisitos: Python ≥ 3.11 com [uv](https://docs.astral.sh/uv/), Node ≥ 20.

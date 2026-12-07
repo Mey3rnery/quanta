@@ -11,3 +11,4 @@ quanta-data/
 *.sqlite3
 src/quanta/static/dist/
 .env
+demo-data/
