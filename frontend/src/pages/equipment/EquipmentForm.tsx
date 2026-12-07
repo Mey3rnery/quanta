@@ -41,6 +41,7 @@ const EMPTY: EquipmentInput = {
   requires_training: false,
   max_booking_hours: null,
   min_notice_hours: 0,
+  shared_with_partners: false,
 }
 
 export default function EquipmentForm() {
@@ -166,6 +167,11 @@ export default function EquipmentForm() {
               label={t('equipment.requiresTraining')}
               description={t('equipment.requiresTrainingHelp')}
               {...form.getInputProps('requires_training', { type: 'checkbox' })}
+            />
+            <Switch
+              label={t('partners.shareLabel')}
+              description={t('partners.shareHelp')}
+              {...form.getInputProps('shared_with_partners', { type: 'checkbox' })}
             />
             <SimpleGrid cols={{ base: 1, sm: 2 }}>
               <NumberInput

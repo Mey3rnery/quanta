@@ -107,7 +107,8 @@ def _create_user(db: Session, data: UserCreate) -> User:
 @router.get("/auth/status")
 def auth_status(db: Session = Depends(get_db)):
     """Lets the UI know whether first-run setup is needed."""
-    return {"needs_setup": db.scalar(select(func.count()).select_from(User)) == 0}
+    local = select(func.count()).select_from(User).where(User.peer_id.is_(None))
+    return {"needs_setup": db.scalar(local) == 0}
 
 
 @router.post("/auth/setup", response_model=UserOut, status_code=201)
@@ -195,7 +196,8 @@ def change_password(
 
 @router.get("/users", response_model=list[UserOut])
 def list_users(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    return db.scalars(select(User).order_by(User.username)).all()
+    # people from partner servers are not local accounts
+    return db.scalars(select(User).where(User.peer_id.is_(None)).order_by(User.username)).all()
 
 
 @router.post("/users", response_model=UserOut, status_code=201)

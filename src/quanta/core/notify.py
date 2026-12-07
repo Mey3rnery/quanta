@@ -90,7 +90,7 @@ def notify(db: Session, users: list[User], kind: str, link: str = "", **params) 
     """Queue a notification for each user (deduplicated). Caller commits."""
     out, seen = [], set()
     for u in users:
-        if u is None or u.id in seen or not u.active:
+        if u is None or u.id in seen or not u.active or u.peer_id is not None:
             continue
         seen.add(u.id)
         n = Notification(user_id=u.id, kind=kind, link=link, params=_jsonable(params))

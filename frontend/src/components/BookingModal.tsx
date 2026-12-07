@@ -6,21 +6,35 @@ import { useQueryClient } from '@tanstack/react-query'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, type Booking, type Equipment } from '../api'
+import { api, type Booking, type RemoteBooking } from '../api'
 import { useProjects } from '../pages/notebook/EntryList'
 
 const FMT = 'YYYY-MM-DD HH:mm:ss'
+
+/** What the modal needs to know; works for local and partner equipment. */
+export interface Bookable {
+  id: number
+  name: string
+  max_booking_hours: number | null
+  requires_training: boolean
+  approval_policy?: 'none' | 'technician'
+  i_am_trained?: boolean
+  can_manage?: boolean
+}
 
 export default function BookingModal({
   equipment,
   opened,
   onClose,
   initialStart,
+  peerId,
 }: {
-  equipment: Equipment
+  equipment: Bookable
   opened: boolean
   onClose: () => void
   initialStart?: Dayjs | null
+  /** set when booking equipment on a partner server */
+  peerId?: number
 }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -43,26 +57,30 @@ export default function BookingModal({
     setError(null)
   }, [opened, initialStart, equipment.max_booking_hours])
 
+  const remote = peerId !== undefined
   const needsApproval =
-    !equipment.can_manage &&
-    (equipment.approval_policy === 'technician' || (equipment.requires_training && !equipment.i_am_trained))
+    remote ||
+    (!equipment.can_manage &&
+      (equipment.approval_policy === 'technician' || (equipment.requires_training && !equipment.i_am_trained)))
 
   const submit = async () => {
     if (!start || !end) return
     setSaving(true)
     setError(null)
     try {
-      const b = await api<Booking>('/bookings', {
-        json: {
-          equipment_id: equipment.id,
-          // the picker gives local wall-clock time; send an absolute instant
-          start: dayjs(start).toISOString(),
-          end: dayjs(end).toISOString(),
-          purpose,
-          project_id: projectId ? Number(projectId) : null,
-        },
-      })
+      const body = {
+        equipment_id: equipment.id,
+        // the picker gives local wall-clock time; send an absolute instant
+        start: dayjs(start).toISOString(),
+        end: dayjs(end).toISOString(),
+        purpose,
+      }
+      const b = remote
+        ? await api<RemoteBooking>(`/peers/${peerId}/bookings`, { json: body })
+        : await api<Booking>('/bookings', { json: { ...body, project_id: projectId ? Number(projectId) : null } })
       qc.invalidateQueries({ queryKey: ['bookings'] })
+      qc.invalidateQueries({ queryKey: ['remote-bookings'] })
+      qc.invalidateQueries({ queryKey: ['peer-busy'] })
       notifications.show({
         color: b.status === 'approved' ? 'green' : 'yellow',
         icon: <IconCheck size={16} />,
@@ -83,9 +101,11 @@ export default function BookingModal({
       <Stack>
         {needsApproval && (
           <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={16} />}>
-            {equipment.requires_training && !equipment.i_am_trained
-              ? t('equipment.youNeedTraining')
-              : t('equipment.policyHelp.technician')}
+            {remote
+              ? t('partners.requestHelp')
+              : equipment.requires_training && !equipment.i_am_trained
+                ? t('equipment.youNeedTraining')
+                : t('equipment.policyHelp.technician')}
           </Alert>
         )}
         <Group grow align="flex-start">
@@ -97,6 +117,7 @@ export default function BookingModal({
           {equipment.max_booking_hours ? ` · ${t('equipment.maxHours')}: ${equipment.max_booking_hours}` : ''}
         </Text>
         <Textarea label={t('bookings.purpose')} placeholder={t('bookings.purposePlaceholder')} value={purpose} onChange={(e) => setPurpose(e.currentTarget.value)} autosize minRows={2} />
+        {!remote && (
         <Select
           label={t('bookings.project')}
           data={(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
@@ -105,6 +126,7 @@ export default function BookingModal({
           clearable
           searchable
         />
+        )}
         {error && <Alert color="red">{error}</Alert>}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>

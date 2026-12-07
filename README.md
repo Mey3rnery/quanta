@@ -15,6 +15,9 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
   habilitadas, regras de reserva (aprovação, duração máxima, antecedência)
 - **Agendamento**: calendário semanal, pedidos de qualquer laboratório, **técnico aprova e o chefe
   é avisado**, sem sobreposição de horários, check-in/check-out com **tempo de máquina** por pessoa
+- **Rede entre laboratórios (federação)**: servidores Quanta diferentes se conectam com um código
+  de convite; cada um vê e reserva os equipamentos que o outro compartilhar, com aprovação do
+  técnico do dono e avisos voltando automaticamente (mesmo se o parceiro estiver fora do ar)
 - **Notificações** no app (sino) e por e-mail (SMTP)
 - **Link de agenda (iCal)** pessoal para Google Agenda, Outlook e celular — sem configuração
 - **Interface** em português e inglês, tema claro/escuro, funciona no celular
@@ -54,6 +57,22 @@ antes de expor o servidor:
 docker compose exec app quanta create-user pedro --role admin --name "Pedro"
 ```
 
+## Conectar laboratórios em servidores diferentes
+
+1. Admin do servidor A: **Administração → Rede de laboratórios → Gerar código**, e envia o código.
+2. Admin do servidor B: mesma página → **Conectar com um código** → cola.
+3. Técnicos/chefes marcam nos equipamentos **"Visível para laboratórios parceiros"**.
+
+Daí em diante, em **Equipamentos → Laboratórios parceiros**, cada lado vê os equipamentos
+compartilhados do outro, os horários ocupados (sem nomes) e pode pedir reserva. Os pedidos caem
+na fila do técnico do dono do equipamento; a decisão volta e a pessoa é avisada no próprio servidor.
+
+Segurança: o código de convite vale uma vez e expira em 7 dias; cada pedido entre servidores
+é assinado (HMAC-SHA256) com uma chave combinada na conexão, com carimbo de tempo e proteção
+contra reenvio; um parceiro pode ser suspenso a qualquer momento. Entre redes diferentes, use
+HTTPS e configure `QUANTA_PUBLIC_URL` com o endereço público. Os relógios dos servidores
+precisam estar certos (NTP), com até 5 minutos de diferença.
+
 ## Configuração
 
 | Variável | Padrão | |
@@ -78,6 +97,7 @@ src/quanta/
   notebook/     caderno: projetos, entradas, revisões, anexos, busca
   labs/         laboratórios e papéis (chefe, técnico, membro)
   equipment/    equipamentos, reservas, aprovação, tempo de máquina, feed iCal
+  federation/   conexão entre servidores: convites, assinatura, fila de envio
   migrations/   migrações do banco (Alembic)
 frontend/       interface React + TypeScript + Mantine
 tests/          testes da API (pytest)

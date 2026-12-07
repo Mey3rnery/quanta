@@ -13,13 +13,15 @@ from ..db import utcnow
 from ..labs.api import is_lab_staff
 from ..labs.models import Lab, LabMembership
 from ..notebook.models import Project
+from ..federation.service import booking_changed, send_federation_later
+from . import rules
 from .models import Booking, Equipment, EquipmentTraining
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
 Status = Literal["available", "maintenance", "out_of_service"]
 Policy = Literal["none", "technician"]
-ACTIVE = ("pending", "approved")
+ACTIVE = rules.ACTIVE
 CHECKIN_EARLY = timedelta(minutes=30)
 
 
@@ -43,6 +45,7 @@ class EquipmentIn(BaseModel):
     requires_training: bool = False
     max_booking_hours: float | None = Field(None, gt=0, le=24 * 31)
     min_notice_hours: float = Field(0, ge=0, le=24 * 90)
+    shared_with_partners: bool = False
 
 
 class PersonOut(BaseModel):
@@ -94,6 +97,7 @@ class BookingOut(BaseModel):
     used_hours: float | None
     user_trained: bool
     training_missing: bool  # equipment requires training and the booker has none
+    from_partner: bool
     can_decide: bool
     can_cancel: bool
     can_check: bool
@@ -155,6 +159,7 @@ def _booking_out(b: Booking, user: User) -> BookingOut:
         checkout_at=b.checkout_at,
         used_hours=round(b.used_hours, 2) if b.used_hours is not None else None,
         user_trained=_is_trained(eq, b.user),
+        from_partner=b.origin_peer_id is not None,
         training_missing=eq.requires_training and not _is_trained(eq, b.user)
         and not is_lab_staff(eq.lab, b.user),
         can_decide=staff and b.status == "pending",
@@ -181,26 +186,6 @@ def _booking_or_404(db: Session, booking_id: int) -> Booking:
 def _require_staff(lab: Lab, user: User, what: str) -> None:
     if not is_lab_staff(lab, user):
         raise HTTPException(403, f"only the lab head, a lab technician or an admin can {what}")
-
-
-def _approvers(eq: Equipment) -> list[User]:
-    """Who is asked to approve: the responsible technician, else all technicians, else heads."""
-    if eq.responsible and eq.responsible.active:
-        return [eq.responsible]
-    return eq.lab.users_with("technician") or eq.lab.users_with("head")
-
-
-def _params(b: Booking, **extra) -> dict:
-    return {
-        "booking_id": b.id,
-        "equipment": b.equipment.name,
-        "lab": b.equipment.lab.code,
-        "user": b.user.display_name,
-        "start": b.start,
-        "end": b.end,
-        "purpose": b.purpose,
-        **extra,
-    }
 
 
 def _link(b: Booking) -> str:
@@ -411,32 +396,9 @@ def create_booking(
     staff = is_lab_staff(eq.lab, user)
     now = utcnow()
     start, end = data.start, data.end
-    if start.tzinfo is None or end.tzinfo is None:
-        raise HTTPException(422, "start and end must include a time zone")
-    if end <= start:
-        raise HTTPException(422, "end must be after start")
-    if start < now - timedelta(minutes=5):
-        raise HTTPException(422, "cannot book in the past")
-    if eq.status != "available":
-        raise HTTPException(409, f"equipment is not available ({eq.status})")
-    if not staff:
-        hours = (end - start).total_seconds() / 3600
-        if eq.max_booking_hours and hours > eq.max_booking_hours + 1e-9:
-            raise HTTPException(422, f"bookings are limited to {eq.max_booking_hours:g} h")
-        if start < now + timedelta(hours=eq.min_notice_hours):
-            raise HTTPException(422, f"book at least {eq.min_notice_hours:g} h in advance")
+    rules.validate_new_booking(db, eq, start, end, staff)
     if data.project_id is not None and db.get(Project, data.project_id) is None:
         raise HTTPException(404, "project not found")
-    clash = db.scalar(
-        select(Booking).where(
-            Booking.equipment_id == eq.id,
-            Booking.status.in_(ACTIVE),
-            Booking.start < end,
-            Booking.end > start,
-        )
-    )
-    if clash:
-        raise HTTPException(409, "this time overlaps another booking")
 
     trained = _is_trained(eq, user) or staff
     auto = staff or (eq.approval_policy == "none" and (trained or not eq.requires_training))
@@ -454,9 +416,9 @@ def create_booking(
     db.flush()
     if auto:
         heads = [h for h in eq.lab.users_with("head") if h.id != user.id]
-        notify(db, heads, "booking.head_info", _link(b), **_params(b, by=user.display_name, auto=True))
+        notify(db, heads, "booking.head_info", _link(b), **rules.notification_params(b, by=user.display_name, auto=True))
     else:
-        notify(db, _approvers(eq), "booking.requested", _link(b), **_params(b, trained=trained))
+        notify(db, rules.approvers(eq), "booking.requested", _link(b), **rules.notification_params(b, trained=trained))
     audit(db, user, "booking.create", b, equipment_id=eq.id, status=b.status)
     db.commit()
     return _booking_out(b, user)
@@ -467,6 +429,7 @@ def approve_booking(
     booking_id: int,
     data: DecisionIn,
     background=Depends(send_notifications_later),
+    _fed=Depends(send_federation_later),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
@@ -476,9 +439,10 @@ def approve_booking(
         raise HTTPException(409, f"booking is {b.status}")
     b.status, b.decided_by, b.decided_at, b.decision_note = "approved", user, utcnow(), data.note
     b.sequence += 1
-    notify(db, [b.user], "booking.approved", _link(b), **_params(b, by=user.display_name, note=data.note))
+    notify(db, [b.user], "booking.approved", _link(b), **rules.notification_params(b, by=user.display_name, note=data.note))
     heads = [h for h in b.equipment.lab.users_with("head") if h.id not in (user.id, b.user_id)]
-    notify(db, heads, "booking.head_info", _link(b), **_params(b, by=user.display_name))
+    notify(db, heads, "booking.head_info", _link(b), **rules.notification_params(b, by=user.display_name))
+    booking_changed(db, b, user)
     audit(db, user, "booking.approve", b)
     db.commit()
     return _booking_out(b, user)
@@ -489,6 +453,7 @@ def reject_booking(
     booking_id: int,
     data: DecisionIn,
     background=Depends(send_notifications_later),
+    _fed=Depends(send_federation_later),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
@@ -498,7 +463,8 @@ def reject_booking(
         raise HTTPException(409, f"booking is {b.status}")
     b.status, b.decided_by, b.decided_at, b.decision_note = "rejected", user, utcnow(), data.note
     b.sequence += 1
-    notify(db, [b.user], "booking.rejected", _link(b), **_params(b, by=user.display_name, note=data.note))
+    notify(db, [b.user], "booking.rejected", _link(b), **rules.notification_params(b, by=user.display_name, note=data.note))
+    booking_changed(db, b, user)
     audit(db, user, "booking.reject", b)
     db.commit()
     return _booking_out(b, user)
@@ -509,6 +475,7 @@ def cancel_booking(
     booking_id: int,
     data: DecisionIn,
     background=Depends(send_notifications_later),
+    _fed=Depends(send_federation_later),
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
@@ -520,12 +487,13 @@ def cancel_booking(
     if b.user_id != user.id:
         b.decided_by, b.decided_at = user, utcnow()
     b.sequence += 1
-    params = _params(b, by=user.display_name, note=data.note)
+    params = rules.notification_params(b, by=user.display_name, note=data.note)
     if b.user_id != user.id:
         notify(db, [b.user], "booking.cancelled", _link(b), **params)
     elif was == "approved":
         # tell whoever runs the equipment that the slot is free again
-        notify(db, _approvers(b.equipment), "booking.cancelled", _link(b), **params)
+        notify(db, rules.approvers(b.equipment), "booking.cancelled", _link(b), **params)
+    booking_changed(db, b, user)
     audit(db, user, "booking.cancel", b, was=was)
     db.commit()
     return _booking_out(b, user)
@@ -568,6 +536,14 @@ def bookings_summary(user: User = Depends(current_user), db: Session = Depends(g
     upcoming = db.scalar(
         select(func.count()).select_from(Booking).where(
             Booking.user_id == user.id, Booking.status.in_(ACTIVE), Booking.end > now
+        )
+    )
+    from ..federation.models import RemoteBooking  # bookings on partner servers count too
+
+    upcoming += db.scalar(
+        select(func.count()).select_from(RemoteBooking).where(
+            RemoteBooking.user_id == user.id, RemoteBooking.status.in_(ACTIVE),
+            RemoteBooking.end > now, RemoteBooking.remote_id.is_not(None),
         )
     )
     pending = list_bookings(to_approve=True, user=user, db=db)

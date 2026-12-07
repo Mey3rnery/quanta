@@ -17,6 +17,7 @@ import { api, type Booking, type EntrySummary } from '../api'
 import { useAuth } from '../auth'
 import EntryList from './notebook/EntryList'
 import { BookingCard, useBookingsSummary } from './bookings/Bookings'
+import { RemoteBookingCard, useRemoteBookings } from './bookings/RemoteBookings'
 
 const MODULES = [
   { key: 'maintenance', icon: IconTool, color: 'orange' },
@@ -38,6 +39,16 @@ export default function Home() {
     queryFn: () => api<Booking[]>(`/bookings?mine=true&status=pending,approved&start=${new Date().toISOString()}`),
   })
   const toApprove = summary.data?.to_approve ?? 0
+  const remote = useRemoteBookings()
+  const now = new Date().toISOString()
+  const nextUp = [
+    ...(upcoming.data ?? []).map((b) => ({ start: b.start, el: <BookingCard key={`l${b.id}`} b={b} /> })),
+    ...(remote.data ?? [])
+      .filter((rb) => rb.end > now && (rb.status === 'pending' || rb.status === 'approved'))
+      .map((rb) => ({ start: rb.start, el: <RemoteBookingCard key={`r${rb.id}`} rb={rb} /> })),
+  ]
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .slice(0, 4)
 
   return (
     <Stack gap="xl">
@@ -81,15 +92,13 @@ export default function Home() {
         )}
       </SimpleGrid>
 
-      {upcoming.data && upcoming.data.length > 0 && (
+      {nextUp.length > 0 && (
         <section>
           <Title order={4} mb="sm">
             {t('bookings.upcoming')}
           </Title>
           <Stack gap="xs">
-            {[...upcoming.data].sort((a, b) => a.start.localeCompare(b.start)).slice(0, 4).map((b) => (
-              <BookingCard key={b.id} b={b} />
-            ))}
+            {nextUp.map((x) => x.el)}
           </Stack>
         </section>
       )}

@@ -52,11 +52,13 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ⬜ QR code no equipamento → abre a página dele no celular
 - ⬜ Integração com o caderno: medida feita no equipamento X liga a entrada à reserva
 
-## 2b. Rede entre laboratórios e integrações 🔜
+## 2b. Rede entre laboratórios e integrações ✅ (federação) → expandir
 
-- 🔜 **Federação**: servidores Quanta de laboratórios diferentes se conectam por um código de
+- ✅ **Federação**: servidores Quanta de laboratórios diferentes se conectam por um código de
   convite; cada um vê e reserva equipamentos do outro, e a aprovação acontece no servidor dono
-  do equipamento (como o e-mail entre provedores diferentes)
+  do equipamento. Pedidos assinados (HMAC), fila com reenvio quando o parceiro está fora do ar
+- ⬜ Federação: compartilhar agenda de seminários, caderno/projetos colaborativos, inventário
+  entre parceiros; diretório de parceiros de parceiros
 - ⬜ **E-mail integrado**: ler e responder e-mails do laboratório dentro do Quanta (IMAP/SMTP,
   Gmail e Outlook via OAuth), ligados a reservas, equipamentos e projetos
 - ⬜ **Google Agenda / Outlook** com sincronização nos dois sentidos (OAuth)

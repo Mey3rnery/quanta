@@ -2,12 +2,22 @@ import { ActionIcon, Button, Group, Paper, Text, Tooltip } from '@mantine/core'
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useTranslation } from 'react-i18next'
-import type { Booking } from '../api'
+import type { BookingStatus } from '../api'
 import { BOOKING_COLOR } from './common'
 
 const FIRST_HOUR = 6
 const LAST_HOUR = 23
 const ROW = 36 // px per hour
+
+/** Anything that can be drawn: local bookings and partner busy slots. */
+export interface CalendarEvent {
+  id: number | string
+  start: string
+  end: string
+  status: BookingStatus
+  user: { name: string }
+  purpose?: string
+}
 
 export function startOfWeek(d: Dayjs) {
   // weeks start on Monday
@@ -17,7 +27,7 @@ export function startOfWeek(d: Dayjs) {
 /**
  * Week view of bookings for one instrument. Clicking an empty slot calls onPick(start).
  */
-export default function WeekCalendar({
+export default function WeekCalendar<T extends CalendarEvent>({
   weekStart,
   onWeekChange,
   bookings,
@@ -26,9 +36,9 @@ export default function WeekCalendar({
 }: {
   weekStart: Dayjs
   onWeekChange: (d: Dayjs) => void
-  bookings: Booking[]
+  bookings: T[]
   onPick?: (start: Dayjs) => void
-  onOpen?: (b: Booking) => void
+  onOpen?: (b: T) => void
 }) {
   const { t } = useTranslation()
   const days = Array.from({ length: 7 }, (_, i) => weekStart.add(i, 'day'))

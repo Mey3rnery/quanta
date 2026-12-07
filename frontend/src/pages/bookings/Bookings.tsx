@@ -8,6 +8,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api, type Booking } from '../../api'
 import { BookingBadge, fmtHours, fmtRange } from '../../components/common'
 import BookingActions from './BookingActions'
+import { RemoteBookingCard, useRemoteBookings } from './RemoteBookings'
 
 export function useBookingsSummary() {
   return useQuery({
@@ -31,6 +32,11 @@ export function BookingCard({ b, showUser = false }: { b: Booking; showUser?: bo
               {b.equipment_name}
             </Anchor>
             <BookingBadge status={b.status} />
+            {b.from_partner && (
+              <Badge size="sm" color="grape" variant="outline">
+                {t('partners.badge')}
+              </Badge>
+            )}
           </Group>
           <Text size="sm" mt={4}>
             {fmtRange(b.start, b.end)} <Text span c="dimmed">· {fmtHours(b.start, b.end)}</Text>
@@ -76,10 +82,16 @@ export default function Bookings() {
 
   const mine = useQuery({ queryKey: ['bookings', 'mine'], queryFn: () => api<Booking[]>('/bookings?mine=true'), enabled: tab === 'mine' })
   const toApprove = useQuery({ queryKey: ['bookings', 'to_approve'], queryFn: () => api<Booking[]>('/bookings?to_approve=true') })
+  const remote = useRemoteBookings()
 
   const now = dayjs()
-  const myList = (mine.data ?? []).filter((b) => (when === 'upcoming' ? dayjs(b.end).isAfter(now) : !dayjs(b.end).isAfter(now)))
-  if (when === 'upcoming') myList.sort((a, b) => a.start.localeCompare(b.start))
+  const inRange = (end: string) => (when === 'upcoming' ? dayjs(end).isAfter(now) : !dayjs(end).isAfter(now))
+  // local and partner bookings in one timeline
+  const myList = [
+    ...(mine.data ?? []).filter((b) => inRange(b.end)).map((b) => ({ kind: 'local' as const, start: b.start, b })),
+    ...(remote.data ?? []).filter((rb) => inRange(rb.end)).map((rb) => ({ kind: 'remote' as const, start: rb.start, rb })),
+  ]
+  myList.sort((a, b) => (when === 'upcoming' ? a.start.localeCompare(b.start) : b.start.localeCompare(a.start)))
 
   return (
     <Stack gap="lg">
@@ -114,9 +126,9 @@ export default function Bookings() {
                 </Anchor>
               </Text>
             )}
-            {myList.map((b) => (
-              <BookingCard key={b.id} b={b} />
-            ))}
+            {myList.map((item) =>
+              item.kind === 'local' ? <BookingCard key={`l${item.b.id}`} b={item.b} /> : <RemoteBookingCard key={`r${item.rb.id}`} rb={item.rb} />,
+            )}
           </Stack>
         </Tabs.Panel>
 

@@ -23,6 +23,14 @@ class User(Base):
     locale: Mapped[str] = mapped_column(String(8), default="pt-BR")
     active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # Set for "shadow" users that represent a person from a partner server. They can't log
+    # in here; they exist so bookings from partners reuse the normal approval flow.
+    peer_id: Mapped[int | None] = mapped_column(ForeignKey("peers.id", ondelete="SET NULL"))
+    remote_username: Mapped[str] = mapped_column(String(64), default="")
+
+    @property
+    def is_remote(self) -> bool:
+        return self.peer_id is not None
 
     @property
     def display_name(self) -> str:

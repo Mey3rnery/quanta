@@ -26,7 +26,7 @@ def verify_password(user: User | None, password: str) -> bool:
         _hasher.verify(user.password_hash if user else _DUMMY_HASH, password)
     except (VerificationError, InvalidHashError):
         return False
-    return user is not None and user.active
+    return user is not None and user.active and user.peer_id is None
 
 
 def _hash_token(token: str) -> str:

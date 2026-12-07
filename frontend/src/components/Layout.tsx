@@ -29,6 +29,7 @@ import {
   IconCalendarTime,
   IconGasStation,
   IconBuildingCommunity,
+  IconWorld,
   type Icon,
 } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
@@ -88,7 +89,10 @@ export default function Layout() {
   if (can('admin')) {
     sections.push({
       title: t('nav.sections.admin'),
-      items: [{ to: '/admin/users', label: t('nav.users'), icon: IconUsers }],
+      items: [
+        { to: '/admin/users', label: t('nav.users'), icon: IconUsers },
+        { to: '/admin/network', label: t('nav.network'), icon: IconWorld },
+      ],
     })
   }
 

@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -11,6 +12,9 @@ from .core.api import router as core_router
 from .db import make_engine, make_sessionmaker, migrate, set_aside_legacy_sqlite
 from .equipment.api import router as equipment_router
 from .equipment.ical import router as ical_router
+from .federation.api import peer_router
+from .federation.api import router as federation_router
+from .federation.service import start_outbox_worker
 from .labs.api import router as labs_router
 from .notebook.api import router as notebook_router
 
@@ -32,7 +36,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = make_engine(settings.database_url)
     migrate(engine)
 
-    app = FastAPI(title="Quanta", version=__version__)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        stop = start_outbox_worker(app)  # retries messages to offline partner servers
+        yield
+        stop.set()
+
+    app = FastAPI(title="Quanta", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.sessionmaker = make_sessionmaker(engine)
     app.include_router(core_router)
@@ -40,6 +50,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(labs_router)
     app.include_router(equipment_router)
     app.include_router(ical_router)
+    app.include_router(federation_router)
+    app.include_router(peer_router)
 
     @app.get("/api/health", include_in_schema=False)
     def health():

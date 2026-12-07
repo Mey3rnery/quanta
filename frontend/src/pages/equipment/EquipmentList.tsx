@@ -1,12 +1,13 @@
-import { Badge, Button, Card, Group, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Badge, Button, Card, Group, Select, SimpleGrid, Stack, Tabs, Text, TextInput, Title } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { IconPlus, IconSearch, IconShieldCheck } from '@tabler/icons-react'
+import { IconPlus, IconSearch, IconShieldCheck, IconWorld } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, qs, type Equipment } from '../../api'
 import { useAuth } from '../../auth'
 import { EquipmentBadge, useLabs } from '../../components/common'
+import PartnerEquipmentList, { usePeers } from '../partners/PartnerEquipmentList'
 
 export default function EquipmentList() {
   const { t } = useTranslation()
@@ -14,6 +15,9 @@ export default function EquipmentList() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const labId = params.get('lab')
+  const tab = params.get('tab') ?? 'local'
+  const peers = usePeers()
+  const hasPartners = (peers.data ?? []).some((p) => p.status === 'active')
   const [debouncedQ] = useDebouncedValue(q, 250)
   const labs = useLabs()
   const list = useQuery({
@@ -45,6 +49,17 @@ export default function EquipmentList() {
         )}
       </Group>
 
+      {hasPartners && (
+        <Tabs value={tab} onChange={(v) => setParam('tab', v === 'local' ? null : v)}>
+          <Tabs.List>
+            <Tabs.Tab value="local">{t('partners.local')}</Tabs.Tab>
+            <Tabs.Tab value="partners" leftSection={<IconWorld size={14} />}>
+              {t('partners.tab')}
+            </Tabs.Tab>
+          </Tabs.List>
+        </Tabs>
+      )}
+
       <Group grow preventGrowOverflow={false} wrap="wrap">
         <TextInput
           leftSection={<IconSearch size={16} />}
@@ -53,6 +68,7 @@ export default function EquipmentList() {
           onChange={(e) => setParam('q', e.currentTarget.value)}
           style={{ flex: 3, minWidth: 240 }}
         />
+        {tab === 'local' && (
         <Select
           placeholder={t('equipment.allLabs')}
           data={(labs.data ?? []).map((l) => ({ value: String(l.id), label: `${l.code} · ${l.name}` }))}
@@ -61,15 +77,18 @@ export default function EquipmentList() {
           clearable
           style={{ flex: 1, minWidth: 200 }}
         />
+        )}
       </Group>
 
-      {list.data?.length === 0 && (
+      {tab === 'partners' && <PartnerEquipmentList q={q} />}
+
+      {tab === 'local' && list.data?.length === 0 && (
         <Text c="dimmed" ta="center" py="xl">
           {t('equipment.none')}
         </Text>
       )}
 
-      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
+      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} display={tab === 'local' ? undefined : 'none'}>
         {list.data?.map((e) => (
           <Card key={e.id} withBorder component={Link} to={`/equipment/${e.id}`} className="card-link">
             <Group justify="space-between" wrap="nowrap" mb={4}>
@@ -86,6 +105,11 @@ export default function EquipmentList() {
               <Badge size="sm" variant="outline" color={e.approval_policy === 'none' ? 'teal' : 'gray'}>
                 {t(`equipment.policies.${e.approval_policy}`)}
               </Badge>
+              {e.shared_with_partners && (
+                <Badge size="sm" variant="outline" color="grape" leftSection={<IconWorld size={12} />}>
+                  {t('partners.badge')}
+                </Badge>
+              )}
               {e.requires_training && (
                 <Badge size="sm" variant="outline" color={e.i_am_trained ? 'green' : 'orange'} leftSection={<IconShieldCheck size={12} />}>
                   {e.i_am_trained ? t('equipment.youAreTrained') : t('equipment.requiresTraining')}

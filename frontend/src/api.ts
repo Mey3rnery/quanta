@@ -162,6 +162,7 @@ export interface EquipmentInput {
   requires_training: boolean
   max_booking_hours: number | null
   min_notice_hours: number
+  shared_with_partners: boolean
 }
 
 export interface Equipment extends EquipmentInput {
@@ -195,6 +196,7 @@ export interface Booking {
   used_hours: number | null
   user_trained: boolean
   training_missing: boolean
+  from_partner: boolean
   can_decide: boolean
   can_cancel: boolean
   can_check: boolean
@@ -213,4 +215,76 @@ export interface AppNotification {
   link: string
   created_at: string
   read_at: string | null
+}
+
+// ---------------------------------------------------------------- federation
+
+export interface InstanceInfo {
+  instance_id: string
+  name: string
+  public_url: string
+}
+
+export interface Peer {
+  id: number
+  name: string
+  url: string
+  status: 'active' | 'suspended'
+  created_at: string
+  last_seen_at: string | null
+  last_error: string
+}
+
+export interface Invite {
+  id: number
+  note: string
+  created_at: string
+  expires_at: string
+  used_at: string | null
+  code: string | null
+}
+
+export interface PartnerEquipment {
+  id: number
+  name: string
+  category: string
+  manufacturer: string
+  model: string
+  location: string
+  description: string
+  lab_code: string
+  lab_name: string
+  status: EquipmentStatus
+  status_note: string
+  requires_training: boolean
+  max_booking_hours: number | null
+  min_notice_hours: number
+  peer_id: number
+  peer_name: string
+}
+
+export interface BusySlot {
+  start: string
+  end: string
+  status: BookingStatus
+  user_name: string | null
+  remote_booking_id: number | null
+  mine: boolean
+}
+
+export interface RemoteBooking {
+  id: number
+  peer_id: number
+  peer_name: string
+  remote_id: number | null
+  equipment_remote_id: number
+  equipment_name: string
+  lab_code: string
+  start: string
+  end: string
+  purpose: string
+  status: BookingStatus
+  decided_by_name: string
+  decision_note: string
+  can_cancel: boolean
 }

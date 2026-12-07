@@ -35,6 +35,8 @@ class Equipment(Base):
     requires_training: Mapped[bool] = mapped_column(default=False)
     max_booking_hours: Mapped[float | None] = mapped_column(Float)
     min_notice_hours: Mapped[float] = mapped_column(Float, default=0)
+    # visible to (and bookable by) partner servers
+    shared_with_partners: Mapped[bool] = mapped_column(default=False)
 
     # machine time (hours), accumulated from check-in/check-out
     usage_hours: Mapped[float] = mapped_column(Float, default=0)
@@ -82,6 +84,9 @@ class Booking(Base):
     checkout_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     sequence: Mapped[int] = mapped_column(Integer, default=0)  # iCal SEQUENCE, bumped on change
+    # booking requested from a partner server: where to send status updates
+    origin_peer_id: Mapped[int | None] = mapped_column(ForeignKey("peers.id", ondelete="SET NULL"))
+    origin_ref: Mapped[int | None] = mapped_column(Integer)  # RemoteBooking.id on that server
 
     equipment: Mapped[Equipment] = relationship()
     user: Mapped[User] = relationship(foreign_keys=[user_id])
