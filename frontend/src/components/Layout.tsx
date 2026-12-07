@@ -31,6 +31,7 @@ import {
   IconBuildingCommunity,
   IconWorld,
   IconMessages,
+  IconMail,
   type Icon,
 } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
@@ -41,6 +42,7 @@ import { useMaintenanceOverview } from '../pages/maintenance/MaintenanceOverview
 import NotificationBell from './NotificationBell'
 import { useChatSocket } from '../chatSocket'
 import { useChatUnread } from '../pages/chat/Chat'
+import { useMailUnread } from '../pages/mail/Mail'
 
 interface Item {
   to: string
@@ -67,6 +69,7 @@ export default function Layout() {
   const summary = useBookingsSummary()
   const maint = useMaintenanceOverview()
   const chatUnread = useChatUnread()
+  const mailUnread = useMailUnread()
   useChatSocket() // real-time chat for the whole app
 
   const sections: { title?: string; items: Item[] }[] = [
@@ -74,6 +77,7 @@ export default function Layout() {
       items: [
         { to: '/', label: t('nav.home'), icon: IconHome },
         { to: '/chat', label: t('nav.chat'), icon: IconMessages, badge: chatUnread.data?.count },
+        { to: '/mail', label: t('nav.mail'), icon: IconMail, badge: mailUnread.data?.count ?? undefined },
       ],
     },
     {
@@ -197,7 +201,7 @@ export default function Layout() {
       </AppShell.Navbar>
 
       <AppShell.Main>
-        <div className={pathname.startsWith('/chat') ? 'page page-wide' : 'page'}>
+        <div className={pathname.startsWith('/chat') || pathname.startsWith('/mail') ? 'page page-wide' : 'page'}>
           <Outlet />
         </div>
       </AppShell.Main>

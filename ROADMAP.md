@@ -62,9 +62,11 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
   do equipamento. Pedidos assinados (HMAC), fila com reenvio quando o parceiro está fora do ar
 - ⬜ Federação: compartilhar agenda de seminários, caderno/projetos colaborativos, inventário
   entre parceiros; diretório de parceiros de parceiros
-- ⬜ **E-mail integrado**: ler e responder e-mails do laboratório dentro do Quanta (IMAP/SMTP,
-  Gmail e Outlook via OAuth), ligados a reservas, equipamentos e projetos
-- ⬜ **Google Agenda / Outlook** com sincronização nos dois sentidos (OAuth)
+- ✅ **E-mail integrado** (IMAP/SMTP): ler, buscar, responder, encaminhar, anexos, pastas,
+  imagens externas bloqueadas, enviar para o chat; senhas criptografadas
+- 🔜 OAuth para Microsoft 365/Outlook e Gmail (sem senha de app); responder ao chat pelo e-mail
+- ✅ Eventos do chat com "Adicionar à agenda" (Google, Outlook, .ics) e no link iCal pessoal
+- 🔜 **Google Agenda / Outlook / CalDAV** com sincronização nos dois sentidos
 - ⬜ **Google Drive / OneDrive / Nextcloud**: anexar arquivos direto da nuvem e salvar exportações
 - ⬜ Avisos em Slack, Microsoft Teams, Telegram ou WhatsApp
 - ⬜ API pública com tokens para scripts e instrumentos

@@ -17,6 +17,7 @@ from .federation.api import router as federation_router
 from .federation.service import start_outbox_worker
 from .chat.api import router as chat_router
 from .chat.hub import Hub
+from .mail.api import router as mail_router
 from .maintenance.api import ingest_router
 from .maintenance.api import router as maintenance_router
 from .maintenance.service import start_maintenance_worker
@@ -65,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(maintenance_router)
     app.include_router(ingest_router)
     app.include_router(chat_router)
+    app.include_router(mail_router)
 
     @app.get("/api/health", include_in_schema=False)
     def health():

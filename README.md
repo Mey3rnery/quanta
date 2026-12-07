@@ -34,6 +34,11 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **LaTeX** em todo lugar: `$…$`, `$$…$$`, `\(…\)`, `\[…\]`, atalhos do pacote `physics`
   (`\ket`, `\braket`, `\dv`, `\pdv`, `\abs`…), pré-visualização ao digitar, menu Σ de fórmulas
   e correção automática de `/int` → `\int`; "R$ 50" continua sendo dinheiro
+- **E-mail integrado**: conecte sua conta (institucional, Gmail com senha de app, iCloud, Yahoo…)
+  e leia/responda/encaminhe dentro do Quanta — pastas, busca, anexos, estrela, arquivar, lixeira,
+  contador de não lidas; HTML limpo e isolado, **imagens externas bloqueadas** até você pedir;
+  "Enviar para uma conversa" leva o e-mail e os anexos para o chat. Senhas guardadas
+  criptografadas (chave em `secret.key` na pasta de dados — faça backup dela)
 - **Notificações** no app (sino) e por e-mail (SMTP)
 - **Link de agenda (iCal)** pessoal para Google Agenda, Outlook e celular — sem configuração
 - **Interface** em português e inglês, tema claro/escuro, funciona no celular
@@ -135,6 +140,8 @@ Também aceita lotes: `{"readings": [{"value": 1.2, "at": "2026-12-07T10:00:00-0
 | `QUANTA_SMTP_USER` / `QUANTA_SMTP_PASSWORD` | | no Gmail, use uma *senha de app* |
 | `QUANTA_SMTP_FROM` | | remetente, ex.: `Quanta LMM <lmm@universidade.br>` |
 | `QUANTA_MAX_UPLOAD_MB` | `200` | tamanho máximo de cada arquivo enviado no chat |
+| `QUANTA_SECRET_KEY` | gerada em `secret.key` | chave (Fernet) que criptografa senhas de e-mail guardadas |
+| `QUANTA_MAIL_ALLOW_PRIVATE_HOSTS` | `false` | permitir servidores de e-mail em rede interna (ex.: servidor do instituto) |
 
 ## Estrutura
 
@@ -146,7 +153,8 @@ src/quanta/
   equipment/    equipamentos, reservas, aprovação, tempo de máquina, feed iCal
   federation/   conexão entre servidores: convites, assinatura, fila de envio
   maintenance/  planos preventivos, calibrações, chamados, sensores e previsão
-  chat/         conversas, mensagens, arquivos, comentários em código, tempo real (WebSocket)
+  chat/         conversas, mensagens, arquivos, código, voz, enquetes, eventos, tempo real
+  mail/         caixa de e-mail pessoal via IMAP/SMTP
   migrations/   migrações do banco (Alembic)
 frontend/       interface React + TypeScript + Mantine
 tests/          testes da API (pytest)
@@ -155,7 +163,7 @@ tests/          testes da API (pytest)
 ## Testes
 
 ```bash
-uv run pytest
+uv run pytest       # o teste de e-mail sobe um servidor GreenMail no Docker (pulado sem Docker)
 cd frontend && npx tsc -b
 ```
 
