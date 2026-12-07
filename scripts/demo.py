@@ -98,6 +98,34 @@ def tiny_png(w: int = 240, h: int = 160) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
 
 
+def sticker_png(hue: int, label_bars: int) -> bytes:
+    """Colorful 128×128 'sticker': a disc with stripes (no extra libraries)."""
+    import colorsys
+    import struct
+    import zlib
+
+    r, g, b = (int(255 * c) for c in colorsys.hsv_to_rgb(hue / 360, 0.65, 0.95))
+    rows = []
+    for y in range(128):
+        row = bytearray([0])
+        for x in range(128):
+            d = ((x - 64) ** 2 + (y - 64) ** 2) ** 0.5
+            if d < 56:
+                stripe = (y // (128 // (label_bars * 2))) % 2 == 0
+                row += bytes((r, g, b, 255)) if stripe else bytes((255, 255, 255, 255))
+            elif d < 60:
+                row += bytes((40, 40, 60, 255))
+            else:
+                row += bytes((0, 0, 0, 0))
+        rows.append(bytes(row))
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 128, 128, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
+
+
 def tiny_pdf(title: str, lines: list[str]) -> bytes:
     """One-page PDF with some text (no extra libraries)."""
     text = "BT /F1 18 Tf 60 760 Td (" + title + ") Tj ET\n" + "".join(
@@ -233,6 +261,16 @@ def seed() -> None:
                                for i in range(40000)))
     say(joao, kind="voice", meta=json.dumps({"duration": 2.5}),
         files=[("files", ("voz-joao.wav", buf.getvalue(), "audio/wav"))])
+
+    # a shared sticker pack (images + an audio sticker)
+    pack = ok(carla.post("/stickers/packs", json={"name": "Física & memes", "shared": True}))
+    ok(carla.post(f"/stickers/packs/{pack['id']}/import", files=[
+        ("files", ("eureka.png", sticker_png(40, 2), "image/png")),
+        ("files", ("ondas.png", sticker_png(200, 4), "image/png")),
+        ("files", ("quantico.png", sticker_png(280, 3), "image/png")),
+        ("files", ("tadaa.wav", buf.getvalue(), "audio/wav"))]))
+    pack = next(p for p in ok(joao.get("/stickers/packs")) if p["name"] == "Física & memes")
+    say(joao, kind="sticker", meta=json.dumps({"sticker_id": pack["stickers"][0]["id"]}))
 
     # ---------------- server B: Óptica Quântica – UFY
     b = client(B)

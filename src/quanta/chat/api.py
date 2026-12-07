@@ -39,7 +39,11 @@ from .models import (
     Message,
     MessageAttachment,
     PollVote,
+    UserImage,
 )
+
+ACCENTS = ("indigo", "blue", "cyan", "teal", "green", "lime", "yellow", "orange", "red", "pink", "grape", "violet", "gray")
+WALLPAPERS = ("default", "graph", "notebook", "blackboard", "aurora", "stars", "waves", "dots", "plain")
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api/chat")
@@ -95,6 +99,7 @@ class MessageOut(BaseModel):
     poll: dict | None = None
     event: dict | None = None
     voice: dict | None = None
+    sticker: dict | None = None
 
 
 class MemberOut(Person):
@@ -112,6 +117,8 @@ class ConversationOut(BaseModel):
     unread: int
     muted: bool
     my_role: str
+    wallpaper: str  # this conversation only ("" = my general setting)
+    accent: str
 
 
 class DirectIn(BaseModel):
@@ -134,7 +141,9 @@ class MembersIn(BaseModel):
 
 
 class MeIn(BaseModel):
-    muted: bool
+    muted: bool | None = None
+    wallpaper: str | None = Field(None, max_length=80)
+    accent: str | None = Field(None, max_length=16)
 
 
 class EditIn(BaseModel):
@@ -160,7 +169,12 @@ class RsvpIn(BaseModel):
 
 
 class SettingsIn(BaseModel):
-    email_mode: Literal["never", "offline", "always"]
+    email_mode: Literal["never", "offline", "always"] | None = None
+    layout: Literal["bubbles", "list"] | None = None
+    accent: str | None = Field(None, max_length=16)
+    wallpaper: str | None = Field(None, max_length=80)
+    wallpaper_dim: int | None = Field(None, ge=0, le=80)
+    font_size: int | None = Field(None, ge=12, le=20)
 
 
 # ---------------------------------------------------------------- helpers
@@ -257,6 +271,8 @@ def _preview(m: Message | None, locale: str = "pt-BR") -> str:
         return ("Evento: " if pt else "Event: ") + (m.meta or {}).get("title", "")[:110]
     if m.kind == "voice":
         return ("Áudio" if pt else "Voice") + f" ({(m.meta or {}).get('duration', 0):.0f} s)"
+    if m.kind == "sticker":
+        return "Figurinha" if pt else "Sticker"
     text = " ".join(m.body.split())[:120]
     if not text and m.attachments:
         return ", ".join(a.filename for a in m.attachments)[:120]
@@ -283,7 +299,7 @@ def _conv_out(db: Session, c: Conversation, me: User, h=None) -> ConversationOut
         id=c.id, kind=c.kind, title=title, description=c.description,
         members=[MemberOut(**_person(m.user, h).model_dump(), role=m.role) for m in c.members],
         last_message_at=c.last_message_at, last_message=_preview(last, me.locale), unread=unread,
-        muted=mine.muted, my_role=mine.role,
+        muted=mine.muted, my_role=mine.role, wallpaper=mine.wallpaper, accent=mine.accent,
     )
 
 
@@ -342,6 +358,7 @@ def email_new_message(factory, settings: Settings, hub_, message_id: int) -> int
                 "text": m.body,
                 "code": f"[código: {m.code_filename or m.code_language}]",
                 "voice": "[mensagem de voz]",
+                "sticker": "[figurinha]",
                 "poll": f"[enquete] {(m.meta or {}).get('question', '')}",
                 "event": f"[evento] {(m.meta or {}).get('title', '')} — {(m.meta or {}).get('start', '')[:16]}"
                          f" {(m.meta or {}).get('location', '')}",
@@ -483,7 +500,14 @@ def remove_member(conv_id: int, user_id: int, request: Request, user: User = Dep
 @router.patch("/conversations/{conv_id}/me", response_model=ConversationOut, dependencies=authed)
 def my_settings(conv_id: int, data: MeIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     m = _member_or_404(db, conv_id, user)
-    m.muted = data.muted
+    if data.muted is not None:
+        m.muted = data.muted
+    if data.wallpaper is not None:
+        m.wallpaper = data.wallpaper and _check_wallpaper(db, user, data.wallpaper)
+    if data.accent is not None:
+        if data.accent and data.accent not in ACCENTS:
+            raise HTTPException(422, "unknown color")
+        m.accent = data.accent
     db.commit()
     return _conv_out(db, m.conversation, user, hub(request))
 
@@ -516,7 +540,7 @@ def send_message(
     request: Request,
     background: BackgroundTasks,
     body: str = Form(""),
-    kind: Literal["text", "code", "voice", "poll", "event"] = Form("text"),
+    kind: Literal["text", "code", "voice", "poll", "event", "sticker"] = Form("text"),
     meta: str = Form("", max_length=20_000),
     code_language: str = Form("", max_length=40),
     code_filename: str = Form("", max_length=255),
@@ -531,7 +555,7 @@ def send_message(
     c = m.conversation
     if len(body) > 200_000:
         raise HTTPException(413, "message too long")
-    structured = rich.validate_meta(kind, meta, files)
+    structured = _sticker_meta(db, user, meta) if kind == "sticker" else rich.validate_meta(kind, meta, files)
     if not body.strip() and not files and structured is None:
         raise HTTPException(422, "empty message")
     if kind == "code" and not body.strip():
@@ -715,19 +739,103 @@ def download_code(message_id: int, user: User = Depends(current_user), db: Sessi
 # ---------------------------------------------------------------- settings
 
 
+SETTING_FIELDS = ("email_mode", "layout", "accent", "wallpaper", "wallpaper_dim", "font_size")
+SETTING_DEFAULTS = {"email_mode": "offline", "layout": "bubbles", "accent": "indigo", "wallpaper": "default",
+                    "wallpaper_dim": 0, "font_size": 15}
+
+
+def _check_wallpaper(db: Session, user: User, value: str) -> str:
+    if value in WALLPAPERS:
+        return value
+    if value.startswith("img:") and value[4:].isdigit():
+        img = db.get(UserImage, int(value[4:]))
+        if img and img.user_id == user.id:
+            return value
+    raise HTTPException(422, "unknown wallpaper")
+
+
 @router.get("/settings", dependencies=authed)
 def get_chat_settings(user: User = Depends(current_user), db: Session = Depends(get_db)):
     s = db.get(ChatSettings, user.id)
-    return {"email_mode": s.email_mode if s else "offline"}
+    return {k: getattr(s, k) for k in SETTING_FIELDS} if s else dict(SETTING_DEFAULTS)
 
 
 @router.put("/settings", dependencies=authed)
 def put_chat_settings(data: SettingsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    s = db.get(ChatSettings, user.id) or ChatSettings(user_id=user.id)
-    s.email_mode = data.email_mode
-    db.merge(s)
+    s = db.get(ChatSettings, user.id)
+    if s is None:
+        s = ChatSettings(user_id=user.id, **SETTING_DEFAULTS)
+        db.add(s)
+    changes = data.model_dump(exclude_none=True)
+    if "accent" in changes and changes["accent"] not in ACCENTS:
+        raise HTTPException(422, "unknown color")
+    if "wallpaper" in changes:
+        changes["wallpaper"] = _check_wallpaper(db, user, changes["wallpaper"])
+    for k, v in changes.items():
+        setattr(s, k, v)
     db.commit()
-    return {"email_mode": s.email_mode}
+    return {k: getattr(s, k) for k in SETTING_FIELDS}
+
+
+@router.post("/wallpapers", status_code=201, dependencies=authed)
+def upload_wallpaper(file: UploadFile, user: User = Depends(current_user), db: Session = Depends(get_db),
+                     settings: Settings = Depends(get_settings)):
+    """My own background picture for conversations (only I can see it)."""
+    from ..stickers.api import sniff
+
+    data = file.file.read(15 * 1024 * 1024 + 1)
+    if len(data) > 15 * 1024 * 1024:
+        raise HTTPException(413, "image larger than 15 MB")
+    found = sniff(data)
+    if found is None or not found[1].startswith("image/"):
+        raise HTTPException(415, "use a PNG, JPEG, WebP or GIF image")
+    import io as _io
+
+    sha, _ = storage.store(settings.attachments_dir, _io.BytesIO(data))
+    img = UserImage(user_id=user.id, sha256=sha, media_type=found[1])
+    db.add(img)
+    db.commit()
+    return {"value": f"img:{img.id}", "url": f"/api/chat/wallpapers/{img.id}"}
+
+
+@router.get("/wallpapers/{image_id}", dependencies=authed)
+def wallpaper_file(image_id: int, user: User = Depends(current_user), db: Session = Depends(get_db),
+                   settings: Settings = Depends(get_settings)):
+    img = db.get(UserImage, image_id)
+    if img is None or img.user_id != user.id:
+        raise HTTPException(404, "image not found")
+    from ..stickers.api import serve
+
+    return serve(settings, img.sha256, img.media_type)
+
+
+# ---------------------------------------------------------------- stickers in messages
+
+
+def _sticker_meta(db: Session, user: User, raw: str) -> dict:
+    from ..stickers.models import Sticker
+
+    try:
+        sticker_id = int(json.loads(raw or "{}")["sticker_id"])
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(422, "invalid sticker") from None
+    st = db.get(Sticker, sticker_id)
+    if st is None or not (st.pack.owner_id == user.id or st.pack.shared):
+        raise HTTPException(404, "sticker not found")
+    # copy what's needed so the message survives the pack being deleted
+    return {"sticker_id": st.id, "sha256": st.sha256, "media_type": st.media_type, "kind": st.kind, "name": st.name}
+
+
+@router.get("/messages/{message_id}/sticker", dependencies=authed)
+def message_sticker(message_id: int, user: User = Depends(current_user), db: Session = Depends(get_db),
+                    settings: Settings = Depends(get_settings)):
+    msg = db.get(Message, message_id)
+    if msg is None or msg.kind != "sticker" or msg.deleted_at:
+        raise HTTPException(404, "sticker not found")
+    _member_or_404(db, msg.conversation_id, user)
+    from ..stickers.api import serve
+
+    return serve(settings, msg.meta["sha256"], msg.meta["media_type"])
 
 
 # ---------------------------------------------------------------- real time

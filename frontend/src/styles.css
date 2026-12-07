@@ -213,3 +213,58 @@ mark { background: #ffe58a; color: #000; border-radius: 2px; padding: 0 1px; }
 .mail-item[data-unread] { border-left: 3px solid var(--mantine-primary-color-filled); padding-left: 9px; }
 .mail-frame { flex: 1; width: 100%; border: 0; min-height: 300px; }
 @media (max-width: 1000px) { .mail { grid-template-columns: 170px 1fr; } .mail-reader { grid-column: 1 / -1; border-top: 1px solid var(--mantine-color-default-border); } }
+
+/* ---------- chat appearance: wallpapers, bubbles, accent ---------- */
+.chat-messages { position: relative; font-size: var(--chat-font, 15px); }
+.chat-messages .md { font-size: inherit; }
+.chat-messages::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: rgba(0,0,0,var(--wp-dim, 0)); }
+.wp-graph { background-color: #fbfcff; background-image:
+  linear-gradient(rgba(80,120,200,.22) 1px, transparent 1px), linear-gradient(90deg, rgba(80,120,200,.22) 1px, transparent 1px),
+  linear-gradient(rgba(80,120,200,.09) 1px, transparent 1px), linear-gradient(90deg, rgba(80,120,200,.09) 1px, transparent 1px);
+  background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px; background-attachment: local; }
+.wp-notebook { background-color: #fffdf6; background-image: linear-gradient(90deg, transparent 52px, rgba(220,80,80,.35) 52px, rgba(220,80,80,.35) 54px, transparent 54px),
+  repeating-linear-gradient(transparent 0 27px, rgba(90,140,210,.28) 27px 28px); background-attachment: local; }
+.wp-blackboard { background: radial-gradient(ellipse at 30% 20%, #3c5a46, #223529 70%); color: #eef3ee; }
+.wp-aurora { background: linear-gradient(135deg, #d9f5f0 0%, #e4e6ff 45%, #f6e3f7 100%); }
+.wp-stars { background-color: #0f1530; color: #e8ebff; background-image:
+  radial-gradient(1.5px 1.5px at 20px 30px, #fff, transparent), radial-gradient(1px 1px at 80px 120px, #cfd8ff, transparent),
+  radial-gradient(1.2px 1.2px at 160px 60px, #fff, transparent), radial-gradient(1px 1px at 220px 180px, #fff, transparent),
+  radial-gradient(1.5px 1.5px at 300px 90px, #ffe9b0, transparent); background-size: 340px 220px; }
+.wp-waves { background-color: #eef6fb; background-image: radial-gradient(circle at 100% 50%, transparent 20%, rgba(70,140,200,.12) 21%, rgba(70,140,200,.12) 34%, transparent 35%, transparent),
+  radial-gradient(circle at 0% 50%, transparent 20%, rgba(70,140,200,.12) 21%, rgba(70,140,200,.12) 34%, transparent 35%, transparent); background-size: 60px 30px; }
+.wp-dots { background-color: #fafafa; background-image: radial-gradient(rgba(0,0,0,.13) 1.3px, transparent 1.3px); background-size: 18px 18px; }
+.wp-plain { background: var(--chat-accent-light); }
+[data-mantine-color-scheme='dark'] .wp-graph { background-color: #151a26; background-image:
+  linear-gradient(rgba(120,160,255,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(120,160,255,.16) 1px, transparent 1px),
+  linear-gradient(rgba(120,160,255,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(120,160,255,.06) 1px, transparent 1px); }
+[data-mantine-color-scheme='dark'] .wp-notebook { background-color: #1d1c19; background-image: linear-gradient(90deg, transparent 52px, rgba(220,80,80,.35) 52px, rgba(220,80,80,.35) 54px, transparent 54px), repeating-linear-gradient(transparent 0 27px, rgba(90,140,210,.22) 27px 28px); }
+[data-mantine-color-scheme='dark'] .wp-aurora { background: linear-gradient(135deg, #10302c 0%, #1b1d3a 45%, #33193a 100%); }
+[data-mantine-color-scheme='dark'] .wp-waves { background-color: #121b22; }
+[data-mantine-color-scheme='dark'] .wp-dots { background-color: #1a1a1a; background-image: radial-gradient(rgba(255,255,255,.12) 1.3px, transparent 1.3px); }
+.wp-custom { background-size: cover; background-position: center; background-attachment: local; }
+
+/* bubbles layout: my messages on the right in my color */
+.chat-messages[data-layout='bubbles'] .chat-msg:hover { background: transparent; }
+.chat-messages[data-layout='bubbles'] .chat-msg[data-mine] { flex-direction: row-reverse; }
+.chat-messages[data-layout='bubbles'] .chat-msg[data-mine] .msg-body { display: flex; flex-direction: column; align-items: flex-end; }
+.chat-messages[data-layout='bubbles'] .chat-msg[data-mine] .actions { right: auto; left: 8px; }
+.chat-messages[data-layout='bubbles'] .bubble { display: inline-block; max-width: min(640px, 85%); padding: 6px 11px 4px; border-radius: 14px; border-top-left-radius: 4px;
+  background: var(--mantine-color-body); box-shadow: 0 1px 1.5px rgba(0,0,0,.12); color: var(--mantine-color-text); }
+.chat-messages[data-layout='bubbles'] .chat-msg[data-mine] .bubble { background: var(--chat-accent); color: #fff; border-top-left-radius: 14px; border-top-right-radius: 4px; }
+.chat-messages[data-layout='bubbles'] .chat-msg[data-mine] .bubble a { color: #fff; text-decoration: underline; }
+.chat-messages[data-layout='bubbles'] .chat-msg[data-mine] .bubble :not(pre) > code { background: rgba(255,255,255,.18); }
+.chat-messages[data-layout='bubbles'] .bubble .md p:last-child { margin-bottom: 2px; }
+.chat-messages[data-layout='bubbles'] .meta-line { font-size: 11px; opacity: .65; }
+.wp-stars .chat-system, .wp-blackboard .chat-system { color: rgba(255,255,255,.7); }
+.chat-messages[data-layout='bubbles'] .chat-system span { background: var(--mantine-color-body); padding: 2px 10px; border-radius: 10px; box-shadow: 0 1px 1px rgba(0,0,0,.08); color: var(--mantine-color-dimmed); }
+
+/* stickers */
+.sticker { max-width: 160px; max-height: 160px; display: block; }
+.sticker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.sticker-cell { aspect-ratio: 1; border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
+.sticker-cell:hover { background: var(--mantine-color-default-hover); }
+.sticker-cell img, .sticker-cell video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.sticker-audio { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: linear-gradient(135deg, var(--mantine-color-grape-light), var(--mantine-color-indigo-light)); }
+.wp-swatch { width: 64px; height: 44px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; }
+.wp-swatch[data-active] { border-color: var(--mantine-primary-color-filled); }
+.wp-swatch.wp-plain { background: var(--mantine-primary-color-light); }

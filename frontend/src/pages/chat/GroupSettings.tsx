@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import { api, type Conversation } from '../../api'
 import { useAuth } from '../../auth'
 import { useUsers } from '../../components/common'
+import { AppearancePanel } from './appearance'
 
 /** Side panel: members, rename, add/remove people, mute, leave. */
 export default function GroupSettings({ conv, opened, onClose }: { conv: Conversation; opened: boolean; onClose: () => void }) {
@@ -36,7 +37,7 @@ export default function GroupSettings({ conv, opened, onClose }: { conv: Convers
     .map((u) => ({ value: String(u.id), label: u.full_name || u.username }))
 
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" title={<Title order={4}>{conv.kind === 'group' ? t('chat.settings') : conv.title}</Title>}>
+    <Drawer opened={opened} onClose={onClose} position="right" size="md" title={<Title order={4}>{conv.kind === 'group' ? t('chat.settings') : conv.title}</Title>}>
       <Stack>
         {owner && (
           <Group align="flex-end" gap="xs">
@@ -92,6 +93,11 @@ export default function GroupSettings({ conv, opened, onClose }: { conv: Convers
             </Button>
           </Group>
         )}
+
+        <Text size="xs" tt="uppercase" fw={600} c="dimmed" mt="sm">
+          {t('chat.appearance')}
+        </Text>
+        <AppearancePanel conv={conv} />
 
         <Button
           variant="default"

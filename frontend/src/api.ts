@@ -436,7 +436,7 @@ export interface ChatMessage {
   id: number
   conversation_id: number
   author: ChatPerson | null
-  kind: 'text' | 'code' | 'voice' | 'poll' | 'event' | 'system'
+  kind: 'text' | 'code' | 'voice' | 'poll' | 'event' | 'sticker' | 'system'
   body: string
   html: string
   code_language: string
@@ -450,6 +450,7 @@ export interface ChatMessage {
   poll?: import('./pages/chat/RichMessages').PollView
   event?: import('./pages/chat/RichMessages').EventView
   voice?: { duration: number }
+  sticker?: { kind: string; media_type: string; name: string; url: string }
 }
 
 export interface Conversation {
@@ -463,6 +464,8 @@ export interface Conversation {
   unread: number
   muted: boolean
   my_role: 'owner' | 'member'
+  wallpaper: string
+  accent: string
 }
 
 export type ChatEvent =

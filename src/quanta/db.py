@@ -48,6 +48,7 @@ def import_all_models() -> None:
     from .maintenance import models as _maintenance  # noqa: F401
     from .chat import models as _chat  # noqa: F401
     from .mail import models as _mail  # noqa: F401
+    from .stickers import models as _stickers  # noqa: F401
 
 
 def make_engine(url: str) -> Engine:

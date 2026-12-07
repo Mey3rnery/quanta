@@ -45,7 +45,7 @@ import {
 } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, type ChatAttachment, type ChatMessage, type Conversation } from '../../api'
@@ -57,6 +57,10 @@ import { fmtSize } from '../../i18n'
 import GroupSettings from './GroupSettings'
 import { EventCard, EventModal, PollCard, PollModal, VoicePlayer, VoiceRecorder } from './RichMessages'
 import { MathPreview, SlashHint, SnippetMenu } from '../../components/MathTools'
+import { useChatLook } from './appearance'
+import { StickerPicker, StickerView } from './Stickers'
+
+const LayoutCtx = createContext<'bubbles' | 'list'>('bubbles')
 
 const initials = (name: string) =>
   name
@@ -185,6 +189,7 @@ function Thread({ conv, onBack }: { conv: Conversation; onBack: () => void }) {
     queryFn: () => api<ChatMessage[]>(`/chat/conversations/${conv.id}/messages?limit=50`),
   })
   const [hasOlder, setHasOlder] = useState(true)
+  const look = useChatLook(conv)
 
   // keep scrolled to the bottom unless the user scrolled up
   useLayoutEffect(() => {
@@ -241,7 +246,9 @@ function Thread({ conv, onBack }: { conv: Conversation; onBack: () => void }) {
       </Group>
 
       <div
-        className="chat-messages"
+        className={`chat-messages ${look.className}`}
+        style={look.style}
+        data-layout={look.layout}
         ref={scroller}
         onScroll={(e) => {
           const el = e.currentTarget
@@ -270,9 +277,11 @@ function Thread({ conv, onBack }: { conv: Conversation; onBack: () => void }) {
             {t('chat.noMessages')}
           </Text>
         )}
-        {msgs.data?.map((m, i) => (
-          <MessageRow key={m.id} m={m} prev={msgs.data![i - 1]} onReply={() => setReplyTo(m)} />
-        ))}
+        <LayoutCtx.Provider value={look.layout}>
+          {msgs.data?.map((m, i) => (
+            <MessageRow key={m.id} m={m} prev={msgs.data![i - 1]} onReply={() => setReplyTo(m)} />
+          ))}
+        </LayoutCtx.Provider>
       </div>
       {dragging && <div className="chat-drop">{t('chat.dropHere')}</div>}
 
@@ -299,6 +308,7 @@ function MessageRow({ m, prev, onReply }: { m: ChatMessage; prev?: ChatMessage; 
   const qc = useQueryClient()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(m.body)
+  const layout = useContext(LayoutCtx)
 
   if (m.kind === 'system') return <SystemLine m={m} />
 
@@ -323,16 +333,16 @@ function MessageRow({ m, prev, onReply }: { m: ChatMessage; prev?: ChatMessage; 
   }
 
   return (
-    <div className="chat-msg" style={{ marginTop: compact ? 0 : 8 }}>
+    <div className="chat-msg" data-mine={mine || undefined} style={{ marginTop: compact ? 0 : 8 }}>
       <div className="avatar-space">
-        {!compact && (
+        {!compact && !(layout === 'bubbles' && mine) && (
           <Avatar size={34} radius="xl" color={mine ? 'indigo' : 'teal'}>
             {initials(m.author?.name ?? '?')}
           </Avatar>
         )}
       </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        {!compact && (
+      <div className="msg-body" style={{ flex: 1, minWidth: 0 }}>
+        {!compact && !(layout === 'bubbles' && mine) && (
           <Group gap={8}>
             <Text size="sm" fw={600}>
               {m.author?.name}
@@ -372,12 +382,27 @@ function MessageRow({ m, prev, onReply }: { m: ChatMessage; prev?: ChatMessage; 
           <EventCard m={m} />
         ) : m.kind === 'voice' && m.attachments[0] ? (
           <VoicePlayer src={`/api/chat/attachments/${m.attachments[0].id}?inline=1`} duration={m.voice?.duration ?? 0} />
+        ) : m.kind === 'sticker' && m.sticker ? (
+          <div style={{ marginTop: 2 }}>
+            <StickerView s={m.sticker} />
+          </div>
         ) : (
-          m.body && <Markdown html={m.html} />
+          m.body &&
+          (layout === 'bubbles' ? (
+            <div className="bubble">
+              <Markdown html={m.html} />
+              <div className="meta-line" style={{ textAlign: 'right' }}>
+                {m.edited_at && `${t('chat.edited')} · `}
+                {dayjs(m.created_at).format('HH:mm')}
+              </div>
+            </div>
+          ) : (
+            <Markdown html={m.html} />
+          ))
         )}
 
         {!m.deleted && m.kind !== 'voice' && m.attachments.length > 0 && <Attachments m={m} onComment={comment} onDeleteComment={deleteComment} />}
-        {m.edited_at && !m.deleted && (
+        {m.edited_at && !m.deleted && layout !== 'bubbles' && (
           <Text size="xs" c="dimmed">
             ({t('chat.edited')})
           </Text>
@@ -392,6 +417,14 @@ function MessageRow({ m, prev, onReply }: { m: ChatMessage; prev?: ChatMessage; 
                 <IconArrowBackUp size={14} />
               </ActionIcon>
             </Tooltip>
+            {!mine && m.kind === 'sticker' && (
+              <Tooltip label={t('stickers.save')}>
+                <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('stickers.save')}
+                  onClick={() => api('/stickers/save', { json: { message_id: m.id } }).then(() => { qc.invalidateQueries({ queryKey: ['sticker-packs'] }); notifications.show({ color: 'green', message: t('stickers.saved') }) })}>
+                  <IconPlus size={14} />
+                </ActionIcon>
+              </Tooltip>
+            )}
             {mine && (
               <Menu position="bottom-end">
                 <Menu.Target>
@@ -656,6 +689,13 @@ function Composer({
     await post(form)
   }
 
+  const sendSticker = async (stickerId: number) => {
+    const form = new FormData()
+    form.append('kind', 'sticker')
+    form.append('meta', JSON.stringify({ sticker_id: stickerId }))
+    await post(form)
+  }
+
   const sendCode = async (code: string, language: string, filename: string) => {
     const form = new FormData()
     form.append('body', code)
@@ -705,6 +745,7 @@ function Composer({
               </Menu.Dropdown>
             </Menu>
             <SnippetMenu textarea={box} value={text} onChange={setText} />
+            <StickerPicker onPick={sendSticker} disabled={busy} />
           </>
         )}
         <input

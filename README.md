@@ -31,6 +31,12 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
   **eventos** com Vou/Talvez/Não vou e "Adicionar à agenda" (Google, Outlook, .ics) — quem
   confirma vê o evento no seu link de agenda; respostas, edição, silenciar; cópia por e-mail
   opcional (nunca / quando offline / sempre)
+- **Conversas personalizáveis**: balões ou lista, cor das minhas mensagens, fundos (papel
+  milimetrado, caderno pautado, quadro-negro, céu estrelado…) ou foto própria, tamanho do texto —
+  para todas as conversas ou só uma
+- **Figurinhas**: importe do WhatsApp (.webp pelo WhatsApp Web, pasta do Android em .zip,
+  pacotes .wastickers), GIFs, vídeos curtos e **figurinhas de áudio**; pacotes pessoais ou
+  compartilhados com o servidor; salve figurinhas que recebeu
 - **LaTeX** em todo lugar: `$…$`, `$$…$$`, `\(…\)`, `\[…\]`, atalhos do pacote `physics`
   (`\ket`, `\braket`, `\dv`, `\pdv`, `\abs`…), pré-visualização ao digitar, menu Σ de fórmulas
   e correção automática de `/int` → `\int`; "R$ 50" continua sendo dinheiro

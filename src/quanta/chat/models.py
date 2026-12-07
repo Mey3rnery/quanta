@@ -9,7 +9,7 @@ from ..core.models import User
 from ..db import Base, utcnow
 
 CONVERSATION_KINDS = ("direct", "group")
-MESSAGE_KINDS = ("text", "code", "voice", "poll", "event", "system")
+MESSAGE_KINDS = ("text", "code", "voice", "poll", "event", "sticker", "system")
 RSVP = ("yes", "maybe", "no")
 EMAIL_MODES = ("never", "offline", "always")
 
@@ -44,18 +44,26 @@ class ConversationMember(Base):
     last_read_id: Mapped[int] = mapped_column(Integer, default=0)
     muted: Mapped[bool] = mapped_column(default=False)
     last_emailed_at: Mapped[datetime | None]
+    # this person's look for this conversation only (empty = use their general settings)
+    wallpaper: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    accent: Mapped[str] = mapped_column(String(16), default="", server_default="")
 
     conversation: Mapped[Conversation] = relationship(back_populates="members")
     user: Mapped[User] = relationship()
 
 
 class ChatSettings(Base):
-    """Per-user: when to also get chat messages by e-mail."""
+    """Per-user chat preferences: e-mail copies and how conversations look."""
 
     __tablename__ = "chat_settings"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     email_mode: Mapped[str] = mapped_column(String(16), default="offline")
+    layout: Mapped[str] = mapped_column(String(16), default="bubbles", server_default="bubbles")  # bubbles | list
+    accent: Mapped[str] = mapped_column(String(16), default="indigo", server_default="indigo")
+    wallpaper: Mapped[str] = mapped_column(String(80), default="default", server_default="default")
+    wallpaper_dim: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # 0..80 %
+    font_size: Mapped[int] = mapped_column(Integer, default=15, server_default="15")
 
 
 class Message(Base):
@@ -145,3 +153,15 @@ class EventRsvp(Base):
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     user: Mapped[User] = relationship()
+
+
+class UserImage(Base):
+    """Personal images (chat wallpapers). Only the owner can fetch them."""
+
+    __tablename__ = "user_images"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    sha256: Mapped[str] = mapped_column(String(64))
+    media_type: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

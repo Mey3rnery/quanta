@@ -150,6 +150,9 @@ def extras(m: Message, me_id: int | None) -> dict:
         return {"event": event_view(m, me_id)}
     if m.kind == "voice":
         return {"voice": {"duration": m.meta.get("duration")}}
+    if m.kind == "sticker":
+        return {"sticker": {"kind": m.meta.get("kind"), "media_type": m.meta.get("media_type"),
+                            "name": m.meta.get("name", ""), "url": f"/api/chat/messages/{m.id}/sticker"}}
     return {}
 
 
