@@ -14,6 +14,7 @@ import Soon from './pages/Soon'
 import Network from './pages/admin/Network'
 import Chat from './pages/chat/Chat'
 import Mail from './pages/mail/Mail'
+import MyCalendar from './pages/calendar/MyCalendar'
 import Users from './pages/admin/Users'
 import { RemoteBookingPage } from './pages/bookings/RemoteBookings'
 import PartnerEquipmentPage from './pages/partners/PartnerEquipmentPage'
@@ -85,6 +86,7 @@ function AuthedRoutes() {
         <Route path="chat" element={<Chat />} />
         <Route path="chat/:conversationId" element={<Chat />} />
         <Route path="mail" element={<Mail />} />
+        <Route path="calendar" element={<MyCalendar />} />
         <Route path="labs" element={<Labs />} />
         <Route path="labs/:labId" element={<LabPage />} />
         <Route path="equipment" element={<EquipmentList />} />

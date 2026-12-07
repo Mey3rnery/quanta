@@ -78,6 +78,7 @@ export default function Layout() {
         { to: '/', label: t('nav.home'), icon: IconHome },
         { to: '/chat', label: t('nav.chat'), icon: IconMessages, badge: chatUnread.data?.count },
         { to: '/mail', label: t('nav.mail'), icon: IconMail, badge: mailUnread.data?.count ?? undefined },
+        { to: '/calendar', label: t('nav.myCalendar'), icon: IconCalendarEvent },
       ],
     },
     {
@@ -98,7 +99,7 @@ export default function Layout() {
         { to: '/soon/inventory', label: t('nav.inventory'), icon: IconPackage, soon: true },
         { to: '/soon/gases', label: t('nav.gases'), icon: IconGasStation, soon: true },
         { to: '/soon/computing', label: t('nav.computing'), icon: IconCpu, soon: true },
-        { to: '/soon/calendar', label: t('nav.calendar'), icon: IconCalendarEvent, soon: true },
+
       ],
     },
   ]

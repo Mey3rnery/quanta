@@ -66,7 +66,8 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
   imagens externas bloqueadas, enviar para o chat; senhas criptografadas
 - 🔜 OAuth para Microsoft 365/Outlook e Gmail (sem senha de app); responder ao chat pelo e-mail
 - ✅ Eventos do chat com "Adicionar à agenda" (Google, Outlook, .ics) e no link iCal pessoal
-- 🔜 **Google Agenda / Outlook / CalDAV** com sincronização nos dois sentidos
+- ✅ **Google Agenda / Outlook / CalDAV** com sincronização nos dois sentidos, Minha agenda,
+  aviso de conflito ao reservar
 - ⬜ **Google Drive / OneDrive / Nextcloud**: anexar arquivos direto da nuvem e salvar exportações
 - ⬜ Avisos em Slack, Microsoft Teams, Telegram ou WhatsApp
 - ⬜ API pública com tokens para scripts e instrumentos

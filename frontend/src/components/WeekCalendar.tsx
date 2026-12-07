@@ -17,6 +17,7 @@ export interface CalendarEvent {
   status: BookingStatus
   user: { name: string }
   purpose?: string
+  color?: string // Mantine color name; overrides the status color
 }
 
 export function startOfWeek(d: Dayjs) {
@@ -40,8 +41,9 @@ export default function WeekCalendar<T extends CalendarEvent>({
   onPick?: (start: Dayjs) => void
   onOpen?: (b: T) => void
 }) {
-  const { t } = useTranslation()
-  const days = Array.from({ length: 7 }, (_, i) => weekStart.add(i, 'day'))
+  const { t, i18n } = useTranslation()
+  const ws = weekStart.locale(i18n.language === 'pt-BR' ? 'pt-br' : 'en')
+  const days = Array.from({ length: 7 }, (_, i) => ws.add(i, 'day'))
   const hours = Array.from({ length: LAST_HOUR - FIRST_HOUR }, (_, i) => FIRST_HOUR + i)
   const now = dayjs()
   const visible = bookings.filter((b) => b.status === 'pending' || b.status === 'approved')
@@ -61,7 +63,7 @@ export default function WeekCalendar<T extends CalendarEvent>({
           </Button>
         </Group>
         <Text fw={600} size="sm">
-          {weekStart.format('DD MMM')} – {weekStart.add(6, 'day').format('DD MMM YYYY')}
+          {ws.format('DD MMM')} – {ws.add(6, 'day').format('DD MMM YYYY')}
         </Text>
       </Group>
       {onPick && (
@@ -104,10 +106,13 @@ export default function WeekCalendar<T extends CalendarEvent>({
                     />
                   )
                 })}
-                {visible.map((b) => {
+                {(() => {
+                  const today = visible
+                    .filter((b) => dayjs(b.end).isAfter(dayStart) && dayjs(b.start).isBefore(dayEnd))
+                    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || Date.parse(b.end) - Date.parse(a.end))
+                  return layoutLanes(today).map(({ ev: b, lane, lanes }) => {
                   const s = dayjs(b.start)
                   const e = dayjs(b.end)
-                  if (!e.isAfter(dayStart) || !s.isBefore(dayEnd)) return null
                   const top = (Math.max(s.diff(dayStart, 'minute'), 0) / 60) * ROW
                   const bottom = (Math.min(e.diff(dayStart, 'minute'), (LAST_HOUR - FIRST_HOUR) * 60) / 60) * ROW
                   return (
@@ -116,14 +121,24 @@ export default function WeekCalendar<T extends CalendarEvent>({
                         className="week-event"
                         data-color={BOOKING_COLOR[b.status]}
                         data-pending={b.status === 'pending' || undefined}
-                        style={{ top, height: Math.max(bottom - top, 16) }}
+                        style={{
+                          top,
+                          height: Math.max(bottom - top, 16),
+                          left: `calc(${(100 * lane) / lanes}% + 2px)`,
+                          width: `calc(${100 / lanes}% - 4px)`,
+                          right: 'auto',
+                          ...(b.color
+                            ? { background: `var(--mantine-color-${b.color}-light)`, color: `var(--mantine-color-${b.color}-light-color)`, borderLeftColor: `var(--mantine-color-${b.color}-filled)` }
+                            : {}),
+                        }}
                         onClick={() => onOpen?.(b)}
                       >
                         <b>{s.format('HH:mm')}</b> {b.user.name}
                       </div>
                     </Tooltip>
                   )
-                })}
+                  })
+                })()}
                 {day.isSame(now, 'day') && now.hour() >= FIRST_HOUR && now.hour() < LAST_HOUR && (
                   <div className="week-now" style={{ top: (now.diff(dayStart, 'minute') / 60) * ROW }} />
                 )}
@@ -134,4 +149,33 @@ export default function WeekCalendar<T extends CalendarEvent>({
       </div>
     </Paper>
   )
+}
+
+/** Give overlapping events separate lanes (columns) within a day. Input sorted by start.
+ *  Times are compared as numbers: the strings may use different offsets (Z, +00:00, -03:00). */
+function layoutLanes<T extends { start: string; end: string }>(events: T[]) {
+  const out: { ev: T; lane: number; lanes: number }[] = []
+  let cluster: { ev: T; lane: number; lanes: number }[] = []
+  let laneEnds: number[] = []
+  let clusterEnd = -Infinity
+  const flush = () => {
+    for (const c of cluster) c.lanes = laneEnds.length
+    out.push(...cluster)
+    cluster = []
+    laneEnds = []
+  }
+  for (const ev of events) {
+    const s = Date.parse(ev.start)
+    const e = Date.parse(ev.end)
+    if (cluster.length && s >= clusterEnd) flush()
+    let lane = laneEnds.findIndex((end) => end <= s)
+    if (lane < 0) {
+      lane = laneEnds.length
+      laneEnds.push(e)
+    } else laneEnds[lane] = e
+    cluster.push({ ev, lane, lanes: 1 })
+    clusterEnd = cluster.length === 1 ? e : Math.max(clusterEnd, e)
+  }
+  flush()
+  return out
 }

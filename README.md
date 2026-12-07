@@ -46,6 +46,9 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
   "Enviar para uma conversa" leva o e-mail e os anexos para o chat. Senhas guardadas
   criptografadas (chave em `secret.key` na pasta de dados — faça backup dela)
 - **Notificações** no app (sino) e por e-mail (SMTP)
+- **Agendas sincronizadas nos dois sentidos** (Google, Outlook/Microsoft 365, CalDAV: Nextcloud,
+  iCloud…): reservas e eventos vão para a sua agenda; seus compromissos aparecem em **Minha
+  agenda** e o Quanta avisa sobre conflito ao reservar — veja [docs/agendas.md](docs/agendas.md)
 - **Link de agenda (iCal)** pessoal para Google Agenda, Outlook e celular — sem configuração
 - **Interface** em português e inglês, tema claro/escuro, funciona no celular
 
@@ -147,7 +150,9 @@ Também aceita lotes: `{"readings": [{"value": 1.2, "at": "2026-12-07T10:00:00-0
 | `QUANTA_SMTP_FROM` | | remetente, ex.: `Quanta LMM <lmm@universidade.br>` |
 | `QUANTA_MAX_UPLOAD_MB` | `200` | tamanho máximo de cada arquivo enviado no chat |
 | `QUANTA_SECRET_KEY` | gerada em `secret.key` | chave (Fernet) que criptografa senhas de e-mail guardadas |
-| `QUANTA_MAIL_ALLOW_PRIVATE_HOSTS` | `false` | permitir servidores de e-mail em rede interna (ex.: servidor do instituto) |
+| `QUANTA_MAIL_ALLOW_PRIVATE_HOSTS` | `false` | permitir servidores de e-mail/CalDAV em rede interna (ex.: servidor do instituto) |
+| `QUANTA_GOOGLE_CLIENT_ID` / `_SECRET` | (vazio) | Google Agenda — passo a passo em [docs/agendas.md](docs/agendas.md) |
+| `QUANTA_MICROSOFT_CLIENT_ID` / `_SECRET` / `_TENANT` | (vazio) / `common` | Outlook / Microsoft 365 |
 
 ## Estrutura
 
@@ -161,6 +166,8 @@ src/quanta/
   maintenance/  planos preventivos, calibrações, chamados, sensores e previsão
   chat/         conversas, mensagens, arquivos, código, voz, enquetes, eventos, tempo real
   mail/         caixa de e-mail pessoal via IMAP/SMTP
+  calsync/      sincronização de agendas (CalDAV, Google, Microsoft)
+  stickers/     pacotes de figurinhas
   migrations/   migrações do banco (Alembic)
 frontend/       interface React + TypeScript + Mantine
 tests/          testes da API (pytest)

@@ -29,6 +29,12 @@ class Settings:
     max_upload_mb: int = 200
     # allow mail servers on private/loopback addresses (e.g. the institute's internal server)
     mail_allow_private_hosts: bool = False
+    # OAuth apps for calendar sync (see README). Empty = that option is hidden.
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    microsoft_client_id: str = ""
+    microsoft_client_secret: str = ""
+    microsoft_tenant: str = "common"
 
     @property
     def email_enabled(self) -> bool:
@@ -71,4 +77,9 @@ def load_settings(data_dir: str | Path | None = None, database_url: str | None =
         smtp_security=os.environ.get("QUANTA_SMTP_SECURITY", "starttls"),
         max_upload_mb=int(os.environ.get("QUANTA_MAX_UPLOAD_MB", "200")),
         mail_allow_private_hosts=_bool("QUANTA_MAIL_ALLOW_PRIVATE_HOSTS", False),
+        google_client_id=os.environ.get("QUANTA_GOOGLE_CLIENT_ID", ""),
+        google_client_secret=os.environ.get("QUANTA_GOOGLE_CLIENT_SECRET", ""),
+        microsoft_client_id=os.environ.get("QUANTA_MICROSOFT_CLIENT_ID", ""),
+        microsoft_client_secret=os.environ.get("QUANTA_MICROSOFT_CLIENT_SECRET", ""),
+        microsoft_tenant=os.environ.get("QUANTA_MICROSOFT_TENANT", "common"),
     )

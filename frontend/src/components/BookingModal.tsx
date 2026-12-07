@@ -2,7 +2,8 @@ import { Alert, Button, Group, Modal, Select, Stack, Text, Textarea } from '@man
 import { DateTimePicker } from '@mantine/dates'
 import { notifications } from '@mantine/notifications'
 import { IconAlertTriangle, IconCheck } from '@tabler/icons-react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useDebouncedValue } from '@mantine/hooks'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -95,6 +96,13 @@ export default function BookingModal({
   }
 
   const duration = start && end ? dayjs(end).diff(dayjs(start), 'minute') / 60 : 0
+  // my own commitments (from connected calendars) at that time
+  const [debounced] = useDebouncedValue([start, end].join('|'), 300)
+  const busy = useQuery({
+    queryKey: ['busy', debounced],
+    queryFn: () => api<{ title: string; start: string; end: string }[]>(`/calsync/busy?start=${encodeURIComponent(dayjs(start).toISOString())}&end=${encodeURIComponent(dayjs(end).toISOString())}`),
+    enabled: opened && !!start && !!end && duration > 0,
+  })
 
   return (
     <Modal opened={opened} onClose={onClose} title={`${t('equipment.book')}: ${equipment.name}`} size="lg">
@@ -116,6 +124,15 @@ export default function BookingModal({
           {t('bookings.duration')}: {duration > 0 ? `${+duration.toFixed(2)} h` : '—'}
           {equipment.max_booking_hours ? ` · ${t('equipment.maxHours')}: ${equipment.max_booking_hours}` : ''}
         </Text>
+        {busy.data && busy.data.length > 0 && (
+          <Alert color="orange" variant="light" icon={<IconAlertTriangle size={16} />} title={t('agenda.conflict')}>
+            {busy.data.map((b) => (
+              <Text key={b.title + b.start} size="sm">
+                {b.title} · {dayjs(b.start).format('HH:mm')}–{dayjs(b.end).format('HH:mm')}
+              </Text>
+            ))}
+          </Alert>
+        )}
         <Textarea label={t('bookings.purpose')} placeholder={t('bookings.purposePlaceholder')} value={purpose} onChange={(e) => setPurpose(e.currentTarget.value)} autosize minRows={2} />
         {!remote && (
         <Select

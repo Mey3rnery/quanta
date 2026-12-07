@@ -19,6 +19,8 @@ from .chat.api import router as chat_router
 from .chat.hub import Hub
 from .mail.api import router as mail_router
 from .stickers.api import router as stickers_router
+from .calsync.api import router as calsync_router
+from .calsync.sync import start_calendar_worker
 from .maintenance.api import ingest_router
 from .maintenance.api import router as maintenance_router
 from .maintenance.service import start_maintenance_worker
@@ -48,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         stops = [
             start_outbox_worker(app),  # retries messages to offline partner servers
             start_maintenance_worker(app),  # reminders for due/overdue maintenance plans
+            start_calendar_worker(app),  # two-way sync with people's own calendars
         ]
         yield
         for stop in stops:
@@ -69,6 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(chat_router)
     app.include_router(mail_router)
     app.include_router(stickers_router)
+    app.include_router(calsync_router)
 
     @app.get("/api/health", include_in_schema=False)
     def health():
