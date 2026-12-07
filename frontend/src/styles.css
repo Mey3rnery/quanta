@@ -284,3 +284,19 @@ mark { background: #ffe58a; color: #000; border-radius: 2px; padding: 0 1px; }
 .pdfa-num { position: absolute; bottom: -18px; right: 0; font-size: 11px; color: var(--mantine-color-dimmed); }
 .pdfa-side { border-left: 1px solid var(--mantine-color-default-border); }
 @media (max-width: 900px) { .pdfa-main { grid-template-columns: 1fr; } .pdfa-side { display: none; } }
+
+/* inventory: GHS pictogram = red-bordered diamond with black symbol */
+.ghs { display: inline-flex; align-items: center; justify-content: center; position: relative; color: #000; flex-shrink: 0; }
+.ghs::before { content: ''; position: absolute; inset: 14%; background: #fff; border: 2px solid #e03131; transform: rotate(45deg); border-radius: 2px; }
+.ghs svg { position: relative; }
+.inv-label { display: flex; gap: 12px; align-items: center; width: 90mm; padding: 8px; border: 1px dashed #999; background: #fff; color: #000; font-size: 11px; line-height: 1.3; }
+.inv-label .qr { width: 26mm; height: 26mm; flex-shrink: 0; }
+.inv-label .qr svg { width: 100%; height: 100%; }
+.inv-label .name { font-weight: 700; font-size: 13px; }
+.inv-label .code { font-family: monospace; font-size: 12px; }
+.inv-label .haz { display: flex; gap: 2px; margin-top: 2px; }
+@media print {
+  body * { visibility: hidden !important; }
+  #inv-label, #inv-label * { visibility: visible !important; }
+  #inv-label { position: fixed; left: 0; top: 0; border: none; }
+}

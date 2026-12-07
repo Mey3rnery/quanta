@@ -84,16 +84,20 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ⬜ Busca nas mensagens; menções (@pessoa); reações; mensagens fixadas
 - ⬜ Compartilhar entradas do caderno, reservas e chamados direto na conversa
 
-## 3. Inventário ⬜
+## 3. Inventário ✅ (primeira versão)
 
-- Reagentes: nome, CAS, fórmula, fornecedor, lote, validade, quantidade e unidade, localização
-  (sala/armário/prateleira), pictogramas GHS, FDS/SDS, compatibilidade de armazenamento
-- Consumíveis e materiais (substratos, alvos de sputtering, luvas, peças, ferramentas)
-- Amostras: origem, histórico, onde estão, quem tem, de qual síntese vieram
-- Estoque mínimo e alertas de reposição; alertas de validade
-- Movimentações (entrada/saída/uso), pedidos de compra
-- Etiquetas com QR/código de barras, leitura pela câmera do celular
-- Relatórios para controle da Polícia Federal / Exército (produtos controlados)
+- ✅ Reagentes com CAS (dígito verificador conferido), fórmula, massa molar, fornecedor, lote,
+  pureza, validade, data de abertura, pictogramas GHS e frases H, FDS/certificados anexados
+- ✅ Busca no **PubChem** pelo CAS ou nome (preenche nome, fórmula e massa molar)
+- ✅ Consumíveis, peças e amostras (com a origem: de qual reagente/amostra vieram)
+- ✅ Locais em árvore (sala › armário › prateleira) por laboratório
+- ✅ Movimentações (entrada, uso, ajuste, descarte) com histórico de quem e para quê
+- ✅ Estoque mínimo e validade: alerta uma vez para técnico e responsável (sino + e-mail)
+- ✅ Etiqueta com QR para imprimir; leitura pela câmera (ou o app de câmera do celular abre o link)
+- ✅ CSV do inventário e relatório de produtos controlados (Polícia Federal / Exército) por período
+- ⬜ Pedidos de compra e cotação; compatibilidade de armazenamento (ácido × base, oxidante × inflamável)
+- ⬜ Importar planilha existente do laboratório; GHS automático do PubChem
+- ⬜ Ligar uso de reagente/amostra a entradas do caderno e reservas de equipamento
 
 ## 4. Gases e criogenia ⬜
 

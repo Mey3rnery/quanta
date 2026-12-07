@@ -94,6 +94,18 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
             "{equipment} foi colocado fora de serviço por {by}: {note}\nVocê tem uma reserva nele; "
             "aguarde contato do técnico ou cancele a reserva.",
         ),
+        "inventory.low": (
+            "[{lab}] Estoque baixo: {item}",
+            "{item} ({code}) está abaixo do mínimo: restam {quantity}.",
+        ),
+        "inventory.expiring": (
+            "[{lab}] Validade próxima: {item}",
+            "{item} ({code}) vence em {expiry}.",
+        ),
+        "inventory.expired": (
+            "[{lab}] Vencido: {item}",
+            "{item} ({code}) venceu em {expiry}. Verifique o descarte.",
+        ),
     },
     "en": {
         "booking.requested": (
@@ -163,6 +175,18 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
             "[{lab}] {equipment} out of service",
             "{equipment} was taken out of service by {by}: {note}\nYou have a booking on it; "
             "wait for the technician or cancel the booking.",
+        ),
+        "inventory.low": (
+            "[{lab}] Low stock: {item}",
+            "{item} ({code}) is below the minimum: {quantity} left.",
+        ),
+        "inventory.expiring": (
+            "[{lab}] Expiring soon: {item}",
+            "{item} ({code}) expires on {expiry}.",
+        ),
+        "inventory.expired": (
+            "[{lab}] Expired: {item}",
+            "{item} ({code}) expired on {expiry}. Check disposal.",
         ),
     },
 }

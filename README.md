@@ -34,6 +34,9 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Conversas personalizáveis**: balões ou lista, cor das minhas mensagens, fundos (papel
   milimetrado, caderno pautado, quadro-negro, céu estrelado…) ou foto própria, tamanho do texto —
   para todas as conversas ou só uma
+- **Inventário**: reagentes (CAS conferido, PubChem, GHS, FDS), consumíveis, amostras e peças;
+  locais em árvore, histórico de uso, alertas de estoque mínimo e validade, etiquetas com QR,
+  relatório de produtos controlados
 - **Anotador de PDF** no chat: marca-texto, retângulo, caneta à mão livre e comentários com
   respostas, em tempo real para a conversa; **baixar anotado** gera anotações PDF de verdade
   (editáveis no Acrobat, Okular, Zotero…); o original nunca é alterado

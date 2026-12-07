@@ -14,6 +14,7 @@ import Soon from './pages/Soon'
 import Network from './pages/admin/Network'
 import Chat from './pages/chat/Chat'
 import PdfAnnotator from './pages/chat/PdfAnnotator'
+import Inventory, { ByCode, ItemForm, ItemPage } from './pages/inventory/Inventory'
 import Mail from './pages/mail/Mail'
 import MyCalendar from './pages/calendar/MyCalendar'
 import Users from './pages/admin/Users'
@@ -100,6 +101,11 @@ function AuthedRoutes() {
         <Route path="bookings/remote/:bookingId" element={<RemoteBookingPage />} />
         <Route path="partners/:peerId/equipment/:equipmentId" element={<PartnerEquipmentPage />} />
         <Route path="maintenance" element={<MaintenanceOverview />} />
+        <Route path="inventory" element={<Inventory />} />
+        <Route path="inventory/new" element={<ItemForm />} />
+        <Route path="inventory/code/:code" element={<ByCode />} />
+        <Route path="inventory/:itemId" element={<ItemPage />} />
+        <Route path="inventory/:itemId/edit" element={<ItemForm key="edit" />} />
         <Route path="maintenance/tickets/:ticketId" element={<TicketPage />} />
         <Route path="profile" element={<Profile />} />
         {can('admin') && <Route path="admin/users" element={<Users />} />}

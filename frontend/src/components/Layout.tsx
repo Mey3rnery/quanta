@@ -39,6 +39,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { useBookingsSummary } from '../pages/bookings/Bookings'
 import { useMaintenanceOverview } from '../pages/maintenance/MaintenanceOverview'
+import { useInventorySummary } from '../pages/inventory/Inventory'
 import NotificationBell from './NotificationBell'
 import { useChatSocket } from '../chatSocket'
 import { useChatUnread } from '../pages/chat/Chat'
@@ -68,6 +69,7 @@ export default function Layout() {
   const { pathname } = useLocation()
   const summary = useBookingsSummary()
   const maint = useMaintenanceOverview()
+  const inv = useInventorySummary()
   const chatUnread = useChatUnread()
   const mailUnread = useMailUnread()
   useChatSocket() // real-time chat for the whole app
@@ -96,7 +98,7 @@ export default function Layout() {
         { to: '/equipment', label: t('nav.equipment'), icon: IconMicroscope },
         { to: '/bookings', label: t('nav.bookings'), icon: IconCalendarTime, badge: summary.data?.to_approve },
         { to: '/maintenance', label: t('nav.maintenance'), icon: IconTool, badge: maint.data ? maint.data.counts.overdue + maint.data.counts.open_tickets + maint.data.counts.sensor_alerts : 0 },
-        { to: '/soon/inventory', label: t('nav.inventory'), icon: IconPackage, soon: true },
+        { to: '/inventory', label: t('nav.inventory'), icon: IconPackage, badge: inv.data ? inv.data.low + inv.data.expired : 0 },
         { to: '/soon/gases', label: t('nav.gases'), icon: IconGasStation, soon: true },
         { to: '/soon/computing', label: t('nav.computing'), icon: IconCpu, soon: true },
 

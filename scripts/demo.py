@@ -211,6 +211,41 @@ def seed() -> None:
         ok(r)
     assert math.isfinite(vac_pts[-1]["value"])
 
+    # ---------------- inventory on server A
+    from datetime import date
+
+    today = date.today()
+    sala = ok(marcos.post("/inventory/locations", json={"lab_id": lmm["id"], "name": "Sala 104", "kind": "room"}))
+    loc = {name: ok(marcos.post("/inventory/locations", json={"lab_id": lmm["id"], "name": name, "kind": kind,
+                                                             "parent_id": sala["id"]}))["id"]
+           for name, kind in [("Armário de inflamáveis", "cabinet"), ("Armário de ácidos", "cabinet"),
+                              ("Geladeira", "fridge"), ("Dessecador", "desiccator"), ("Gaveta de consumíveis", "drawer")]}
+    chem = [
+        ("Acetona P.A.", "67-64-1", "C3H6O", 2500, "mL", 500, 600, "Armário de inflamáveis", ["GHS02", "GHS07"], "H225 H319 H336", True),
+        ("Etanol absoluto", "64-17-5", "C2H6O", 300, "mL", 500, 400, "Armário de inflamáveis", ["GHS02", "GHS07"], "H225 H319", False),
+        ("Ácido nítrico 65%", "7697-37-2", "HNO3", 900, "mL", 200, -5, "Armário de ácidos", ["GHS03", "GHS05"], "H272 H290 H314", True),
+        ("Nitrato de ferro(III) nonaidratado", "7782-61-8", "Fe(NO3)3·9H2O", 180, "g", 50, 20, "Dessecador", ["GHS03", "GHS07"], "H272 H315 H319", False),
+        ("Hexaboreto de lantânio (padrão NIST 660c)", "12008-21-8", "LaB6", 4.2, "g", 1, None, "Dessecador", [], "", False),
+        ("Ácido oleico", "112-80-1", "C18H34O2", 450, "mL", 100, 300, "Geladeira", [], "", False),
+    ]
+    made = {}
+    for name, cas, formula, qty, unit, mn, exp, where, ghs, h, controlled in chem:
+        made[name] = ok(marcos.post("/inventory/items", json={
+            "lab_id": lmm["id"], "kind": "chemical", "name": name, "cas": cas, "formula": formula, "quantity": qty,
+            "unit": unit, "min_quantity": mn, "expiry_date": str(today + timedelta(days=exp)) if exp is not None else None,
+            "location_id": loc[where], "hazards": ghs, "hazard_statements": h, "controlled": controlled,
+            "supplier": "Sigma-Aldrich" if "NIST" not in name else "NIST", "lot": f"L{abs(hash(name)) % 90000 + 10000}"}))
+    ok(joao.post(f"/inventory/items/{made['Acetona P.A.']['id']}/movements", json={"kind": "use", "amount": 150, "note": "limpeza de substratos"}))
+    ok(joao.post(f"/inventory/items/{made['Nitrato de ferro(III) nonaidratado']['id']}/movements", json={"kind": "use", "amount": 8.08, "note": "síntese sol-gel Fe3O4, lote 12"}))
+    for name, qty, unit, mn in [("Luvas nitrílicas M (caixa)", 3, "cx", 2), ("Substratos Si(100) 1×1 cm", 40, "un", 10),
+                                ("Porta-amostras de quartzo para SQUID", 1, "un", 2)]:
+        ok(marcos.post("/inventory/items", json={"lab_id": lmm["id"], "kind": "consumable", "name": name, "quantity": qty,
+                                                "unit": unit, "min_quantity": mn, "location_id": loc["Gaveta de consumíveis"]}))
+    ok(joao.post("/inventory/items", json={"lab_id": lmm["id"], "kind": "sample", "name": "Filme Fe3O4 / Si(100) #12",
+                                          "quantity": 1, "unit": "un", "location_id": loc["Dessecador"],
+                                          "parent_id": made["Nitrato de ferro(III) nonaidratado"]["id"],
+                                          "notes": "Sol-gel, 3 camadas, recozido 400 °C / 2 h em Ar. XRD agendado."}))
+
     # ---------------- chat on server A
     carla = client(A, "carla")
     grp = ok(carla.post("/chat/groups", json={
