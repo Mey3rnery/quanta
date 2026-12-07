@@ -96,15 +96,25 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ Etiqueta com QR para imprimir; leitura pela câmera (ou o app de câmera do celular abre o link)
 - ✅ CSV do inventário e relatório de produtos controlados (Polícia Federal / Exército) por período
 - ⬜ Pedidos de compra e cotação; compatibilidade de armazenamento (ácido × base, oxidante × inflamável)
+- ✅ Física: fontes radioativas (isótopo, atividade de hoje pelo decaimento, licença CNEN, teste de
+  fuga, relatório), materiais (terras raras, alvos de sputtering, monocristais, substratos) e
+  licenças de software (VASP, Mathematica… com assentos e validade)
 - ⬜ Importar planilha existente do laboratório; GHS automático do PubChem
 - ⬜ Ligar uso de reagente/amostra a entradas do caderno e reservas de equipamento
 
-## 4. Gases e criogenia ⬜
+## 4. Gases e criogenia ✅ (primeira versão)
 
-- Cilindros: gás, pureza, fornecedor, localização, pressão, troca
-- Dewars e tanques de N₂ / He líquido: nível, consumo, previsão de reabastecimento
-- Leitura manual ou automática (sensores via API/MQTT), alertas de nível baixo
-- Recuperação de hélio: volume recuperado vs consumido
+- ✅ Cilindros, dewars, tanques, linhas e geradores: gás, pureza, fornecedor, nº de série, capacidade,
+  local, equipamento ligado, pictogramas, alugado/devolver até, teste hidrostático/inspeção
+- ✅ **Medidores manuais e automáticos no mesmo gráfico**: o técnico define grandeza, unidade, eixo
+  (nome, mínimo, máximo, log) e limites; qualquer membro registra a leitura (ou cola várias de uma
+  planilha/caderno); um sensor pode enviar sozinho pela chave; dá para ter as duas coisas
+- ✅ Rotina de leitura manual (ex.: nível de He todo dia) com lembrete quando atrasa
+- ✅ Previsão de quando o nível chega ao alarme (funciona com poucas leituras à mão)
+- ✅ Trocas, reabastecimentos, entregas e devoluções com histórico e custo
+- ✅ Pedidos de N₂/He líquido: aluno pede, técnico entrega (e desconta do tanque)
+- ⬜ Recuperação de hélio (volume recuperado × consumido), pedidos ao fornecedor por e-mail
+- ⬜ Mapa de cilindros por sala, checklist de segurança (correntes, reguladores, O₂ ambiente)
 
 ## 5. Computação ⬜
 

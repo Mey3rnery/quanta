@@ -206,7 +206,7 @@ def test_trend_predicts_when_limit_is_reached():
     # stable or improving → no prediction; too few points → no prediction
     flat = [SimpleNamespace(at=now - timedelta(days=d), value=50.0) for d in range(6)]
     assert service.trend(ch, flat, now=now).eta is None
-    assert service.trend(ch, readings[:3], now=now).slope_per_day is None
+    assert service.trend(ch, readings[:2], now=now).slope_per_day is None  # 3 points minimum (hand-typed daily readings)
 
 
 def test_migrations_cover_maintenance_models(app):

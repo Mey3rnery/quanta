@@ -40,6 +40,7 @@ import { useAuth } from '../auth'
 import { useBookingsSummary } from '../pages/bookings/Bookings'
 import { useMaintenanceOverview } from '../pages/maintenance/MaintenanceOverview'
 import { useInventorySummary } from '../pages/inventory/Inventory'
+import { useGasSummary } from '../pages/gases/Gases'
 import NotificationBell from './NotificationBell'
 import { useChatSocket } from '../chatSocket'
 import { useChatUnread } from '../pages/chat/Chat'
@@ -70,6 +71,7 @@ export default function Layout() {
   const summary = useBookingsSummary()
   const maint = useMaintenanceOverview()
   const inv = useInventorySummary()
+  const gas = useGasSummary()
   const chatUnread = useChatUnread()
   const mailUnread = useMailUnread()
   useChatSocket() // real-time chat for the whole app
@@ -99,7 +101,7 @@ export default function Layout() {
         { to: '/bookings', label: t('nav.bookings'), icon: IconCalendarTime, badge: summary.data?.to_approve },
         { to: '/maintenance', label: t('nav.maintenance'), icon: IconTool, badge: maint.data ? maint.data.counts.overdue + maint.data.counts.open_tickets + maint.data.counts.sensor_alerts : 0 },
         { to: '/inventory', label: t('nav.inventory'), icon: IconPackage, badge: inv.data ? inv.data.low + inv.data.expired : 0 },
-        { to: '/soon/gases', label: t('nav.gases'), icon: IconGasStation, soon: true },
+        { to: '/gases', label: t('nav.gases'), icon: IconGasStation, badge: gas.data ? gas.data.attention + gas.data.open_requests : 0 },
         { to: '/soon/computing', label: t('nav.computing'), icon: IconCpu, soon: true },
 
       ],

@@ -1,25 +1,27 @@
-import { ActionIcon, Anchor, Badge, Button, Card, Group, Menu, Paper, SegmentedControl, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Card, Group, Menu, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import { IconCheck, IconDots, IconPlus, IconTrendingUp } from '@tabler/icons-react'
+import { IconCheck, IconDots, IconPlus } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { api, type Equipment, type EquipmentMaintenance as EM, type Lab, type MaintPlan, type Sensor } from '../../api'
-import SensorChart, { fmtNum, type Reading } from '../../components/SensorChart'
+import { api, type Equipment, type EquipmentMaintenance as EM, type Lab, type MaintPlan } from '../../api'
+import SensorCard, { SensorModal } from '../../components/SensorCard'
 import {
   CompleteModal,
   PlanModal,
   PlanStateBadge,
   planDueText,
-  SensorModal,
-  SensorStateBadge,
   SeverityBadge,
   TicketStatusBadge,
-  TokenModal,
 } from './parts'
+
+function refreshMaint(qc: ReturnType<typeof useQueryClient>, id: number) {
+  qc.invalidateQueries({ queryKey: ['maintenance', id] })
+  qc.invalidateQueries({ queryKey: ['maintenance-overview'] })
+}
 
 export function useEquipmentMaintenance(id: number) {
   return useQuery({ queryKey: ['maintenance', id], queryFn: () => api<EM>(`/equipment/${id}/maintenance`) })
@@ -31,96 +33,6 @@ function SectionTitle({ children, action }: { children: React.ReactNode; action?
       <Title order={4}>{children}</Title>
       {action}
     </Group>
-  )
-}
-
-function SensorCard({ sensor, canManage }: { sensor: Sensor; canManage: boolean }) {
-  const { t } = useTranslation()
-  const qc = useQueryClient()
-  const [days, setDays] = useState('7')
-  const [table, setTable] = useState(false)
-  const [editOpen, edit] = useDisclosure()
-  const [token, setToken] = useState<Sensor | null>(null)
-  const q = useQuery({
-    queryKey: ['readings', sensor.id, days],
-    queryFn: () => api<{ sensor: Sensor; readings: Reading[] }>(`/maintenance/sensors/${sensor.id}/readings?days=${days}`),
-    refetchInterval: 60_000,
-  })
-  const s = q.data?.sensor ?? sensor
-  const etaDays = s.eta ? Math.max(0, dayjs(s.eta).diff(dayjs(), 'day', true)) : null
-
-  return (
-    <Paper withBorder p="md">
-      <Group justify="space-between" align="flex-start" mb="xs" wrap="nowrap">
-        <div>
-          <Group gap="xs">
-            <Text fw={600}>{s.name}</Text>
-            <SensorStateBadge state={s.state} />
-          </Group>
-          <Text size="sm">
-            <Text span fw={700} size="lg" style={{ fontVariantNumeric: 'tabular-nums' }}>
-              {fmtNum(s.last_value)}
-            </Text>{' '}
-            {s.unit}
-            {s.last_at && (
-              <Text span size="xs" c="dimmed">
-                {' '}
-                · {t('maintenance.lastReading', { date: dayjs(s.last_at).format('DD/MM HH:mm') })}
-              </Text>
-            )}
-          </Text>
-        </div>
-        <Group gap={4} wrap="nowrap">
-          <SegmentedControl size="xs" value={days} onChange={setDays} data={['1', '7', '30', '365'].map((d) => ({ value: d, label: t(`maintenance.range.${d}`) }))} />
-          <Menu position="bottom-end">
-            <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" aria-label="menu">
-                <IconDots size={16} />
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item onClick={() => setTable((x) => !x)}>{table ? t('maintenance.showChart') : t('maintenance.showTable')}</Menu.Item>
-              {canManage && <Menu.Item onClick={edit.open}>{t('common.edit')}</Menu.Item>}
-              {canManage && (
-                <Menu.Item onClick={async () => setToken(await api<Sensor>(`/maintenance/sensors/${sensor.id}/token`, { method: 'POST' }))}>
-                  {t('maintenance.newToken')}
-                </Menu.Item>
-              )}
-              {canManage && (
-                <Menu.Item
-                  color="red"
-                  onClick={async () => {
-                    await api(`/maintenance/sensors/${sensor.id}`, { method: 'DELETE' })
-                    qc.invalidateQueries({ queryKey: ['maintenance', sensor.equipment_id] })
-                  }}
-                >
-                  {t('labs.remove')}
-                </Menu.Item>
-              )}
-            </Menu.Dropdown>
-          </Menu>
-        </Group>
-      </Group>
-
-      <SensorChart sensor={s} readings={q.data?.readings ?? []} showTable={table} />
-
-      {s.slope_per_day !== null && (
-        <Group gap={6} mt="xs" wrap="nowrap" align="flex-start">
-          <IconTrendingUp size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-          <Text size="sm" c={s.eta ? 'orange' : 'dimmed'}>
-            {s.eta && etaDays !== null
-              ? t('maintenance.trendEta', {
-                  limit: `${fmtNum(s.eta_limit)} ${s.unit}`,
-                  days: etaDays < 1 ? etaDays.toFixed(1) : Math.round(etaDays),
-                  date: dayjs(s.eta).format('DD/MM HH:mm'),
-                })
-              : t('maintenance.trendStable')}
-          </Text>
-        </Group>
-      )}
-      <SensorModal opened={editOpen} onClose={edit.close} equipmentId={sensor.equipment_id} sensor={sensor} />
-      {token && <TokenModal sensor={token} onClose={() => setToken(null)} />}
-    </Paper>
   )
 }
 
@@ -275,7 +187,7 @@ export default function EquipmentMaintenance({ equipment, lab, onReport }: { equ
         )}
         <Stack>
           {sensors.map((s) => (
-            <SensorCard key={s.id} sensor={s} canManage={can_manage} />
+            <SensorCard key={s.id} sensor={s} canManage={can_manage} canRecord={can_manage || !!lab?.my_role} onChanged={() => refreshMaint(qc, equipment.id)} />
           ))}
         </Stack>
       </section>
@@ -334,7 +246,7 @@ export default function EquipmentMaintenance({ equipment, lab, onReport }: { equ
 
       <PlanModal key={editing?.id ?? 'new'} opened={planOpen} onClose={planModal.close} equipmentId={equipment.id} lab={lab} plan={editing ?? undefined} />
       <CompleteModal plan={completing} onClose={() => setCompleting(null)} />
-      <SensorModal opened={sensorOpen} onClose={sensorModal.close} equipmentId={equipment.id} />
+      <SensorModal opened={sensorOpen} onClose={sensorModal.close} createUrl={`/equipment/${equipment.id}/sensors`} onSaved={() => refreshMaint(qc, equipment.id)} />
     </Stack>
   )
 }

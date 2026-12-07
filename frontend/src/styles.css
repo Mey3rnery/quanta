@@ -300,3 +300,5 @@ mark { background: #ffe58a; color: #000; border-radius: 2px; padding: 0 1px; }
   #inv-label, #inv-label * { visibility: visible !important; }
   #inv-label { position: fixed; left: 0; top: 0; border: none; }
 }
+
+.chart-dot.manual { fill: var(--chart-surface); stroke: var(--mantine-primary-color-filled); stroke-width: 2; }

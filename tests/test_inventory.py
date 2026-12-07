@@ -135,3 +135,46 @@ def test_pubchem_lookup(app, lab):
     assert r == {"cid": 180, "name": "Acetone", "iupac": "propan-2-one", "formula": "C3H6O", "molar_mass": 58.08}
     app.state.federation_transport = httpx.MockTransport(lambda req: httpx.Response(404, json={}))
     assert lab["tec"].get("/api/inventory/pubchem", params={"q": "nada"}).status_code == 404
+
+
+def test_radioactive_source_decay_and_leak_test(app, lab):
+    from quanta.inventory.physics import current_activity
+
+    # Co-60 (T½ = 5.2714 y): after exactly one half-life the activity halves
+    ref = date(2020, 1, 1)
+    one_half_life = ref + timedelta(days=round(5.2714 * 365.25))
+    a = current_activity({"isotope": "Co-60", "activity": 37, "activity_unit": "kBq", "activity_date": str(ref)}, today=one_half_life)
+    assert abs(a["value"] - 18.5) < 0.01 and a["unit"] == "kBq"
+    # 1 µCi Cs-137 = 37 kBq; ~30 years later ≈ half
+    b = current_activity({"isotope": "Cs-137", "activity": 1, "activity_unit": "µCi", "activity_date": "1995-06-01"}, today=date(2025, 6, 1))
+    assert abs(b["bq"] - 37000 * 2 ** (-30 / 30.08)) / b["bq"] < 1e-3
+
+    tec = lab["tec"]
+    src = tec.post("/api/inventory/items", json={
+        "lab_id": lab["lab"]["id"], "kind": "radioactive", "name": "Fonte de calibração Am-241", "quantity": 1, "unit": "un",
+        "extra": {"isotope": "Am-241", "activity": 3.7, "activity_unit": "MBq", "activity_date": "2019-03-01",
+                  "sealed": True, "serial": "AMS-0042", "license": "CNEN 12345",
+                  "leak_test_due": str(date.today() + timedelta(days=10)), "bogus": "dropped"}}).json()
+    assert src["extra"]["isotope"] == "Am-241" and "bogus" not in src["extra"]
+    assert 3.6 < src["activity"]["value"] < 3.7 and src["alerts"] == ["leak_test_soon"]
+    with app.state.sessionmaker() as db:
+        assert check_all(db) == 1
+    assert "inventory.leak_test_soon" in notes(app, "tec")
+    bad = {"lab_id": lab["lab"]["id"], "kind": "radioactive", "name": "x", "extra": {"activity_unit": "furlongs"}}
+    assert tec.post("/api/inventory/items", json=bad).status_code == 422
+    rep = tec.get("/api/inventory/radioactive.csv").content.decode("utf-8-sig")
+    assert "Am-241" in rep and "AMS-0042" in rep and "CNEN 12345" in rep
+    assert any(i["isotope"] == "Cs-137" for i in tec.get("/api/inventory/isotopes").json())
+
+
+def test_materials_and_software_licenses(lab):
+    tec = lab["tec"]
+    lid = lab["lab"]["id"]
+    gd = tec.post("/api/inventory/items", json={"lab_id": lid, "kind": "material", "name": "Gadolínio metálico", "purity": "99.9% (REO)",
+                                               "quantity": 25, "unit": "g", "extra": {"composition": "Gd", "form": "ingot"}}).json()
+    assert gd["extra"] == {"composition": "Gd", "form": "ingot"} and gd["activity"] is None
+    vasp = tec.post("/api/inventory/items", json={"lab_id": lid, "kind": "software", "name": "VASP 6", "quantity": 4, "unit": "un",
+                                                 "expiry_date": str(date.today() + timedelta(days=20)),
+                                                 "extra": {"version": "6.4.3", "seats": 4, "holders": "grupo de teoria"}}).json()
+    assert vasp["alerts"] == ["expiring"] and vasp["extra"]["seats"] == 4
+    assert tec.post("/api/inventory/items", json={"lab_id": lid, "kind": "software", "name": "x", "extra": {"seats": "many"}}).status_code == 422

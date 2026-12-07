@@ -374,8 +374,15 @@ export interface Ticket {
 
 export interface Sensor {
   id: number
-  equipment_id: number
+  lab_id: number
+  equipment_id: number | null
+  container_id: number | null
   name: string
+  axis_label: string
+  y_min: number | null
+  y_max: number | null
+  read_every_hours: number | null
+  late: boolean
   unit: string
   warn_low: number | null
   warn_high: number | null
@@ -402,7 +409,7 @@ export interface EquipmentMaintenance {
 export interface MaintOverview {
   plans: MaintPlan[]
   tickets: Ticket[]
-  sensors: (Sensor & { equipment: EqRef })[]
+  sensors: (Sensor & { owner: { name: string; lab_code: string; link: string } })[]
   counts: { overdue: number; due_soon: number; open_tickets: number; sensor_alerts: number }
 }
 

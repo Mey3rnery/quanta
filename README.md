@@ -34,7 +34,10 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Conversas personalizáveis**: balões ou lista, cor das minhas mensagens, fundos (papel
   milimetrado, caderno pautado, quadro-negro, céu estrelado…) ou foto própria, tamanho do texto —
   para todas as conversas ou só uma
-- **Inventário**: reagentes (CAS conferido, PubChem, GHS, FDS), consumíveis, amostras e peças;
+- **Gases e criogenia**: cilindros, dewars e tanques com medidores de nível/pressão **anotados à mão,
+  automáticos ou os dois**, previsão de quando acaba, lembrete de leitura, trocas e pedidos de N₂/He líquido
+- **Inventário**: reagentes (CAS conferido, PubChem, GHS, FDS), materiais e terras raras, fontes
+  radioativas (atividade atual pelo decaimento), licenças de software, consumíveis, amostras e peças;
   locais em árvore, histórico de uso, alertas de estoque mínimo e validade, etiquetas com QR,
   relatório de produtos controlados
 - **Anotador de PDF** no chat: marca-texto, retângulo, caneta à mão livre e comentários com

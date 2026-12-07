@@ -1,4 +1,4 @@
-import { Table, Text } from '@mantine/core'
+import { Anchor, Table, Text } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
 import dayjs from 'dayjs'
 import { useMemo, useState } from 'react'
@@ -6,8 +6,12 @@ import { useTranslation } from 'react-i18next'
 import type { Sensor } from '../api'
 
 export interface Reading {
+  id?: number
   at: string
   value: number
+  source?: 'auto' | 'manual'
+  user?: string | null
+  note?: string
 }
 
 /** 1.234, 0.0123, 1.2e-6, 4.5e+5 — readable for any physical quantity */
@@ -30,14 +34,14 @@ function niceStep(span: number, count: number) {
 }
 
 const H = 220
-const PAD = { top: 12, right: 116, bottom: 26, left: 56 }
+const PAD = { top: 12, right: 116, bottom: 26, left: 70 }
 
 /**
  * Single-series time chart for a sensor: 2px line, hairline grid, warning/alarm limits as
  * labelled reference lines (status color + text, never color alone), crosshair tooltip,
  * and a table view as the accessible alternative.
  */
-export default function SensorChart({ sensor, readings, showTable }: { sensor: Sensor; readings: Reading[]; showTable: boolean }) {
+export default function SensorChart({ sensor, readings, showTable, onDelete }: { sensor: Sensor; readings: Reading[]; showTable: boolean; onDelete?: (r: Reading) => void }) {
   const { t } = useTranslation()
   const { ref, width } = useElementSize()
   const [hover, setHover] = useState<number | null>(null)
@@ -47,7 +51,7 @@ export default function SensorChart({ sensor, readings, showTable }: { sensor: S
     () =>
       readings
         .filter((r) => !log || r.value > 0)
-        .map((r) => ({ t: dayjs(r.at).valueOf(), v: r.value })),
+        .map((r) => ({ t: dayjs(r.at).valueOf(), v: r.value, manual: r.source === 'manual', r })),
     [readings, log],
   )
 
@@ -68,14 +72,29 @@ export default function SensorChart({ sensor, readings, showTable }: { sensor: S
               <Table.Th ta="right">
                 {t('maintenance.value')} {sensor.unit && `(${sensor.unit})`}
               </Table.Th>
+              <Table.Th>{t('maintenance.source')}</Table.Th>
+              <Table.Th />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
             {[...readings].reverse().slice(0, 500).map((r) => (
-              <Table.Tr key={r.at}>
+              <Table.Tr key={r.id ?? r.at}>
                 <Table.Td>{dayjs(r.at).format('DD/MM HH:mm:ss')}</Table.Td>
                 <Table.Td ta="right" ff="monospace">
                   {fmtNum(r.value)}
+                </Table.Td>
+                <Table.Td>
+                  <Text size="xs" c="dimmed">
+                    {r.source === 'manual' ? `${t('maintenance.manual')} · ${r.user ?? ''}` : t('maintenance.automatic')}
+                    {r.note && ` · ${r.note}`}
+                  </Text>
+                </Table.Td>
+                <Table.Td>
+                  {onDelete && r.source === 'manual' && (
+                    <Anchor size="xs" c="red" onClick={() => onDelete(r)}>
+                      {t('labs.remove')}
+                    </Anchor>
+                  )}
                 </Table.Td>
               </Table.Tr>
             ))}
@@ -105,6 +124,10 @@ export default function SensorChart({ sensor, readings, showTable }: { sensor: S
   const padY = (y1 - y0) * 0.08
   y0 -= padY
   y1 += padY
+  // axis range fixed by the technician (e.g. 0–100 %), when given
+  if (sensor.y_min !== null && (!log || sensor.y_min > 0)) y0 = tx(sensor.y_min)
+  if (sensor.y_max !== null && (!log || sensor.y_max > 0)) y1 = tx(sensor.y_max)
+  if (y1 <= y0) y1 = y0 + 1
   const t0 = pts[0].t
   const t1 = pts.length > 1 ? pts[pts.length - 1].t : t0 + 60_000
   const w = Math.max(width, 280)
@@ -181,7 +204,14 @@ export default function SensorChart({ sensor, readings, showTable }: { sensor: S
           </g>
         ))}
 
+        {(sensor.axis_label || sensor.unit) && (
+          <text className="chart-tick" transform={`translate(12, ${PAD.top + ih / 2}) rotate(-90)`} textAnchor="middle">
+            {sensor.axis_label || sensor.name}{sensor.unit && ` (${sensor.unit})`}
+          </text>
+        )}
         <path d={path} className="chart-line" />
+        {/* hand-typed readings get a visible marker (they are sparse) */}
+        {pts.map((p, i) => p.manual && <circle key={i} className="chart-dot manual" cx={X(p.t)} cy={Y(p.v)} r={4} />)}
         <circle className="chart-dot" cx={X(last.t)} cy={Y(last.v)} r={4} />
 
         {hp && (
@@ -200,6 +230,12 @@ export default function SensorChart({ sensor, readings, showTable }: { sensor: S
           <div>
             <b>{fmtNum(hp.v)}</b> {sensor.unit}
           </div>
+          {hp.manual && (
+            <div className="chart-tooltip-time">
+              {t('maintenance.manual')} · {hp.r.user}
+              {hp.r.note && ` · ${hp.r.note}`}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -22,10 +22,11 @@ from ..labs.api import is_lab_staff, lab_role
 from ..labs.models import Lab
 from ..notebook import storage
 from .models import GHS, Item, ItemFile, Location, StockMovement
+from .physics import current_activity, validate_extra
 
 router = APIRouter(prefix="/api/inventory", dependencies=[Depends(current_user)])
 log = logging.getLogger("uvicorn.error")
-Kind = Literal["chemical", "consumable", "sample", "part"]
+Kind = Literal["chemical", "material", "radioactive", "consumable", "sample", "part", "software"]
 EXPIRY_WARN_DAYS = 30
 
 
@@ -81,6 +82,13 @@ def alert_of(it: Item, today: date | None = None) -> list[str]:
         return out
     if it.min_quantity is not None and it.quantity <= it.min_quantity:
         out.append("low")
+    leak = (it.extra or {}).get("leak_test_due") if it.kind == "radioactive" else None
+    if leak:
+        d = date.fromisoformat(leak[:10])
+        if d < today:
+            out.append("leak_test_overdue")
+        elif d <= today + timedelta(days=EXPIRY_WARN_DAYS):
+            out.append("leak_test_soon")
     if it.expiry_date:
         if it.expiry_date < today:
             out.append("expired")
@@ -100,6 +108,7 @@ def _out(it: Item) -> dict:
         "hazards": it.hazards or [], "hazard_statements": it.hazard_statements, "controlled": it.controlled,
         "parent": {"id": it.parent.id, "code": it.parent.code, "name": it.parent.name} if it.parent else None,
         "project_id": it.project_id, "notes": it.notes, "status": it.status, "alerts": alert_of(it),
+        "extra": it.extra or {}, "activity": current_activity(it.extra or {}) if it.kind == "radioactive" else None,
         "files": [{"id": f.id, "kind": f.kind, "filename": f.filename, "size": f.size} for f in it.files],
         "created_at": it.created_at, "updated_at": it.updated_at,
     }
@@ -140,6 +149,7 @@ class ItemIn(BaseModel):
     parent_id: int | None = None
     project_id: int | None = None
     notes: str = ""
+    extra: dict = {}
 
     @field_validator("cas")
     @classmethod
@@ -156,6 +166,11 @@ class ItemIn(BaseModel):
         if bad:
             raise ValueError(f"unknown GHS pictogram: {bad}")
         return sorted(set(v))
+
+    @model_validator(mode="after")
+    def _extra(self):
+        self.extra = validate_extra(self.kind, self.extra)
+        return self
 
 
 class MovementIn(BaseModel):
@@ -418,6 +433,31 @@ def controlled_report(start: date, end: date, lab_id: int | None = None, db: Ses
                     headers={"Content-Disposition": attachment_header(f"controlados_{start}_{end}.csv")})
 
 
+@router.get("/radioactive.csv")
+def radioactive_report(lab_id: int | None = None, db: Session = Depends(get_db)):
+    """Sealed/unsealed sources with today's activity (for the radiation-protection officer / CNEN)."""
+    items = [i for i in list_items(lab_id=lab_id, kind="radioactive", include_inactive=True, db=db)]
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["código", "nome", "isótopo", "nº série", "selada", "atividade de referência", "data de referência",
+                f"atividade em {date.today():%d/%m/%Y}", "atividade (Bq)", "local", "responsável", "licença", "teste de fuga", "situação"])
+    for i in items:
+        e, a = i["extra"], i["activity"]
+        w.writerow([i["code"], i["name"], e.get("isotope", ""), e.get("serial", ""), "sim" if e.get("sealed") else "não",
+                    f"{e.get('activity', '')} {e.get('activity_unit', '')}".strip(), e.get("activity_date", ""),
+                    f"{a['value']:.4g} {a['unit']}" if a else "", f"{a['bq']:.4g}" if a else "", i["location"],
+                    i["owner"]["name"] if i["owner"] else "", e.get("license", ""), e.get("leak_test_due", ""), i["status"]])
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": attachment_header("fontes_radioativas.csv")})
+
+
+@router.get("/isotopes")
+def isotopes():
+    from .physics import ISOTOPES
+
+    return [{"isotope": k, "half_life": v, "unit": u} for k, (v, u) in ISOTOPES.items()]
+
+
 # ---------------------------------------------------------------- PubChem lookup
 
 
@@ -482,7 +522,9 @@ def start_inventory_worker(app, every_seconds: int = 3600) -> threading.Event:
         while not stop.wait(every_seconds):
             try:
                 with app.state.sessionmaker() as db:
-                    if check_all(db):
+                    from ..gases.api import check_gases
+
+                    if check_all(db) + check_gases(db):
                         deliver_pending_emails(app.state.sessionmaker, app.state.settings)
             except Exception as e:
                 log.warning("inventory alerts: %s", e)

@@ -15,6 +15,7 @@ import Network from './pages/admin/Network'
 import Chat from './pages/chat/Chat'
 import PdfAnnotator from './pages/chat/PdfAnnotator'
 import Inventory, { ByCode, ItemForm, ItemPage } from './pages/inventory/Inventory'
+import Gases, { GasPage } from './pages/gases/Gases'
 import Mail from './pages/mail/Mail'
 import MyCalendar from './pages/calendar/MyCalendar'
 import Users from './pages/admin/Users'
@@ -101,6 +102,8 @@ function AuthedRoutes() {
         <Route path="bookings/remote/:bookingId" element={<RemoteBookingPage />} />
         <Route path="partners/:peerId/equipment/:equipmentId" element={<PartnerEquipmentPage />} />
         <Route path="maintenance" element={<MaintenanceOverview />} />
+        <Route path="gases" element={<Gases />} />
+        <Route path="gases/:containerId" element={<GasPage />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="inventory/new" element={<ItemForm />} />
         <Route path="inventory/code/:code" element={<ByCode />} />

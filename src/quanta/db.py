@@ -51,6 +51,7 @@ def import_all_models() -> None:
     from .stickers import models as _stickers  # noqa: F401
     from .calsync import models as _calsync  # noqa: F401
     from .inventory import models as _inventory  # noqa: F401
+    from .gases import models as _gases  # noqa: F401
 
 
 def make_engine(url: str) -> Engine:

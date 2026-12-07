@@ -13,7 +13,7 @@ from ..core.models import User
 from ..core.notify import notify
 from ..db import utcnow
 from ..equipment.models import Equipment
-from ..labs.api import is_lab_staff
+from ..labs.api import is_lab_staff, lab_role
 from ..labs.models import LabMembership
 from . import service
 from .models import (
@@ -184,11 +184,18 @@ class SensorIn(BaseModel):
     alarm_low: float | None = None
     alarm_high: float | None = None
     log_scale: bool = False
+    axis_label: str = Field("", max_length=100)
+    y_min: float | None = None
+    y_max: float | None = None
+    read_every_hours: float | None = Field(None, gt=0, le=24 * 366)
 
 
 class SensorOut(SensorIn):
     id: int
-    equipment_id: int
+    lab_id: int
+    equipment_id: int | None
+    container_id: int | None
+    late: bool = False
     state: str
     last_value: float | None
     last_at: datetime | None
@@ -201,6 +208,14 @@ class SensorOut(SensorIn):
 class ReadingIn(BaseModel):
     value: float
     at: datetime | None = None
+    note: str = Field("", max_length=300)
+
+
+class ManualIn(BaseModel):
+    value: float | None = None
+    at: datetime | None = None
+    note: str = Field("", max_length=300)
+    readings: list[ReadingIn] = Field([], max_length=5000)  # pasted from a spreadsheet / logbook
 
 
 class IngestIn(BaseModel):
@@ -268,11 +283,13 @@ def _ticket_out(t: MaintenanceTicket, user: User, with_comments: bool = False) -
 
 def _sensor_out(ch: SensorChannel, token: str | None = None, with_trend: bool = True, db: Session | None = None) -> SensorOut:
     out = SensorOut(
-        **{k: getattr(ch, k) for k in SensorIn.model_fields}, id=ch.id, equipment_id=ch.equipment_id,
-        state=ch.state, last_value=ch.last_value, last_at=ch.last_at, token=token,
+        **{k: getattr(ch, k) for k in SensorIn.model_fields}, id=ch.id, lab_id=ch.lab_id, equipment_id=ch.equipment_id,
+        container_id=ch.container_id, state=ch.state, last_value=ch.last_value, last_at=ch.last_at, token=token,
+        late=service.is_late(ch),
     )
     if with_trend and db is not None:
-        tr = service.trend(ch, _recent(db, ch, days=7))
+        window = max(7.0, 6 * (ch.read_every_hours or 0) / 24)  # weekly manual readings need a longer window
+        tr = service.trend(ch, _recent(db, ch, days=window))
         out.slope_per_day, out.eta, out.eta_limit = tr.slope_per_day, tr.eta, tr.limit
     return out
 
@@ -284,6 +301,11 @@ def _recent(db: Session, ch: SensorChannel, days: float = 7, limit: int = 5000) 
         .order_by(SensorReading.at.desc()).limit(limit)
     ).all()
     return list(reversed(rows))
+
+
+def _owner(ch: SensorChannel) -> dict:
+    name, lab, _, link = service.owner_of(ch)
+    return {"name": name, "lab_code": lab.code, "link": link}
 
 
 def _check_assignee(db: Session, eq: Equipment, user_id: int | None) -> User | None:
@@ -317,12 +339,15 @@ def overview(lab_id: int | None = None, user: User = Depends(current_user), db: 
         .order_by(MaintenanceTicket.opened_at.desc())
     ).all()
     sev = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-    sensors = db.scalars(in_lab(select(SensorChannel).where(SensorChannel.state.in_(("warn", "alarm"))), SensorChannel)).all()
+    sstmt = select(SensorChannel)
+    if lab_id:
+        sstmt = sstmt.where(SensorChannel.lab_id == lab_id)
+    sensors = [ch for ch in db.scalars(sstmt) if ch.state in ("warn", "alarm") or service.is_late(ch)]
     return {
         "plans": attention,
         "tickets": sorted((_ticket_out(t, user) for t in tickets), key=lambda t: sev[t.severity]),
         "sensors": [
-            {**_sensor_out(ch, db=db).model_dump(), "equipment": _eq(ch.equipment).model_dump()} for ch in sensors
+            {**_sensor_out(ch, db=db).model_dump(), "owner": _owner(ch)} for ch in sensors
         ],
         "counts": {
             "overdue": sum(p.state == "overdue" for p in plans),
@@ -561,12 +586,25 @@ def create_sensor(eq_id: int, data: SensorIn, user: User = Depends(current_user)
     eq = _eq_or_404(db, eq_id)
     _staff(eq, user)
     token = "qs_" + secrets.token_urlsafe(24)
-    ch = SensorChannel(equipment=eq, **data.model_dump(), token_hash=_sha(token), state="nodata")
-    db.add(ch)
-    db.flush()
+    ch = new_channel(db, data, lab_id=eq.lab_id, equipment=eq)
     audit(db, user, "maintenance.sensor_create", ch, equipment_id=eq.id)
     db.commit()
-    return _sensor_out(ch, token=token, with_trend=False)
+    return _sensor_out(ch, token=ch._token, with_trend=False)
+
+
+def new_channel(db: Session, data: SensorIn, lab_id: int, equipment=None, container=None) -> SensorChannel:
+    token = "qs_" + secrets.token_urlsafe(24)
+    ch = SensorChannel(lab_id=lab_id, equipment=equipment, container=container, **data.model_dump(),
+                       token_hash=_sha(token), state="nodata")
+    db.add(ch)
+    db.flush()
+    ch._token = token  # shown once
+    return ch
+
+
+def _ch_staff(ch: SensorChannel, user: User) -> None:
+    if not is_lab_staff(ch.lab, user):
+        raise HTTPException(403, "only the lab head, a lab technician or an admin can do this")
 
 
 def _sensor_or_404(db: Session, ch_id: int) -> SensorChannel:
@@ -579,11 +617,12 @@ def _sensor_or_404(db: Session, ch_id: int) -> SensorChannel:
 @router.put("/maintenance/sensors/{ch_id}", response_model=SensorOut)
 def update_sensor(ch_id: int, data: SensorIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     ch = _sensor_or_404(db, ch_id)
-    _staff(ch.equipment, user)
+    _ch_staff(ch, user)
     for k, v in data.model_dump().items():
         setattr(ch, k, v)
     if ch.last_value is not None:
         ch.state = service.classify(ch, ch.last_value)
+    ch.late_notified_at = None
     db.commit()
     return _sensor_out(ch, db=db)
 
@@ -591,7 +630,7 @@ def update_sensor(ch_id: int, data: SensorIn, user: User = Depends(current_user)
 @router.delete("/maintenance/sensors/{ch_id}", status_code=204)
 def delete_sensor(ch_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     ch = _sensor_or_404(db, ch_id)
-    _staff(ch.equipment, user)
+    _ch_staff(ch, user)
     audit(db, user, "maintenance.sensor_delete", ch)
     db.delete(ch)
     db.commit()
@@ -600,7 +639,7 @@ def delete_sensor(ch_id: int, user: User = Depends(current_user), db: Session = 
 @router.post("/maintenance/sensors/{ch_id}/token", response_model=SensorOut)
 def reset_sensor_token(ch_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     ch = _sensor_or_404(db, ch_id)
-    _staff(ch.equipment, user)
+    _ch_staff(ch, user)
     token = "qs_" + secrets.token_urlsafe(24)
     ch.token_hash = _sha(token)
     db.commit()
@@ -615,8 +654,49 @@ def sensor_readings(ch_id: int, days: float = 7, db: Session = Depends(get_db)):
     step = max(1, len(rows) // 1500)
     return {
         "sensor": _sensor_out(ch, db=db),
-        "readings": [{"at": r.at, "value": r.value} for r in rows[::step]],
+        "readings": [{"id": r.id, "at": r.at, "value": r.value, "source": r.source, "note": r.note,
+                      "user": r.user.display_name if r.user else None} for r in rows[::step]],
     }
+
+
+@router.post("/maintenance/sensors/{ch_id}/readings")
+def manual_reading(ch_id: int, data: ManualIn, _n=Depends(send_notifications_later),
+                   user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A person types the value read on the gauge (or pastes a column from the logbook)."""
+    ch = _sensor_or_404(db, ch_id)
+    if not (user.can("admin") or lab_role(ch.lab, user)):
+        raise HTTPException(403, "only members of the lab can record readings")
+    readings = list(data.readings)
+    if data.value is not None:
+        readings.append(ReadingIn(value=data.value, at=data.at, note=data.note))
+    if not readings:
+        raise HTTPException(422, "send `value` or `readings`")
+    now = utcnow()
+    for r in sorted(readings, key=lambda r: r.at or now):
+        at = r.at or now
+        if at.tzinfo is None:
+            raise HTTPException(422, "`at` must include a time zone")
+        if at > now + timedelta(minutes=5):
+            raise HTTPException(422, "`at` is in the future")
+        service.ingest(db, ch, r.value, at, source="manual", user=user, note=r.note)
+    audit(db, user, "maintenance.manual_reading", ch, n=len(readings))
+    db.commit()
+    return _sensor_out(ch, db=db)
+
+
+@router.delete("/maintenance/readings/{reading_id}", status_code=204)
+def delete_reading(reading_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    r = db.get(SensorReading, reading_id)
+    if r is None:
+        raise HTTPException(404, "reading not found")
+    ch = db.get(SensorChannel, r.channel_id)
+    if r.user_id != user.id and not is_lab_staff(ch.lab, user):
+        raise HTTPException(403, "only who typed it or lab staff can remove a reading")
+    audit(db, user, "maintenance.reading_delete", ch, value=r.value, at=str(r.at))
+    db.delete(r)
+    db.flush()
+    service.recompute_last(db, ch)
+    db.commit()
 
 
 @ingest_router.post("/ingest")

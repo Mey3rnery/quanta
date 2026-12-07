@@ -83,8 +83,24 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
         ),
         "sensor.alarm": (
             "[{lab}] ALARME: {channel} em {equipment}",
-            "{channel} de {equipment} passou do limite de alarme: {value} {unit}. Um chamado foi aberto.",
+            "{channel} de {equipment} passou do limite de alarme: {value} {unit}.",
         ),
+        "sensor.late": (
+            "[{lab}] Leitura pendente: {channel} em {equipment}",
+            "A leitura de {channel} ({equipment}) deveria ser feita a cada {hours} h e está atrasada. Registre o valor no Quanta.",
+        ),
+        "cryo.requested": (
+            "[{lab}] Pedido de {gas}: {amount}",
+            "{user} pediu {amount} de {gas} para {when}.",
+        ),
+        "cryo.delivered": (
+            "[{lab}] {gas} entregue: {amount}",
+            "{user} marcou seu pedido de {gas} como entregue ({amount}).",
+        ),
+        "gas.return_soon": ("[{lab}] Devolver cilindro {code} ({gas})", "O cilindro alugado {code} ({gas}) deve ser devolvido até {date}."),
+        "gas.return_overdue": ("[{lab}] Devolução atrasada: {code} ({gas})", "O cilindro alugado {code} ({gas}) deveria ter sido devolvido em {date}."),
+        "gas.test_soon": ("[{lab}] Inspeção do cilindro {code}", "O teste/inspeção de {code} ({gas}) vence em {date}."),
+        "gas.test_overdue": ("[{lab}] Inspeção vencida: {code}", "O teste/inspeção de {code} ({gas}) venceu em {date}. Não use até regularizar."),
         "sensor.recovered": (
             "[{lab}] Normalizado: {channel} em {equipment}",
             "{channel} de {equipment} voltou ao normal: {value} {unit}.",
@@ -94,6 +110,8 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
             "{equipment} foi colocado fora de serviço por {by}: {note}\nVocê tem uma reserva nele; "
             "aguarde contato do técnico ou cancele a reserva.",
         ),
+        "inventory.leak_test_soon": ("[{lab}] Teste de fuga: {item}", "O teste de fuga da fonte {item} ({code}) vence em breve."),
+        "inventory.leak_test_overdue": ("[{lab}] Teste de fuga vencido: {item}", "O teste de fuga da fonte {item} ({code}) está vencido."),
         "inventory.low": (
             "[{lab}] Estoque baixo: {item}",
             "{item} ({code}) está abaixo do mínimo: restam {quantity}.",
@@ -165,8 +183,24 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
         ),
         "sensor.alarm": (
             "[{lab}] ALARM: {channel} on {equipment}",
-            "{channel} on {equipment} crossed its alarm limit: {value} {unit}. A ticket was opened.",
+            "{channel} on {equipment} crossed its alarm limit: {value} {unit}.",
         ),
+        "sensor.late": (
+            "[{lab}] Reading due: {channel} on {equipment}",
+            "{channel} ({equipment}) should be read every {hours} h and is overdue. Record the value in Quanta.",
+        ),
+        "cryo.requested": (
+            "[{lab}] {gas} request: {amount}",
+            "{user} asked for {amount} of {gas} for {when}.",
+        ),
+        "cryo.delivered": (
+            "[{lab}] {gas} delivered: {amount}",
+            "{user} marked your {gas} request as delivered ({amount}).",
+        ),
+        "gas.return_soon": ("[{lab}] Return cylinder {code} ({gas})", "Rented cylinder {code} ({gas}) is due back by {date}."),
+        "gas.return_overdue": ("[{lab}] Return overdue: {code} ({gas})", "Rented cylinder {code} ({gas}) was due back on {date}."),
+        "gas.test_soon": ("[{lab}] Cylinder {code} inspection", "The test/inspection of {code} ({gas}) is due on {date}."),
+        "gas.test_overdue": ("[{lab}] Inspection overdue: {code}", "The test/inspection of {code} ({gas}) expired on {date}. Don't use it until renewed."),
         "sensor.recovered": (
             "[{lab}] Back to normal: {channel} on {equipment}",
             "{channel} on {equipment} is back to normal: {value} {unit}.",
@@ -176,6 +210,8 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
             "{equipment} was taken out of service by {by}: {note}\nYou have a booking on it; "
             "wait for the technician or cancel the booking.",
         ),
+        "inventory.leak_test_soon": ("[{lab}] Leak test: {item}", "The leak test of source {item} ({code}) is due soon."),
+        "inventory.leak_test_overdue": ("[{lab}] Leak test overdue: {item}", "The leak test of source {item} ({code}) is overdue."),
         "inventory.low": (
             "[{lab}] Low stock: {item}",
             "{item} ({code}) is below the minimum: {quantity} left.",

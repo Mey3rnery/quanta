@@ -86,15 +86,16 @@ export default function MaintenanceOverview() {
           </Title>
           <Stack gap="xs">
             {d.sensors.map((s) => (
-              <Card key={s.id} withBorder padding="sm" component={Link} to={`/equipment/${s.equipment.id}?tab=maintenance`} className="card-link">
+              <Card key={s.id} withBorder padding="sm" component={Link} to={s.owner.link} className="card-link">
                 <Group justify="space-between">
                   <div>
                     <Group gap={8}>
-                      <Badge variant="light">{s.equipment.lab_code}</Badge>
+                      <Badge variant="light">{s.owner.lab_code}</Badge>
                       <Text fw={600}>
-                        {s.equipment.name} · {s.name}
+                        {s.owner.name} · {s.name}
                       </Text>
                       <SensorStateBadge state={s.state} />
+                      {s.late && <Badge color="orange" variant="light">{t('maintenance.lateReading')}</Badge>}
                     </Group>
                     <Text size="sm">
                       <b>{fmtNum(s.last_value)}</b> {s.unit}{' '}

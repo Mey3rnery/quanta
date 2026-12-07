@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from ..core.models import User
 from ..db import Base, utcnow
 from ..equipment.models import Equipment
+from ..labs.models import Lab  # noqa: F401 (relationship target)
 
 PLAN_KINDS = ("preventive", "calibration")
 RECORD_KINDS = ("preventive", "calibration", "corrective", "other")
@@ -113,12 +114,19 @@ class MaintenanceRecord(Base):
 
 
 class SensorChannel(Base):
-    """A measured quantity on an instrument (vacuum, temperature, He level…)."""
+    """A measured quantity: vacuum, temperature, He level, cylinder pressure…
+
+    It belongs to an instrument *or* to a gas container, and accepts readings both from an
+    automatic source (token) and typed in by a person (manual) — labs have either or both.
+    """
 
     __tablename__ = "sensor_channels"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id", ondelete="CASCADE"), index=True)
+    lab_id: Mapped[int] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE", name="fk_sensor_channels_lab"), index=True)
+    equipment_id: Mapped[int | None] = mapped_column(ForeignKey("equipment.id", ondelete="CASCADE"), index=True)
+    container_id: Mapped[int | None] = mapped_column(
+        ForeignKey("gas_containers.id", ondelete="CASCADE", name="fk_sensor_channels_container"), index=True)
     name: Mapped[str] = mapped_column(String(100))
     unit: Mapped[str] = mapped_column(String(30), default="")
     warn_low: Mapped[float | None] = mapped_column(Float)
@@ -126,13 +134,20 @@ class SensorChannel(Base):
     alarm_low: Mapped[float | None] = mapped_column(Float)
     alarm_high: Mapped[float | None] = mapped_column(Float)
     log_scale: Mapped[bool] = mapped_column(default=False)  # e.g. vacuum pressure
+    axis_label: Mapped[str] = mapped_column(String(100), default="")
+    y_min: Mapped[float | None] = mapped_column(Float)  # fixed axis range (else automatic)
+    y_max: Mapped[float | None] = mapped_column(Float)
+    read_every_hours: Mapped[float | None] = mapped_column(Float)  # manual routine: remind if late
+    late_notified_at: Mapped[datetime | None]
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     state: Mapped[str] = mapped_column(String(8), default="ok")  # ok | warn | alarm | nodata
     last_value: Mapped[float | None] = mapped_column(Float)
     last_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
-    equipment: Mapped[Equipment] = relationship()
+    equipment: Mapped[Equipment | None] = relationship()
+    container: Mapped["GasContainer | None"] = relationship()  # noqa: F821 (gases.models)
+    lab: Mapped["Lab"] = relationship()  # noqa: F821
 
 
 class SensorReading(Base):
@@ -142,3 +157,8 @@ class SensorReading(Base):
     channel_id: Mapped[int] = mapped_column(ForeignKey("sensor_channels.id", ondelete="CASCADE"), index=True)
     at: Mapped[datetime] = mapped_column(index=True)
     value: Mapped[float] = mapped_column(Float)
+    source: Mapped[str] = mapped_column(String(8), default="auto")  # auto | manual
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL", name="fk_sensor_readings_user"))
+    note: Mapped[str] = mapped_column(String(300), default="")
+
+    user: Mapped[User | None] = relationship()

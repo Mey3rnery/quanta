@@ -31,7 +31,7 @@ import {
 } from '@tabler/icons-react'
 import { useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { api, type Lab, type MaintPlan, type PlanState, type Sensor, type SensorState, type Severity, type TicketStatus } from '../../api'
@@ -364,85 +364,6 @@ export function ReportModal({
 }
 
 // ---------------------------------------------------------------- sensor modal (+ token)
-
-export function SensorModal({ opened, onClose, equipmentId, sensor }: { opened: boolean; onClose: () => void; equipmentId: number; sensor?: Sensor }) {
-  const { t } = useTranslation()
-  const qc = useQueryClient()
-  const num = (v: number | null | undefined) => (v === null || v === undefined ? '' : v)
-  const form = useForm({
-    initialValues: {
-      name: sensor?.name ?? '',
-      unit: sensor?.unit ?? '',
-      warn_low: num(sensor?.warn_low) as number | '',
-      warn_high: num(sensor?.warn_high) as number | '',
-      alarm_low: num(sensor?.alarm_low) as number | '',
-      alarm_high: num(sensor?.alarm_high) as number | '',
-      log_scale: sensor?.log_scale ?? false,
-    },
-  })
-  const [created, setCreated] = useState<Sensor | null>(null)
-  useEffect(() => {
-    if (opened && !sensor) {
-      form.reset()
-      setCreated(null)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened])
-
-  const submit = form.onSubmit(async (v) => {
-    const body = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === '' ? null : x]))
-    try {
-      if (sensor) {
-        await api(`/maintenance/sensors/${sensor.id}`, { method: 'PUT', json: body })
-        onClose()
-      } else {
-        setCreated(await api<Sensor>(`/equipment/${equipmentId}/sensors`, { json: body }))
-      }
-      invalidate(qc, equipmentId)
-    } catch (e) {
-      form.setFieldError('name', (e as Error).message)
-    }
-  })
-
-  if (created) return <TokenModal sensor={created} onClose={onClose} />
-
-  // scientific notation input (1e-5) is easier than NumberInput for vacuum etc.
-  const sci = (field: 'warn_low' | 'warn_high' | 'alarm_low' | 'alarm_high', label: string) => (
-    <TextInput
-      label={label}
-      placeholder="—"
-      value={form.values[field] === '' ? '' : String(form.values[field])}
-      onChange={(e) => {
-        const raw = e.currentTarget.value.trim().replace(',', '.')
-        form.setFieldValue(field, raw === '' || Number.isNaN(Number(raw)) ? ('' as const) : (raw as unknown as number))
-      }}
-      ff="monospace"
-    />
-  )
-
-  return (
-    <Modal opened={opened} onClose={onClose} title={sensor ? t('common.edit') : t('maintenance.newSensor')} size="lg">
-      <form onSubmit={submit}>
-        <Stack>
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <TextInput label={t('maintenance.sensorName')} placeholder={t('maintenance.sensorNamePlaceholder')} required data-autofocus {...form.getInputProps('name')} />
-            <TextInput label={t('maintenance.unit')} placeholder="mbar, K, %, h…" {...form.getInputProps('unit')} />
-          </SimpleGrid>
-          <SimpleGrid cols={{ base: 2, sm: 4 }}>
-            {sci('alarm_low', t('maintenance.alarmLow'))}
-            {sci('warn_low', t('maintenance.warnLow'))}
-            {sci('warn_high', t('maintenance.warnHigh'))}
-            {sci('alarm_high', t('maintenance.alarmHigh'))}
-          </SimpleGrid>
-          <Switch label={t('maintenance.logScale')} {...form.getInputProps('log_scale', { type: 'checkbox' })} />
-          <Button type="submit" loading={form.submitting}>
-            {t('common.save')}
-          </Button>
-        </Stack>
-      </form>
-    </Modal>
-  )
-}
 
 export function TokenModal({ sensor, onClose }: { sensor: Sensor; onClose: () => void }) {
   const { t } = useTranslation()

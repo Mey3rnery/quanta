@@ -7,6 +7,7 @@ import {
   Checkbox,
   Grid,
   Group,
+  Menu,
   Modal,
   NumberInput,
   Paper,
@@ -63,7 +64,7 @@ export interface InvItem {
   lab_id: number
   lab_code: string
   code: string
-  kind: 'chemical' | 'consumable' | 'sample' | 'part'
+  kind: Kind
   name: string
   cas: string
   formula: string
@@ -86,8 +87,10 @@ export interface InvItem {
   parent: { id: number; code: string; name: string } | null
   notes: string
   status: 'active' | 'empty' | 'disposed'
-  alerts: ('low' | 'expiring' | 'expired')[]
+  alerts: ('low' | 'expiring' | 'expired' | 'leak_test_soon' | 'leak_test_overdue')[]
   files: { id: number; kind: string; filename: string; size: number }[]
+  extra: Record<string, string | number | boolean>
+  activity: { bq: number; value: number; unit: string; fraction: number; half_life_s: number } | null
 }
 interface Loc {
   id: number
@@ -102,7 +105,32 @@ const GHS_ICON = {
   GHS01: IconBomb, GHS02: IconFlame, GHS03: IconCircleDot, GHS04: IconBottle, GHS05: IconDroplet,
   GHS06: IconSkull, GHS07: IconExclamationMark, GHS08: IconHeartbeat, GHS09: IconTree,
 } as const
-const ALERT_COLOR = { low: 'orange', expiring: 'yellow', expired: 'red' } as const
+type Kind = 'chemical' | 'material' | 'radioactive' | 'consumable' | 'sample' | 'part' | 'software'
+const KINDS: Kind[] = ['chemical', 'material', 'radioactive', 'consumable', 'sample', 'part', 'software']
+const ALERT_COLOR: Record<string, string> = { low: 'orange', expiring: 'yellow', expired: 'red', leak_test_soon: 'yellow', leak_test_overdue: 'red' }
+const MATERIAL_FORMS = ['powder', 'ingot', 'foil', 'wire', 'pellet', 'target', 'crystal', 'substrate', 'film', 'evaporation']
+const ACTIVITY_UNITS = ['Bq', 'kBq', 'MBq', 'GBq', 'µCi', 'mCi', 'Ci']
+
+function fmtHalfLife(s: number) {
+  const y = s / (365.25 * 86400)
+  if (y >= 1) return `${y >= 1e4 ? y.toExponential(3) : Number(y.toPrecision(5))} a`
+  const d = s / 86400
+  if (d >= 1) return `${Number(d.toPrecision(5))} d`
+  return `${Number((s / 3600).toPrecision(4))} h`
+}
+
+/** Radiation trefoil (ISO 361) — shown next to radioactive sources. */
+export function Trefoil({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="-12 -12 24 24" role="img" aria-label="radioativo">
+      <circle r="11.5" fill="#f5c518" stroke="#000" strokeWidth="1" />
+      <circle r="1.6" fill="#000" />
+      {[90, 210, 330].map((a) => (
+        <path key={a} transform={`rotate(${a})`} d="M 2.4 -1.385 L 8.66 -5 A 10 10 0 0 1 8.66 5 L 2.4 1.385 A 2.77 2.77 0 0 0 2.4 -1.385 Z" fill="#000" />
+      ))}
+    </svg>
+  )
+}
 const num = (n: number) => n.toLocaleString(i18n.language, { maximumFractionDigits: 6 })
 
 /** Fe(NO3)3·9H2O → Fe(NO₃)₃·9H₂O (digits after an element or bracket become subscripts). */
@@ -133,7 +161,7 @@ function AlertBadges({ alerts }: { alerts: InvItem['alerts'] }) {
   return (
     <>
       {alerts.map((a) => (
-        <Badge key={a} size="sm" color={ALERT_COLOR[a]} variant={a === 'expired' ? 'filled' : 'light'} leftSection={<IconAlertTriangle size={11} />}>
+        <Badge key={a} size="sm" color={ALERT_COLOR[a] ?? 'gray'} variant={a === 'expired' ? 'filled' : 'light'} leftSection={<IconAlertTriangle size={11} />}>
           {t(`inventory.alerts.${a}`)}
         </Badge>
       ))}
@@ -177,7 +205,16 @@ export default function Inventory() {
         </div>
         <Group>
           <Button variant="default" leftSection={<IconCamera size={16} />} onClick={scan.open}>{t('inventory.scan')}</Button>
-          <Button variant="default" component="a" href={`/api/inventory/export.csv${labId ? `?lab_id=${labId}` : ''}`} leftSection={<IconDownload size={16} />}>CSV</Button>
+          <Menu>
+            <Menu.Target>
+              <Button variant="default" leftSection={<IconDownload size={16} />}>{t('inventory.reports')}</Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item component="a" href={`/api/inventory/export.csv${labId ? `?lab_id=${labId}` : ''}`}>{t('inventory.reportAll')}</Menu.Item>
+              <Menu.Item component="a" href={`/api/inventory/radioactive.csv${labId ? `?lab_id=${labId}` : ''}`}>{t('inventory.reportRadioactive')}</Menu.Item>
+              <Menu.Item component="a" href={`/api/inventory/controlled.csv?start=${dayjs().startOf('year').format('YYYY-MM-DD')}&end=${dayjs().format('YYYY-MM-DD')}${labId ? `&lab_id=${labId}` : ''}`}>{t('inventory.reportControlled')}</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
           {canManage && <Button variant="default" onClick={locs.open}>{t('inventory.locations')}</Button>}
           {canManage && <Button component={Link} to="/inventory/new" leftSection={<IconPlus size={16} />}>{t('inventory.new')}</Button>}
         </Group>
@@ -204,7 +241,7 @@ export default function Inventory() {
       <Group grow preventGrowOverflow={false} wrap="wrap">
         <TextInput leftSection={<IconSearch size={16} />} placeholder={t('inventory.search')} value={q} onChange={(e) => { setQ(e.currentTarget.value); set('q', e.currentTarget.value) }} style={{ flex: 3, minWidth: 240 }} />
         <Select placeholder={t('equipment.allLabs')} clearable data={(labs.data ?? []).map((l) => ({ value: String(l.id), label: l.code }))} value={labId} onChange={(v) => set('lab', v)} style={{ flex: 1, minWidth: 130 }} />
-        <Select placeholder={t('inventory.allKinds')} clearable data={(['chemical', 'consumable', 'sample', 'part'] as const).map((k) => ({ value: k, label: t(`inventory.kinds.${k}`) }))} value={kind} onChange={(v) => set('kind', v)} style={{ flex: 1, minWidth: 150 }} />
+        <Select placeholder={t('inventory.allKinds')} clearable data={KINDS.map((k) => ({ value: k, label: t(`inventory.kinds.${k}`) }))} value={kind} onChange={(v) => set('kind', v)} style={{ flex: 1, minWidth: 150 }} />
       </Group>
 
       <Table.ScrollContainer minWidth={760}>
@@ -224,16 +261,20 @@ export default function Inventory() {
                 <Table.Td>
                   <Group gap={6}>
                     <Text fw={600}>{i.name}</Text>
+                    {i.kind === 'radioactive' && <Trefoil size={18} />}
                     {i.controlled && <Badge size="xs" color="dark">{t('inventory.controlledTag')}</Badge>}
                     <AlertBadges alerts={i.alerts} />
                   </Group>
                   <Text size="xs" c="dimmed" ff="monospace">
                     {i.code} · {t(`inventory.kinds.${i.kind}`)}{i.cas && ` · CAS ${i.cas}`}{i.formula && <> · <Formula f={i.formula} /></>}
+                    {i.kind === 'radioactive' && i.extra.isotope && ` · ${i.extra.isotope}`}{i.kind === 'material' && i.extra.composition && <> · <Formula f={String(i.extra.composition)} /></>}
+                    {i.kind === 'software' && i.extra.version && ` · v${i.extra.version}`}
                   </Text>
                 </Table.Td>
                 <Table.Td><Group gap={4}>{i.hazards.map((h) => <Ghs key={h} code={h} size={24} />)}</Group></Table.Td>
                 <Table.Td ta="right" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                   <Text fw={600} c={i.alerts.includes('low') ? 'orange' : undefined}>{num(i.quantity)} {i.unit}</Text>
+                  {i.activity && <Text size="xs" c="dimmed">{Number(i.activity.value.toPrecision(3)).toLocaleString(i18n.language)} {i.activity.unit} {t('inventory.today')}</Text>}
                 </Table.Td>
                 <Table.Td><Text size="sm">{i.location || '—'}</Text></Table.Td>
                 <Table.Td><Text size="sm" c={i.alerts.includes('expired') ? 'red' : undefined}>{i.expiry_date ? dayjs(i.expiry_date).format('DD/MM/YYYY') : '—'}</Text></Table.Td>
@@ -390,6 +431,7 @@ export function ItemPage() {
         <div>
           <Group gap="sm">
             <Title order={2}>{i.name}</Title>
+            {i.kind === 'radioactive' && <Trefoil size={28} />}
             <Badge variant="light">{t(`inventory.kinds.${i.kind}`)}</Badge>
             {i.status !== 'active' && <Badge color="gray">{t(`inventory.status.${i.status}`)}</Badge>}
             {i.controlled && <Badge color="dark">{t('inventory.controlledTag')}</Badge>}
@@ -420,6 +462,7 @@ export function ItemPage() {
               </Group>
             )}
           </Paper>
+          <PhysicsPanel i={i} />
           {i.hazards.length > 0 && (
             <Paper withBorder p="lg" mt="md">
               <Text size="xs" tt="uppercase" fw={600} c="dimmed" mb="xs">{t('inventory.hazards')}</Text>
@@ -599,6 +642,8 @@ export function ItemForm() {
   }
   const str = (k: string) => (v[k] as string) ?? ''
   const chemical = v.kind === 'chemical'
+  const extra = (v.extra as Record<string, unknown>) ?? {}
+  const setX = (k: string, x: unknown) => setV((o) => ({ ...o, extra: { ...((o.extra as object) ?? {}), [k]: x } }))
   return (
     <Stack maw={900}>
       <Group justify="space-between">
@@ -610,7 +655,9 @@ export function ItemForm() {
       </Group>
       <Paper withBorder p="lg">
         <Stack>
-          <SegmentedControl value={String(v.kind)} onChange={(k) => set('kind', k)} data={(['chemical', 'consumable', 'sample', 'part'] as const).map((k) => ({ value: k, label: t(`inventory.kinds.${k}`) }))} />
+          <SegmentedControl value={String(v.kind)} disabled={!!id} onChange={(k) => setV((o) => ({ ...o, kind: k, extra: {}, unit: k === 'radioactive' || k === 'software' ? 'un' : o.unit, quantity: (k === 'radioactive' || k === 'software') && !o.quantity ? 1 : o.quantity }))}
+            data={KINDS.map((k) => ({ value: k, label: t(`inventory.kinds.${k}`) }))} />
+          <Text size="xs" c="dimmed" mt={-8}>{t(`inventory.kindHelp.${v.kind}`)}</Text>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <TextInput label={t('common.name')} required value={str('name')} onChange={(e) => set('name', e.currentTarget.value)} />
             <Select label={t('equipment.lab')} data={mine.map((l) => ({ value: String(l.id), label: `${l.code} · ${l.name}` }))} value={v.lab_id ? String(v.lab_id) : null} onChange={(x) => set('lab_id', Number(x))} disabled={!!id} allowDeselect={false} />
@@ -628,9 +675,28 @@ export function ItemForm() {
             <NumberInput label={t('inventory.quantity')} value={Number(v.quantity ?? 0)} onChange={(x) => set('quantity', Number(x) || 0)} min={0} decimalScale={6} disabled={!!id} description={id ? t('inventory.useMoves') : undefined} />
             <Select label={t('inventory.unit')} data={['g', 'mg', 'kg', 'mL', 'L', 'µL', 'un', 'm', 'cm²', 'cx']} value={str('unit')} onChange={(x) => set('unit', x)} searchable allowDeselect={false} />
             <NumberInput label={t('inventory.minimum')} value={(v.min_quantity as number) ?? ''} onChange={(x) => set('min_quantity', x === '' ? null : Number(x))} min={0} />
-            <DateInput label={t('inventory.expiry')} value={(v.expiry_date as string) ?? null} onChange={(x) => set('expiry_date', x)} clearable valueFormat="DD/MM/YYYY" />
+            <DateInput label={v.kind === 'software' ? t('inventory.licenseUntil') : t('inventory.expiry')} value={(v.expiry_date as string) ?? null} onChange={(x) => set('expiry_date', x)} clearable valueFormat="DD/MM/YYYY" />
           </SimpleGrid>
           <Select label={t('inventory.location')} clearable data={(locs.data ?? []).filter((l) => l.lab_id === v.lab_id).map((l) => ({ value: String(l.id), label: l.path }))} value={v.location_id ? String(v.location_id) : null} onChange={(x) => set('location_id', x ? Number(x) : null)} />
+          {v.kind === 'radioactive' && <RadioactiveFields extra={extra} setX={setX} />}
+          {v.kind === 'material' && (
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <TextInput label={t('inventory.composition')} placeholder="Gd, Nd2Fe14B, SrTiO3, Ni80Fe20…" value={String(extra.composition ?? '')} onChange={(e) => setX('composition', e.currentTarget.value)} />
+              <Select label={t('inventory.form')} clearable data={MATERIAL_FORMS.map((f) => ({ value: f, label: t(`inventory.forms.${f}`) }))} value={(extra.form as string) ?? null} onChange={(x) => setX('form', x)} />
+              <TextInput label={t('inventory.dimensions')} placeholder="Ø 2″ × 3 mm, 10×10×0,5 mm" value={String(extra.dimensions ?? '')} onChange={(e) => setX('dimensions', e.currentTarget.value)} />
+              <TextInput label={t('inventory.orientation')} placeholder="(100), (0001), policristalino" value={String(extra.orientation ?? '')} onChange={(e) => setX('orientation', e.currentTarget.value)} />
+              <TextInput label={t('inventory.purity')} placeholder="99,99 % (4N), REO" value={str('purity')} onChange={(e) => set('purity', e.currentTarget.value)} />
+            </SimpleGrid>
+          )}
+          {v.kind === 'software' && (
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <TextInput label={t('inventory.version')} value={String(extra.version ?? '')} onChange={(e) => setX('version', e.currentTarget.value)} />
+              <NumberInput label={t('inventory.seats')} value={(extra.seats as number) ?? ''} onChange={(x) => setX('seats', x === '' ? null : Math.round(Number(x)))} min={1} />
+              <TextInput label={t('inventory.licenseServer')} placeholder="27000@licencas.fis.ufx.br" value={String(extra.license_server ?? '')} onChange={(e) => setX('license_server', e.currentTarget.value)} />
+              <TextInput label={t('inventory.holders')} placeholder={t('inventory.holdersPlaceholder')} value={String(extra.holders ?? '')} onChange={(e) => setX('holders', e.currentTarget.value)} />
+              <TextInput label="URL" placeholder="https://www.vasp.at/" value={String(extra.url ?? '')} onChange={(e) => setX('url', e.currentTarget.value)} />
+            </SimpleGrid>
+          )}
           {chemical && (
             <>
               <Text size="sm" fw={500}>{t('inventory.hazards')}</Text>
@@ -659,4 +725,81 @@ export function ByCode() {
   const q = useQuery({ queryKey: ['inv-code', code], queryFn: () => api<InvItem>(`/inventory/items/by-code/${encodeURIComponent(code)}`), retry: false })
   useEffect(() => { if (q.data) navigate(`/inventory/${q.data.id}`, { replace: true }) }, [q.data, navigate])
   return q.isError ? <Alert color="orange">{t('inventory.notFoundCode', { code })}</Alert> : null
+}
+
+// ================================================================ physics bits
+
+function RadioactiveFields({ extra, setX }: { extra: Record<string, unknown>; setX: (k: string, v: unknown) => void }) {
+  const { t } = useTranslation()
+  const iso = useQuery({ queryKey: ['isotopes'], queryFn: () => api<{ isotope: string; half_life: number; unit: string }[]>('/inventory/isotopes'), staleTime: Infinity })
+  const known = iso.data?.find((x) => x.isotope === extra.isotope)
+  return (
+    <Paper withBorder p="md" radius="md">
+      <Group gap="xs" mb="sm"><Trefoil /><Text fw={600}>{t('inventory.sourceData')}</Text></Group>
+      <SimpleGrid cols={{ base: 1, sm: 3 }}>
+        <Select label={t('inventory.isotope')} searchable data={(iso.data ?? []).map((x) => x.isotope)} value={(extra.isotope as string) ?? null}
+          onChange={(x) => setX('isotope', x)} description={known ? `T½ = ${known.half_life} ${known.unit}` : undefined} />
+        <Group grow gap="xs" align="flex-end">
+          <NumberInput label={t('inventory.refActivity')} value={(extra.activity as number) ?? ''} onChange={(x) => setX('activity', x === '' ? null : Number(x))} min={0} decimalScale={6} />
+          <Select label=" " data={ACTIVITY_UNITS} value={(extra.activity_unit as string) ?? 'kBq'} onChange={(x) => setX('activity_unit', x)} allowDeselect={false} />
+        </Group>
+        <DateInput label={t('inventory.refDate')} value={(extra.activity_date as string) ?? null} onChange={(x) => setX('activity_date', x)} valueFormat="DD/MM/YYYY" maxDate={new Date()} />
+        {!known && (
+          <Group grow gap="xs" align="flex-end">
+            <NumberInput label={t('inventory.halfLife')} value={(extra.half_life as number) ?? ''} onChange={(x) => setX('half_life', x === '' ? null : Number(x))} min={0} />
+            <Select label=" " data={['s', 'min', 'h', 'd', 'y']} value={(extra.half_life_unit as string) ?? 'y'} onChange={(x) => setX('half_life_unit', x)} allowDeselect={false} />
+          </Group>
+        )}
+        <TextInput label={t('inventory.sourceSerial')} value={String(extra.serial ?? '')} onChange={(e) => setX('serial', e.currentTarget.value)} />
+        <TextInput label={t('inventory.license')} placeholder="CNEN / autorização" value={String(extra.license ?? '')} onChange={(e) => setX('license', e.currentTarget.value)} />
+        <DateInput label={t('inventory.leakTest')} value={(extra.leak_test_due as string) ?? null} onChange={(x) => setX('leak_test_due', x)} clearable valueFormat="DD/MM/YYYY" />
+        <Switch mt="lg" label={t('inventory.sealed')} checked={!!extra.sealed} onChange={(e) => setX('sealed', e.currentTarget.checked)} />
+      </SimpleGrid>
+    </Paper>
+  )
+}
+
+function PhysicsPanel({ i }: { i: InvItem }) {
+  const { t } = useTranslation()
+  const e = i.extra ?? {}
+  if (i.kind === 'radioactive') {
+    const a = i.activity
+    return (
+      <Paper withBorder p="lg" mt="md">
+        <Group gap="xs" mb={4}><Trefoil size={18} /><Text size="xs" tt="uppercase" fw={600} c="dimmed">{t('inventory.activityToday')}</Text></Group>
+        {a ? (
+          <>
+            <Text fw={700} style={{ fontSize: 28, fontVariantNumeric: 'tabular-nums' }}>
+              {Number(a.value.toPrecision(4)).toLocaleString(i18n.language)} <Text span size="lg" c="dimmed">{a.unit}</Text>
+            </Text>
+            <Text size="xs" c="dimmed">≈ {a.bq.toExponential(3)} Bq · {Math.round(a.fraction * 1000) / 10}% {t('inventory.ofReference')}</Text>
+            <Text size="xs" c="dimmed">{String(e.isotope ?? '')} · T½ = {fmtHalfLife(a.half_life_s)} · {t('inventory.refShort')} {String(e.activity)} {String(e.activity_unit)} {t('inventory.on')} {dayjs(String(e.activity_date)).format('DD/MM/YYYY')}</Text>
+          </>
+        ) : (
+          <Text size="sm" c="dimmed">{t('inventory.noActivity')}</Text>
+        )}
+        <SimpleGrid cols={2} mt="sm">
+          {e.serial && <div><Text size="xs" c="dimmed">{t('inventory.sourceSerial')}</Text><Text size="sm">{String(e.serial)}</Text></div>}
+          <div><Text size="xs" c="dimmed">{t('inventory.sealed')}</Text><Text size="sm">{e.sealed ? t('common.yes') : t('common.no')}</Text></div>
+          {e.license && <div><Text size="xs" c="dimmed">{t('inventory.license')}</Text><Text size="sm">{String(e.license)}</Text></div>}
+          {e.leak_test_due && <div><Text size="xs" c="dimmed">{t('inventory.leakTest')}</Text><Text size="sm">{dayjs(String(e.leak_test_due)).format('DD/MM/YYYY')}</Text></div>}
+        </SimpleGrid>
+      </Paper>
+    )
+  }
+  const rows: [string, React.ReactNode][] =
+    i.kind === 'material'
+      ? [[t('inventory.composition'), e.composition && <Formula f={String(e.composition)} />], [t('inventory.form'), e.form && t(`inventory.forms.${e.form}`)], [t('inventory.dimensions'), e.dimensions as string], [t('inventory.orientation'), e.orientation as string]]
+      : i.kind === 'software'
+        ? [[t('inventory.version'), e.version as string], [t('inventory.seats'), e.seats as number], [t('inventory.licenseServer'), e.license_server as string], [t('inventory.holders'), e.holders as string], ['URL', e.url && <Anchor href={String(e.url)} target="_blank" rel="noopener">{String(e.url)}</Anchor>]]
+        : []
+  const shown = rows.filter(([, v]) => v)
+  if (!shown.length) return null
+  return (
+    <Paper withBorder p="lg" mt="md">
+      <SimpleGrid cols={2}>
+        {shown.map(([l, v]) => <div key={l}><Text size="xs" c="dimmed">{l}</Text><Text size="sm">{v}</Text></div>)}
+      </SimpleGrid>
+    </Paper>
+  )
 }

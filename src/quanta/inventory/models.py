@@ -9,7 +9,7 @@ from ..core.models import User
 from ..db import Base, utcnow
 from ..labs.models import Lab
 
-ITEM_KINDS = ("chemical", "consumable", "sample", "part")
+ITEM_KINDS = ("chemical", "material", "radioactive", "consumable", "sample", "part", "software")
 ITEM_STATUS = ("active", "empty", "disposed")
 MOVEMENT_KINDS = ("in", "use", "adjust", "dispose")
 # GHS pictograms (UN Globally Harmonized System)
@@ -71,6 +71,7 @@ class Item(Base):
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_items.id", ondelete="SET NULL"))  # sample origin
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
     notes: Mapped[str] = mapped_column(Text, default="")
+    extra: Mapped[dict] = mapped_column(JSON, default=dict)  # kind-specific: isotope/activity, composition/form, seats…
     status: Mapped[str] = mapped_column(String(12), default="active")
     alert_state: Mapped[str] = mapped_column(String(40), default="")  # what we already notified about
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

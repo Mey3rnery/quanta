@@ -139,7 +139,7 @@ def trend(ch: SensorChannel, readings: list[SensorReading], now: datetime | None
     """Least-squares line through recent readings; extrapolate to the nearest alarm limit."""
     now = now or utcnow()
     pts = [(r.at, r.value) for r in readings if not ch.log_scale or r.value > 0]
-    if len(pts) < 5:
+    if len(pts) < 3:  # a few hand-typed daily readings are already enough for a rough forecast
         return Trend(None, None, None)
     t0 = pts[0][0]
     xs = [(at - t0).total_seconds() / 86400 for at, _ in pts]
@@ -163,23 +163,36 @@ def trend(ch: SensorChannel, readings: list[SensorReading], now: datetime | None
     return Trend(slope, eta, limit)
 
 
-def ingest(db: Session, ch: SensorChannel, value: float, at: datetime) -> str:
-    """Store a reading; notify and open a ticket when a channel enters alarm."""
-    db.add(SensorReading(channel_id=ch.id, at=at, value=value))
+def owner_of(ch: SensorChannel) -> tuple[str, "object", list[User], str]:
+    """(name, lab, people to warn, link) for whatever the channel measures."""
+    if ch.equipment is not None:
+        eq = ch.equipment
+        return eq.name, eq.lab, staff_for(eq), f"/equipment/{eq.id}?tab=maintenance"
+    c = ch.container
+    lab = ch.lab
+    people = lab.users_with("technician") or lab.users_with("head")
+    name = f"{c.gas} {c.code}" if c is not None else lab.code
+    return name, lab, people, f"/gases/{c.id}" if c is not None else "/gases"
+
+
+def ingest(db: Session, ch: SensorChannel, value: float, at: datetime, *, source: str = "auto",
+           user: User | None = None, note: str = "") -> str:
+    """Store a reading (automatic or typed in); notify when a channel leaves its range."""
+    db.add(SensorReading(channel_id=ch.id, at=at, value=value, source=source, user_id=user.id if user else None, note=note))
     if ch.last_at is None or at >= ch.last_at:
         ch.last_value, ch.last_at = value, at
+        ch.late_notified_at = None
     new = classify(ch, value)
     old = ch.state
     if new != old and (ch.last_at == at):
         ch.state = new
-        eq = ch.equipment
-        params = dict(equipment=eq.name, lab=eq.lab.code, channel=ch.name, value=value, unit=ch.unit)
-        link = f"/equipment/{eq.id}?tab=maintenance"
+        name, lab, people, link = owner_of(ch)
+        params = dict(equipment=name, lab=lab.code, channel=ch.name, value=f"{value:g}", unit=ch.unit)
         if new in ("warn", "alarm"):
-            notify(db, staff_for(eq), f"sensor.{new}", link, **params)
+            notify(db, people, f"sensor.{new}", link, **params)
         elif old == "alarm":
-            notify(db, staff_for(eq), "sensor.recovered", link, **params)
-        if new == "alarm":
+            notify(db, people, "sensor.recovered", link, **params)
+        if new == "alarm" and ch.equipment is not None:
             open_ticket = db.scalar(
                 select(MaintenanceTicket).where(
                     MaintenanceTicket.sensor_channel_id == ch.id,
@@ -188,11 +201,39 @@ def ingest(db: Session, ch: SensorChannel, value: float, at: datetime) -> str:
             )
             if open_ticket is None:
                 db.add(MaintenanceTicket(
-                    equipment_id=eq.id, severity="high", sensor_channel_id=ch.id,
+                    equipment_id=ch.equipment.id, severity="high", sensor_channel_id=ch.id,
                     title=f"Alarme: {ch.name} = {value:g} {ch.unit}".strip()[:200],
                     description="Ticket aberto automaticamente pelo sensor.",
                 ))
     return ch.state
+
+
+def recompute_last(db: Session, ch: SensorChannel) -> None:
+    """After a reading is deleted (typo), the latest remaining one is the current value."""
+    last = db.scalar(select(SensorReading).where(SensorReading.channel_id == ch.id).order_by(SensorReading.at.desc()).limit(1))
+    ch.last_value, ch.last_at = (last.value, last.at) if last else (None, None)
+    ch.state = classify(ch, last.value) if last else "nodata"
+
+
+def is_late(ch: SensorChannel, now: datetime | None = None) -> bool:
+    if not ch.read_every_hours:
+        return False
+    now = now or utcnow()
+    ref = ch.last_at or ch.created_at
+    return now - ref > timedelta(hours=ch.read_every_hours)
+
+
+def check_late_readings(db: Session, now: datetime | None = None) -> int:
+    """Remind once when a routine manual reading (e.g. daily He level) wasn't taken."""
+    n = 0
+    for ch in db.scalars(select(SensorChannel).where(SensorChannel.read_every_hours.is_not(None))):
+        if is_late(ch, now) and ch.late_notified_at is None:
+            name, lab, people, link = owner_of(ch)
+            notify(db, people, "sensor.late", link, equipment=name, lab=lab.code, channel=ch.name,
+                   hours=f"{ch.read_every_hours:g}")
+            ch.late_notified_at = now or utcnow()
+            n += 1
+    return n
 
 
 # ---------------------------------------------------------------- background job
@@ -205,7 +246,8 @@ def start_maintenance_worker(app, every_seconds: int = 600) -> threading.Event:
         while not stop.wait(every_seconds):
             try:
                 with app.state.sessionmaker() as db:
-                    if check_plans(db):
+                    if check_plans(db) + check_late_readings(db):
+                        db.commit()
                         deliver_pending_emails(app.state.sessionmaker, app.state.settings)
             except Exception as e:  # keep the worker alive
                 log.warning("maintenance check: %s", e)

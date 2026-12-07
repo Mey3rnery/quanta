@@ -246,6 +246,73 @@ def seed() -> None:
                                           "parent_id": made["Nitrato de ferro(III) nonaidratado"]["id"],
                                           "notes": "Sol-gel, 3 camadas, recozido 400 °C / 2 h em Ar. XRD agendado."}))
 
+    cofre = ok(marcos.post("/inventory/locations", json={"lab_id": lmm["id"], "name": "Cofre de fontes (blindado)", "kind": "safe",
+                                                        "parent_id": sala["id"]}))["id"]
+    for name, iso, act, unit, ref, serial, leak in [
+        ("Fonte de calibração Am-241 (alfa)", "Am-241", 37, "kBq", "2016-05-10", "AMR-33/0912", 200),
+        ("Fonte gama Cs-137", "Cs-137", 10, "µCi", "2009-03-02", "CDR-4471", 12),
+        ("Fonte Co-57 para Mössbauer (matriz de Rh)", "Co-57", 50, "mCi", "2026-01-15", "MCo7.114", 90),
+    ]:
+        ok(marcos.post("/inventory/items", json={
+            "lab_id": lmm["id"], "kind": "radioactive", "name": name, "quantity": 1, "unit": "un", "location_id": cofre,
+            "supplier": "Eckert & Ziegler" if "Mössbauer" not in name else "Ritverc",
+            "extra": {"isotope": iso, "activity": act, "activity_unit": unit, "activity_date": ref, "sealed": True,
+                      "serial": serial, "license": "CNEN AP-0187/2024", "leak_test_due": str(today + timedelta(days=leak))}}))
+    for name, comp, form, qty, unit, purity, dims in [
+        ("Gadolínio metálico", "Gd", "ingot", 25, "g", "99,9 % (REO)", ""),
+        ("Óxido de neodímio", "Nd2O3", "powder", 100, "g", "99,99 %", ""),
+        ("Alvo de sputtering Ni80Fe20 (permalloy)", "Ni80Fe20", "target", 1, "un", "99,95 %", "Ø 2″ × 3 mm, colado em Cu"),
+        ("Substrato SrTiO3", "SrTiO3", "substrate", 12, "un", "", "10×10×0,5 mm, uma face polida"),
+    ]:
+        ok(marcos.post("/inventory/items", json={
+            "lab_id": lmm["id"], "kind": "material", "name": name, "quantity": qty, "unit": unit, "purity": purity,
+            "location_id": loc["Dessecador"], "extra": {"composition": comp, "form": form, "dimensions": dims,
+                                                       **({"orientation": "(100)"} if form == "substrate" else {})}}))
+    for name, ver, seats, exp, server in [("VASP", "6.4.3", 4, 400, ""), ("Mathematica", "14.1", 10, 21, "licencas.fis.ufx.br")]:
+        ok(marcos.post("/inventory/items", json={
+            "lab_id": lmm["id"], "kind": "software", "name": name, "quantity": seats, "unit": "un",
+            "expiry_date": str(today + timedelta(days=exp)),
+            "extra": {"version": ver, "seats": seats, "license_server": server, "holders": "grupo de teoria e simulação"}}))
+
+    # ---------------- gases and cryogenics on server A
+    lhe = ok(marcos.post("/gases/containers", json={
+        "lab_id": lmm["id"], "kind": "dewar", "gas": "LHe", "capacity": 100, "capacity_unit": "L", "supplier": "Air Liquide",
+        "serial_number": "DW-100-0381", "equipment_id": squid["id"],
+        "notes": "Dewar de transferência do SQUID. Medir com a vareta toda manhã."}))
+    lhe_ch = ok(marcos.post(f"/gases/containers/{lhe['id']}/sensors", json={
+        "name": "Nível de He líquido", "unit": "%", "axis_label": "Nível", "y_min": 0, "y_max": 100,
+        "warn_low": 30, "alarm_low": 15, "read_every_hours": 24}))
+    lhe_pts = [{"value": round(92 - 6.5 * d + rnd.gauss(0, 1), 1),
+                "at": (datetime.now(TZ).replace(hour=8, minute=30 + d) - timedelta(days=9 - d)).isoformat(),
+                "note": "vareta" if d % 3 else ""} for d in range(0, 9)]
+    ok(joao.post(f"/maintenance/sensors/{lhe_ch['id']}/readings", json={"readings": lhe_pts[:5]}))
+    ok(marcos.post(f"/maintenance/sensors/{lhe_ch['id']}/readings", json={"readings": lhe_pts[5:]}))
+    tank = ok(marcos.post("/gases/containers", json={
+        "lab_id": lmm["id"], "kind": "tank", "gas": "LN2", "capacity": 180, "capacity_unit": "L", "supplier": "White Martins",
+        "status": "in_use", "notes": "Tanque do corredor, abastece os dewars pequenos."}))
+    tank_ch = ok(marcos.post(f"/gases/containers/{tank['id']}/sensors", json={
+        "name": "Nível (sensor capacitivo)", "unit": "%", "y_min": 0, "y_max": 100, "warn_low": 25, "alarm_low": 10}))
+    tank_pts = [{"at": (datetime.now(TZ) - timedelta(hours=h)).isoformat(),
+                 "value": round(max(5, 88 - (120 - h) * 0.42 + (35 if h < 40 else 0) + rnd.gauss(0, 0.3)), 2)} for h in range(120, -1, -2)]
+    ok(httpx.post(A + "/api/sensors/ingest", json={"readings": tank_pts}, headers={"Authorization": f"Bearer {tank_ch['token']}"}))
+    ok(marcos.post(f"/gases/containers/{tank['id']}/events", json={
+        "kind": "refill", "amount": 70, "unit": "L", "cost": 315.0, "note": "caminhão White Martins",
+        "at": (datetime.now(TZ) - timedelta(hours=40)).isoformat()}))
+    ar = ok(marcos.post("/gases/containers", json={
+        "lab_id": lmm["id"], "gas": "Ar", "purity": "5.0", "capacity": 10, "capacity_unit": "m³", "supplier": "White Martins",
+        "serial_number": "WM-77310", "rented": True, "return_by": str(today + timedelta(days=5)),
+        "test_due": str(today + timedelta(days=400)), "hazards": ["GHS04"],
+        "notes": "Forno tubular (recozimento em atmosfera inerte)."}))
+    ar_ch = ok(marcos.post(f"/gases/containers/{ar['id']}/sensors", json={
+        "name": "Pressão no manômetro", "unit": "bar", "y_min": 0, "y_max": 200, "warn_low": 30, "alarm_low": 10, "read_every_hours": 168}))
+    ok(joao.post(f"/maintenance/sensors/{ar_ch['id']}/readings", json={"readings": [
+        {"value": v, "at": (datetime.now(TZ) - timedelta(days=d)).isoformat()} for v, d in [(198, 28), (171, 21), (150, 14), (122, 7), (101, 0.2)]]}))
+    ok(marcos.post("/gases/containers", json={
+        "lab_id": lmm["id"], "gas": "Ar/H2 5%", "purity": "", "capacity": 7, "capacity_unit": "m³", "status": "full",
+        "hazards": ["GHS02", "GHS04"], "test_due": str(today - timedelta(days=12)), "notes": "Reserva para redução de óxidos."}))
+    ok(joao.post("/gases/requests", json={"lab_id": lmm["id"], "gas": "LN2", "amount": 15, "unit": "L",
+                                         "needed_by": at(1, 8), "purpose": "armadilha fria da evaporadora"}))
+
     # ---------------- chat on server A
     carla = client(A, "carla")
     grp = ok(carla.post("/chat/groups", json={
