@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quanta ELN</title>
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/vendor/katex/katex.min.js"></script>
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#/">⟨ψ|<b>quanta</b>|ψ⟩</a>
+    <input id="search" type="search" placeholder="Buscar no caderno…" autocomplete="off">
+    <nav>
+      <div class="nav-head">
+        <span>Projetos</span>
+        <button id="new-project" class="icon" title="Novo projeto">+</button>
+      </div>
+      <ul id="projects"></ul>
+      <div class="nav-head"><span>Tags</span></div>
+      <ul id="tags" class="tags"></ul>
+    </nav>
+    <footer id="whoami"></footer>
+  </aside>
+  <main id="main"></main>
+
+  <dialog id="project-dialog">
+    <form method="dialog" id="project-form">
+      <h2>Novo projeto</h2>
+      <label>Nome <input name="name" required maxlength="200"></label>
+      <label>Tipo
+        <select name="kind">
+          <option value="experimental">Experimental</option>
+          <option value="computational">Computacional</option>
+          <option value="mixed" selected>Misto</option>
+        </select>
+      </label>
+      <label>Descrição <textarea name="description" rows="3"></textarea></label>
+      <div class="row end">
+        <button value="cancel" formnovalidate>Cancelar</button>
+        <button value="ok" class="primary">Criar</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
