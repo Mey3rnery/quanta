@@ -1,7 +1,7 @@
 [project]
 name = "quanta"
 version = "0.1.0"
-description = "Electronic Lab Notebook for experimental and computational physicists"
+description = "Electronic lab notebook and lab manager for experimental and computational physicists"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -11,7 +11,12 @@ dependencies = [
     "markdown-it-py>=3.0",
     "mdit-py-plugins>=0.4",
     "python-multipart>=0.0.9",
+    "alembic>=1.13",
+    "argon2-cffi>=23.1",
 ]
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2"]
 
 [project.scripts]
 quanta = "quanta.cli:main"

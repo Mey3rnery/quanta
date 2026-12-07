@@ -1,0 +1,177 @@
+import {
+  AppShell,
+  Avatar,
+  Badge,
+  Burger,
+  Group,
+  Menu,
+  NavLink,
+  ScrollArea,
+  Text,
+  UnstyledButton,
+} from '@mantine/core'
+import { useDisclosure } from '@mantine/hooks'
+import {
+  IconAtom,
+  IconBook2,
+  IconCalendarEvent,
+  IconChartDots,
+  IconChevronDown,
+  IconCpu,
+  IconFlask,
+  IconHome,
+  IconLogout,
+  IconMicroscope,
+  IconPackage,
+  IconTool,
+  IconUser,
+  IconUsers,
+  IconCalendarTime,
+  IconGasStation,
+  type Icon,
+} from '@tabler/icons-react'
+import { useTranslation } from 'react-i18next'
+import { Link, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '../auth'
+
+interface Item {
+  to: string
+  label: string
+  icon: Icon
+  soon?: boolean
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join('')
+}
+
+export default function Layout() {
+  const { t } = useTranslation()
+  const { user, can, logout } = useAuth()
+  const [opened, { toggle, close }] = useDisclosure()
+  const { pathname } = useLocation()
+
+  const sections: { title?: string; items: Item[] }[] = [
+    { items: [{ to: '/', label: t('nav.home'), icon: IconHome }] },
+    {
+      title: t('nav.sections.science'),
+      items: [
+        { to: '/notebook', label: t('nav.notebook'), icon: IconBook2 },
+        { to: '/soon/data', label: t('nav.data'), icon: IconChartDots, soon: true },
+        { to: '/soon/tools', label: t('nav.tools'), icon: IconAtom, soon: true },
+      ],
+    },
+    {
+      title: t('nav.sections.lab'),
+      items: [
+        { to: '/soon/equipment', label: t('nav.equipment'), icon: IconMicroscope, soon: true },
+        { to: '/soon/bookings', label: t('nav.bookings'), icon: IconCalendarTime, soon: true },
+        { to: '/soon/maintenance', label: t('nav.maintenance'), icon: IconTool, soon: true },
+        { to: '/soon/inventory', label: t('nav.inventory'), icon: IconPackage, soon: true },
+        { to: '/soon/gases', label: t('nav.gases'), icon: IconGasStation, soon: true },
+        { to: '/soon/computing', label: t('nav.computing'), icon: IconCpu, soon: true },
+        { to: '/soon/calendar', label: t('nav.calendar'), icon: IconCalendarEvent, soon: true },
+      ],
+    },
+  ]
+  if (can('admin')) {
+    sections.push({
+      title: t('nav.sections.admin'),
+      items: [{ to: '/admin/users', label: t('nav.users'), icon: IconUsers }],
+    })
+  }
+
+  const isActive = (to: string) => (to === '/' ? pathname === '/' : pathname.startsWith(to))
+  const displayName = user.full_name || user.username
+
+  return (
+    <AppShell
+      header={{ height: 56 }}
+      navbar={{ width: 280, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      padding="lg"
+    >
+      <AppShell.Header>
+        <Group h="100%" px="md" justify="space-between">
+          <Group gap="sm">
+            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
+            <UnstyledButton component={Link} to="/" className="brand">
+              <IconFlask size={22} stroke={1.8} />
+              <span>quanta</span>
+            </UnstyledButton>
+            <Text size="sm" c="dimmed" visibleFrom="md">
+              {t('app.tagline')}
+            </Text>
+          </Group>
+          <Menu position="bottom-end" width={200}>
+            <Menu.Target>
+              <UnstyledButton>
+                <Group gap={8}>
+                  <Avatar size={30} radius="xl" color="indigo">
+                    {initials(displayName)}
+                  </Avatar>
+                  <Text size="sm" visibleFrom="xs">
+                    {displayName}
+                  </Text>
+                  <IconChevronDown size={14} />
+                </Group>
+              </UnstyledButton>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Label>{t(`roles.${user.role}`)}</Menu.Label>
+              <Menu.Item component={Link} to="/profile" leftSection={<IconUser size={16} />}>
+                {t('profile.title')}
+              </Menu.Item>
+              <Menu.Item color="red" leftSection={<IconLogout size={16} />} onClick={logout}>
+                {t('auth.logout')}
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </Group>
+      </AppShell.Header>
+
+      <AppShell.Navbar p="xs">
+        <ScrollArea>
+          {sections.map((s, i) => (
+            <div key={i} className="nav-section">
+              {s.title && (
+                <Text size="xs" tt="uppercase" fw={600} c="dimmed" px="sm" mt="md" mb={4}>
+                  {s.title}
+                </Text>
+              )}
+              {s.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  component={Link}
+                  to={item.to}
+                  label={item.label}
+                  leftSection={<item.icon size={18} stroke={1.6} />}
+                  rightSection={
+                    item.soon ? (
+                      <Badge size="xs" variant="light" color="gray">
+                        {t('nav.soon')}
+                      </Badge>
+                    ) : null
+                  }
+                  active={isActive(item.to)}
+                  onClick={close}
+                  style={{ borderRadius: 8 }}
+                />
+              ))}
+            </div>
+          ))}
+        </ScrollArea>
+      </AppShell.Navbar>
+
+      <AppShell.Main>
+        <div className="page">
+          <Outlet />
+        </div>
+      </AppShell.Main>
+    </AppShell>
+  )
+}

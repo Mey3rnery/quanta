@@ -1,68 +1,78 @@
-from collections.abc import Iterator
+"""Database engine, declarative base and migrations (SQLite or PostgreSQL)."""
 
-from sqlalchemy import create_engine, event, text
+from datetime import UTC, datetime
+from pathlib import Path
+
+from sqlalchemy import DateTime, create_engine, event
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.types import TypeDecorator
 
-from .models import Base
+MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
-def make_engine(db_path) -> Engine:
-    engine = create_engine(
-        f"sqlite:///{db_path}", connect_args={"check_same_thread": False}
-    )
+def utcnow() -> datetime:
+    return datetime.now(UTC)
 
-    @event.listens_for(engine, "connect")
-    def _pragmas(dbapi_conn, _record):
-        cur = dbapi_conn.cursor()
-        cur.execute("PRAGMA foreign_keys=ON")
-        cur.execute("PRAGMA journal_mode=WAL")
-        cur.close()
 
-    Base.metadata.create_all(engine)
-    with engine.begin() as conn:
-        # Full-text index over the *current* title/body of each entry (rowid = entry id).
-        conn.execute(
-            text(
-                "CREATE VIRTUAL TABLE IF NOT EXISTS entry_fts "
-                "USING fts5(title, body, tokenize='unicode61 remove_diacritics 2')"
-            )
-        )
+class UTCDateTime(TypeDecorator):
+    """Timezone-aware UTC datetimes on every backend (SQLite drops tzinfo on its own)."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is not None:
+            if value.tzinfo is None:
+                raise ValueError("naive datetime; use timezone-aware UTC")
+            value = value.astimezone(UTC)
+        return value
+
+    def process_result_value(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        return value
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {datetime: UTCDateTime}
+
+
+def import_all_models() -> None:
+    """Make sure every module's tables are registered on Base.metadata."""
+    from .core import models as _core  # noqa: F401
+    from .notebook import models as _notebook  # noqa: F401
+
+
+def make_engine(url: str) -> Engine:
+    kwargs = {}
+    if url.startswith("sqlite"):
+        kwargs["connect_args"] = {"check_same_thread": False}
+    engine = create_engine(url, **kwargs)
+
+    if engine.dialect.name == "sqlite":
+
+        @event.listens_for(engine, "connect")
+        def _pragmas(dbapi_conn, _record):
+            cur = dbapi_conn.cursor()
+            cur.execute("PRAGMA foreign_keys=ON")
+            cur.execute("PRAGMA journal_mode=WAL")
+            cur.close()
+
     return engine
+
+
+def migrate(engine: Engine) -> None:
+    """Bring the database schema up to date (alembic upgrade head)."""
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config()
+    cfg.set_main_option("script_location", str(MIGRATIONS_DIR))
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "head")
 
 
 def make_sessionmaker(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(engine, expire_on_commit=False)
-
-
-def index_entry(db: Session, entry_id: int, title: str, body: str) -> None:
-    db.execute(text("DELETE FROM entry_fts WHERE rowid = :id"), {"id": entry_id})
-    db.execute(
-        text("INSERT INTO entry_fts(rowid, title, body) VALUES (:id, :t, :b)"),
-        {"id": entry_id, "t": title, "b": body},
-    )
-
-
-def search_entries(db: Session, query: str, limit: int = 50) -> list[tuple[int, str]]:
-    """Return (entry_id, snippet) pairs ranked by relevance."""
-    # Quote each term so user input can't break FTS5 query syntax.
-    terms = [t.replace('"', '""') for t in query.split() if t.strip()]
-    if not terms:
-        return []
-    fts_query = " ".join(f'"{t}"*' for t in terms)
-    rows = db.execute(
-        text(
-            "SELECT rowid, snippet(entry_fts, 1, '<mark>', '</mark>', '…', 16) "
-            "FROM entry_fts WHERE entry_fts MATCH :q ORDER BY rank LIMIT :lim"
-        ),
-        {"q": fts_query, "lim": limit},
-    ).all()
-    return [(r[0], r[1]) for r in rows]
-
-
-def session_dependency(factory: sessionmaker[Session]):
-    def _get() -> Iterator[Session]:
-        with factory() as db:
-            yield db
-
-    return _get

@@ -1,0 +1,117 @@
+# Roadmap do Quanta
+
+Quanta é um **caderno de laboratório eletrônico (ELN) + sistema de gestão de laboratório (LIMS)**
+para grupos de física experimental e computacional. Este documento guarda a visão completa;
+os itens marcados já existem.
+
+Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
+
+---
+
+## 0. Fundação ✅
+
+- ✅ Usuários, login (Argon2 + sessão em cookie httpOnly), papéis: admin, técnico/gestor, membro, convidado
+- ✅ Log de auditoria (quem fez o quê e quando)
+- ✅ SQLite (uso local) ou PostgreSQL (servidor/nuvem), migrações com Alembic
+- ✅ Interface React + Mantine, português e inglês, tema claro/escuro
+- ✅ Docker + docker-compose (servidor do lab ou nuvem)
+- ⬜ Notificações (no app e por e-mail) usadas por todos os módulos
+- ⬜ Grupos/equipes e permissões por projeto
+- ⬜ Login institucional (LDAP / OAuth / ORCID)
+- ⬜ Limite de tentativas de login; autenticação em dois fatores
+- ⬜ Backup e restauração pela interface
+- ⬜ App instalável no celular (PWA) para usar na bancada
+
+## 1. Caderno ✅ (base) → expandir
+
+- ✅ Projetos (experimental / computacional / misto), entradas Markdown + LaTeX
+- ✅ Revisões imutáveis com cadeia SHA-256 e verificação
+- ✅ Anexos endereçados por conteúdo, tags, busca full-text
+- ⬜ Templates de entrada: medida, simulação, síntese, reunião, procedimento (SOP)
+- ⬜ Assinatura de entradas e "testemunha" (co-assinatura de outro membro)
+- ⬜ Carimbo de tempo confiável (RFC 3161 / OpenTimestamps)
+- ⬜ Ligação entre entradas, amostras, equipamentos e reagentes (`@amostra-12`, `#equip-xrd`)
+- ⬜ Comentários e menções
+- ⬜ Busca full-text nativa no PostgreSQL (tsvector)
+
+## 2. Equipamentos 🔜
+
+- 🔜 Cadastro: fabricante, modelo, nº de série, patrimônio, localização, responsável, manuais, fotos
+- 🔜 Status: disponível, em uso, em manutenção, fora de serviço
+- 🔜 **Agendamento** em calendário: reservas, conflitos, regras (duração máxima, antecedência,
+  aprovação por técnico), fila de espera, treinamento exigido para usar
+- 🔜 **Tempo de máquina**: check-in/check-out, horímetro, uso por usuário/projeto, relatórios
+- 🔜 **Manutenção preventiva**: planos por tempo ou por horas de uso, checklists, alertas
+- 🔜 **Manutenção corretiva**: abertura de chamado, histórico, custo, tempo parado
+- ⬜ **Manutenção preditiva**: leitura de sensores (temperatura, vácuo, vibração, horas de lâmpada/filamento,
+  contagem de ciclos), limiares e tendências, alerta antes da falha
+- ⬜ Calibrações: certificados, validade, rastreabilidade
+- ⬜ QR code no equipamento → abre a página dele no celular
+- ⬜ Integração com o caderno: medida feita no equipamento X liga a entrada à reserva
+
+## 3. Inventário ⬜
+
+- Reagentes: nome, CAS, fórmula, fornecedor, lote, validade, quantidade e unidade, localização
+  (sala/armário/prateleira), pictogramas GHS, FDS/SDS, compatibilidade de armazenamento
+- Consumíveis e materiais (substratos, alvos de sputtering, luvas, peças, ferramentas)
+- Amostras: origem, histórico, onde estão, quem tem, de qual síntese vieram
+- Estoque mínimo e alertas de reposição; alertas de validade
+- Movimentações (entrada/saída/uso), pedidos de compra
+- Etiquetas com QR/código de barras, leitura pela câmera do celular
+- Relatórios para controle da Polícia Federal / Exército (produtos controlados)
+
+## 4. Gases e criogenia ⬜
+
+- Cilindros: gás, pureza, fornecedor, localização, pressão, troca
+- Dewars e tanques de N₂ / He líquido: nível, consumo, previsão de reabastecimento
+- Leitura manual ou automática (sensores via API/MQTT), alertas de nível baixo
+- Recuperação de hélio: volume recuperado vs consumido
+
+## 5. Computação ⬜
+
+- Cadastro de servidores, clusters, GPUs e licenças (VASP, etc.)
+- Horas de CPU/GPU por usuário e projeto (integração Slurm `sacct`, PBS, etc.)
+- Agendamento/reserva de máquinas e GPUs
+- Monitoramento: uso, disco, temperatura, filas
+- Registro de simulações no caderno: parâmetros, commit do código, ambiente, seed, hardware
+
+## 6. Agenda do laboratório ⬜
+
+- Seminários (apresentador, título, resumo, slides), reuniões de grupo, defesas, eventos
+- Rodízio de apresentadores, lembretes
+- Calendário unificado (reservas + manutenções + seminários), exportação iCal
+
+## 7. Dados e medidas ⬜
+
+Leitores como plugins: detectam o formato, extraem dados + metadados para um modelo comum
+(eixos, unidades, metadados) e geram gráfico automático. Bibliotecas abertas como
+RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem boa parte.
+
+| Área | Formatos |
+|---|---|
+| Genéricos | CSV/TSV/TXT, Excel, JSON, HDF5, NetCDF, NeXus (.nxs), .npy/.npz, .mat, LabVIEW .tdms, Igor .ibw/.pxp, Origin .opj |
+| Difração de raios X | .xy/.xye, .xrdml (Malvern Panalytical), .raw/.brml (Bruker), .rasx/.ras (Rigaku), .uxd, .cif |
+| XPS / espectroscopias | VAMAS .vms, SpecsLab .sle/.xml, Thermo .avg |
+| Raman / FTIR / UV-Vis | .spc (Galactic), .wdf (Renishaw), .spa/.spg (OMNIC), OPUS (.0, .1…), JCAMP-DX (.jdx/.dx), .sp (PerkinElmer) |
+| Microscopia | .dm3/.dm4 (Gatan), .emd, .ser/.emi (FEI), .tif com metadados, .sxm/.dat (Nanonis), .spm (Bruker), .gwy |
+| Astro / partículas | FITS, ROOT |
+| Eletroquímica / transporte | .mpr/.mpt (BioLogic), Keithley/Lakeshore logs, PPMS/MPMS (.dat) |
+| Magnetometria / ressonância | Quantum Design .dat, Bruker EPR (.dsc/.dta) |
+| Simulação | QE (.in/.out/.xml), VASP (POSCAR, OUTCAR, vasprun.xml), CUBE, XYZ, LAMMPS dump, CASTEP, Gaussian .log |
+
+- Visualização interativa (zoom, sobreposição de curvas, eixos log)
+- Ajustes simples (picos, lineares) e propagação de incertezas
+
+## 8. Exportação ⬜
+
+- PDF (entrada, projeto, relatório de equipamento), LaTeX, Markdown, CSV/Excel
+- Formato `.eln` (padrão aberto ELN File Format / RO-Crate, troca entre cadernos eletrônicos)
+- iCal (agenda), etiquetas para impressão
+
+## 9. Ferramentas científicas ⬜
+
+- Gerador de inputs: Quantum ESPRESSO, VASP (INCAR/KPOINTS/POSCAR), CP2K, LAMMPS — a partir de CIF/estrutura
+- Malhas de k-points, testes de convergência automatizados, leitura de resultados
+- Monte Carlo: modelos de Ising/Heisenberg, integração MC, propagação de incertezas por MC
+- Conversão de unidades, constantes físicas (CODATA), calculadoras de laboratório
+- Assistente com IA para ajudar a montar inputs e analisar resultados (opcional)

@@ -1,27 +1,51 @@
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .api import router
 from .config import Settings, load_settings
-from .db import make_engine, make_sessionmaker
+from .core.api import router as core_router
+from .db import make_engine, make_sessionmaker, migrate
+from .notebook.api import router as notebook_router
 
-STATIC = Path(__file__).parent / "static"
+# Built React app (frontend/ → `npm run build` writes here).
+DIST = Path(__file__).parent / "static" / "dist"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
-    app = FastAPI(title="Quanta ELN", version=__version__)
-    app.state.settings = settings
-    app.state.sessionmaker = make_sessionmaker(make_engine(settings.db_path))
-    app.include_router(router)
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    engine = make_engine(settings.database_url)
+    migrate(engine)
 
-    @app.get("/", include_in_schema=False)
-    def index():
-        return FileResponse(STATIC / "index.html")
+    app = FastAPI(title="Quanta", version=__version__)
+    app.state.settings = settings
+    app.state.sessionmaker = make_sessionmaker(engine)
+    app.include_router(core_router)
+    app.include_router(notebook_router)
+
+    @app.get("/api/health", include_in_schema=False)
+    def health():
+        return {"ok": True, "version": __version__}
+
+    if (DIST / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        # Client-side routing: every non-API path serves the React app.
+        if path.startswith("api/"):
+            return HTMLResponse("not found", status_code=404)
+        candidate = (DIST / path).resolve()
+        if path and candidate.is_file() and DIST.resolve() in candidate.parents:
+            return FileResponse(candidate)
+        if (DIST / "index.html").exists():
+            return FileResponse(DIST / "index.html")
+        return HTMLResponse(
+            "<h1>Quanta</h1><p>Frontend not built. Run <code>npm run build</code> in "
+            "<code>frontend/</code>, or use the dev server (<code>npm run dev</code>).</p>",
+            status_code=503,
+        )
 
     return app
