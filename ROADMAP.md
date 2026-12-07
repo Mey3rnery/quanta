@@ -69,6 +69,17 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ⬜ Avisos em Slack, Microsoft Teams, Telegram ou WhatsApp
 - ⬜ API pública com tokens para scripts e instrumentos
 
+## 2c. Mensagens ✅ (base) → expandir
+
+- ✅ Conversas diretas e grupos, tempo real, Markdown + LaTeX, imagens, arquivos, código com
+  comentários por linha, respostas, edição, silenciar, cópia por e-mail opcional
+- 🔜 **Anotador de PDF**: marcar trechos, comentários presos a pontos da página, desenho livre;
+  baixar original ou anotado (pdf.js); a mesma camada de desenho para imagens
+- ⬜ Responder pelo e-mail (depende da etapa de e-mail integrado)
+- ⬜ Conversas com pessoas de laboratórios parceiros (via federação)
+- ⬜ Busca nas mensagens; menções (@pessoa); reações; mensagens fixadas
+- ⬜ Compartilhar entradas do caderno, reservas e chamados direto na conversa
+
 ## 3. Inventário ⬜
 
 - Reagentes: nome, CAS, fórmula, fornecedor, lote, validade, quantidade e unidade, localização

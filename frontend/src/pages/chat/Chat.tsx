@@ -1,0 +1,835 @@
+import {
+  ActionIcon,
+  Avatar,
+  Badge,
+  Button,
+  CloseButton,
+  CopyButton,
+  Group,
+  Indicator,
+  Menu,
+  Modal,
+  MultiSelect,
+  Paper,
+  ScrollArea,
+  SegmentedControl,
+  Select,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Tooltip,
+  UnstyledButton,
+} from '@mantine/core'
+import { useDisclosure } from '@mantine/hooks'
+import { notifications } from '@mantine/notifications'
+import {
+  IconArrowBackUp,
+  IconArrowLeft,
+  IconCheck,
+  IconCode,
+  IconCopy,
+  IconDots,
+  IconDownload,
+  IconFile,
+  IconFileTypePdf,
+  IconPaperclip,
+  IconPlus,
+  IconSearch,
+  IconSend,
+  IconSettings,
+  IconUsersGroup,
+  IconX,
+} from '@tabler/icons-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import dayjs from 'dayjs'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useNavigate, useParams } from 'react-router-dom'
+import { api, type ChatAttachment, type ChatMessage, type Conversation } from '../../api'
+import { useAuth } from '../../auth'
+import CodeView, { LANGUAGE_OPTIONS, languageFor } from '../../components/CodeView'
+import { useUsers } from '../../components/common'
+import Markdown from '../../components/Markdown'
+import { fmtSize } from '../../i18n'
+import GroupSettings from './GroupSettings'
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join('')
+
+export function useConversations() {
+  return useQuery({ queryKey: ['chat-conversations'], queryFn: () => api<Conversation[]>('/chat/conversations') })
+}
+
+export function useChatUnread() {
+  return useQuery({ queryKey: ['chat-unread'], queryFn: () => api<{ count: number }>('/chat/unread') })
+}
+
+// ================================================================ page
+
+export default function Chat() {
+  const { t } = useTranslation()
+  const params = useParams()
+  const navigate = useNavigate()
+  const activeId = params.conversationId ? Number(params.conversationId) : null
+  const convs = useConversations()
+  const [q, setQ] = useState('')
+  const [newOpen, newModal] = useDisclosure()
+
+  const list = (convs.data ?? []).filter((c) => !q || c.title.toLowerCase().includes(q.toLowerCase()))
+  const active = convs.data?.find((c) => c.id === activeId)
+
+  return (
+    <div className="chat" data-thread={activeId ? '' : undefined}>
+      <div className="chat-list">
+        <Group p="sm" gap="xs" wrap="nowrap">
+          <TextInput size="sm" leftSection={<IconSearch size={14} />} placeholder={t('chat.search')} value={q} onChange={(e) => setQ(e.currentTarget.value)} style={{ flex: 1 }} />
+          <Tooltip label={t('chat.new')}>
+            <ActionIcon size="lg" onClick={newModal.open} aria-label={t('chat.new')}>
+              <IconPlus size={18} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
+        <ScrollArea style={{ flex: 1 }}>
+          {convs.data?.length === 0 && (
+            <Text c="dimmed" size="sm" ta="center" p="lg">
+              {t('chat.empty')}
+            </Text>
+          )}
+          {list.map((c) => (
+            <ConversationItem key={c.id} c={c} active={c.id === activeId} onClick={() => navigate(`/chat/${c.id}`)} />
+          ))}
+        </ScrollArea>
+      </div>
+
+      <div className="chat-thread">
+        {activeId && active ? (
+          <Thread key={activeId} conv={active} onBack={() => navigate('/chat')} />
+        ) : (
+          <Stack align="center" justify="center" h="100%" c="dimmed" gap="xs">
+            <IconUsersGroup size={42} stroke={1.2} />
+            <Text>{t('chat.pickConversation')}</Text>
+            <Button variant="light" onClick={newModal.open} leftSection={<IconPlus size={16} />}>
+              {t('chat.new')}
+            </Button>
+          </Stack>
+        )}
+      </div>
+
+      <NewConversation opened={newOpen} onClose={newModal.close} onCreated={(id) => navigate(`/chat/${id}`)} />
+    </div>
+  )
+}
+
+function ConversationItem({ c, active, onClick }: { c: Conversation; active: boolean; onClick: () => void }) {
+  const { t } = useTranslation()
+  const { user } = useAuth()
+  const other = c.kind === 'direct' ? c.members.find((m) => m.id !== user.id) : null
+  const when = dayjs(c.last_message_at)
+  return (
+    <UnstyledButton className="chat-item" data-active={active || undefined} onClick={onClick}>
+      <Indicator disabled={!other?.online} color="green" position="bottom-end" size={10} offset={4} withBorder>
+        <Avatar radius="xl" color={c.kind === 'group' ? 'grape' : 'indigo'}>
+          {c.kind === 'group' ? <IconUsersGroup size={18} /> : initials(c.title)}
+        </Avatar>
+      </Indicator>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <Group justify="space-between" wrap="nowrap" gap={4}>
+          <Text fw={c.unread ? 700 : 500} size="sm" truncate>
+            {c.title}
+          </Text>
+          <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
+            {when.isSame(dayjs(), 'day') ? when.format('HH:mm') : when.format('DD/MM')}
+          </Text>
+        </Group>
+        <Group justify="space-between" wrap="nowrap" gap={4}>
+          <Text size="xs" c="dimmed" truncate>
+            {c.muted ? `🔕 ${t('chat.muted')} · ` : ''}
+            {c.last_message || ' '}
+          </Text>
+          {c.unread > 0 && (
+            <Badge size="sm" circle color={c.muted ? 'gray' : 'indigo'}>
+              {c.unread}
+            </Badge>
+          )}
+        </Group>
+      </div>
+    </UnstyledButton>
+  )
+}
+
+// ================================================================ thread
+
+function Thread({ conv, onBack }: { conv: Conversation; onBack: () => void }) {
+  const { t } = useTranslation()
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const [settingsOpen, settings] = useDisclosure()
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [dropped, setDropped] = useState<File[]>([])
+  const scroller = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+
+  const msgs = useQuery({
+    queryKey: ['chat-messages', conv.id],
+    queryFn: () => api<ChatMessage[]>(`/chat/conversations/${conv.id}/messages?limit=50`),
+  })
+  const [hasOlder, setHasOlder] = useState(true)
+
+  // keep scrolled to the bottom unless the user scrolled up
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && stick.current) el.scrollTop = el.scrollHeight
+  }, [msgs.data])
+
+  // mark as read
+  const lastId = msgs.data?.length ? msgs.data[msgs.data.length - 1].id : 0
+  useEffect(() => {
+    if (!lastId || !conv.unread) return
+    api(`/chat/conversations/${conv.id}/read`, { json: { message_id: lastId } }).then(() => {
+      qc.invalidateQueries({ queryKey: ['chat-conversations'] })
+      qc.invalidateQueries({ queryKey: ['chat-unread'] })
+    })
+  }, [lastId, conv.id, conv.unread, qc])
+
+  const loadOlder = async () => {
+    const first = msgs.data?.[0]
+    if (!first) return
+    const older = await api<ChatMessage[]>(`/chat/conversations/${conv.id}/messages?before=${first.id}&limit=50`)
+    if (older.length < 50) setHasOlder(false)
+    stick.current = false
+    qc.setQueryData<ChatMessage[]>(['chat-messages', conv.id], (old) => [...older, ...(old ?? [])])
+  }
+
+  const other = conv.kind === 'direct' ? conv.members.find((m) => m.id !== user.id) : null
+  const subtitle =
+    conv.kind === 'direct'
+      ? other?.online
+        ? t('chat.online')
+        : `@${other?.username}`
+      : conv.members.map((m) => (m.id === user.id ? t('chat.you') : m.name.split(' ')[0])).join(', ')
+
+  return (
+    <>
+      <Group px="md" py="xs" justify="space-between" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }} wrap="nowrap">
+        <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+          <ActionIcon variant="subtle" color="gray" onClick={onBack} hiddenFrom="sm" aria-label="back">
+            <IconArrowLeft size={18} />
+          </ActionIcon>
+          <div style={{ minWidth: 0 }}>
+            <Text fw={600} truncate>
+              {conv.title}
+            </Text>
+            <Text size="xs" c={other?.online ? 'green' : 'dimmed'} truncate>
+              {subtitle}
+            </Text>
+          </div>
+        </Group>
+        <ActionIcon variant="subtle" color="gray" onClick={settings.open} aria-label={t('chat.settings')}>
+          <IconSettings size={18} />
+        </ActionIcon>
+      </Group>
+
+      <div
+        className="chat-messages"
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        }}
+        onDragEnter={(e) => {
+          if (e.dataTransfer.types.includes('Files')) setDragging(true)
+        }}
+        onDragOver={(e) => e.preventDefault()}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setDragging(false)
+        }}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragging(false)
+          if (e.dataTransfer.files.length) setDropped([...e.dataTransfer.files])
+        }}
+      >
+        {msgs.data && msgs.data.length >= 50 && hasOlder && (
+          <Button variant="subtle" size="xs" onClick={loadOlder} mx="auto" mb="xs">
+            {t('chat.loadOlder')}
+          </Button>
+        )}
+        {msgs.data?.length === 0 && (
+          <Text c="dimmed" ta="center" my="xl">
+            {t('chat.noMessages')}
+          </Text>
+        )}
+        {msgs.data?.map((m, i) => (
+          <MessageRow key={m.id} m={m} prev={msgs.data![i - 1]} onReply={() => setReplyTo(m)} />
+        ))}
+      </div>
+      {dragging && <div className="chat-drop">{t('chat.dropHere')}</div>}
+
+      <Composer
+        convId={conv.id}
+        replyTo={replyTo}
+        clearReply={() => setReplyTo(null)}
+        dropped={dropped}
+        clearDropped={() => setDropped([])}
+        onSent={() => {
+          stick.current = true
+        }}
+      />
+      <GroupSettings conv={conv} opened={settingsOpen} onClose={settings.close} />
+    </>
+  )
+}
+
+// ================================================================ one message
+
+function MessageRow({ m, prev, onReply }: { m: ChatMessage; prev?: ChatMessage; onReply: () => void }) {
+  const { t } = useTranslation()
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(m.body)
+
+  if (m.kind === 'system') return <SystemLine m={m} />
+
+  const mine = m.author?.id === user.id
+  const compact =
+    prev && prev.kind !== 'system' && prev.author?.id === m.author?.id && dayjs(m.created_at).diff(dayjs(prev.created_at), 'minute') < 5 && !m.reply_to
+
+  const replace = (out: ChatMessage) =>
+    qc.setQueryData<ChatMessage[]>(['chat-messages', m.conversation_id], (old) => old?.map((x) => (x.id === out.id ? out : x)))
+
+  const saveEdit = async () => {
+    replace(await api<ChatMessage>(`/chat/messages/${m.id}`, { method: 'PATCH', json: { body: draft } }))
+    setEditing(false)
+  }
+
+  const comment = async (line: number, body: string, attachment_id: number | null = null) => {
+    replace(await api<ChatMessage>(`/chat/messages/${m.id}/comments`, { json: { line, body, attachment_id } }))
+  }
+  const deleteComment = async (id: number) => {
+    await api(`/chat/comments/${id}`, { method: 'DELETE' })
+    qc.invalidateQueries({ queryKey: ['chat-messages', m.conversation_id] })
+  }
+
+  return (
+    <div className="chat-msg" style={{ marginTop: compact ? 0 : 8 }}>
+      <div className="avatar-space">
+        {!compact && (
+          <Avatar size={34} radius="xl" color={mine ? 'indigo' : 'teal'}>
+            {initials(m.author?.name ?? '?')}
+          </Avatar>
+        )}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {!compact && (
+          <Group gap={8}>
+            <Text size="sm" fw={600}>
+              {m.author?.name}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {dayjs(m.created_at).format(dayjs(m.created_at).isSame(dayjs(), 'day') ? 'HH:mm' : 'DD/MM HH:mm')}
+            </Text>
+          </Group>
+        )}
+        {m.reply_to && (
+          <Text size="xs" c="dimmed" style={{ borderLeft: '3px solid var(--mantine-color-default-border)', paddingLeft: 8 }} lineClamp={1}>
+            <IconArrowBackUp size={11} /> <b>{m.reply_to.author}</b>: {m.reply_to.excerpt}
+          </Text>
+        )}
+
+        {m.deleted ? (
+          <Text size="sm" c="dimmed" fs="italic">
+            {t('chat.deleted')}
+          </Text>
+        ) : editing ? (
+          <Stack gap={4}>
+            <Textarea autosize minRows={1} value={draft} onChange={(e) => setDraft(e.currentTarget.value)} autoFocus
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit() }
+                if (e.key === 'Escape') setEditing(false)
+              }} />
+            <Group gap={4}>
+              <Button size="compact-xs" onClick={saveEdit}>{t('common.save')}</Button>
+              <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setEditing(false)}>{t('common.cancel')}</Button>
+            </Group>
+          </Stack>
+        ) : m.kind === 'code' ? (
+          <CodeMessage m={m} onComment={comment} onDeleteComment={deleteComment} />
+        ) : (
+          m.body && <Markdown html={m.html} />
+        )}
+
+        {!m.deleted && m.attachments.length > 0 && <Attachments m={m} onComment={comment} onDeleteComment={deleteComment} />}
+        {m.edited_at && !m.deleted && (
+          <Text size="xs" c="dimmed">
+            ({t('chat.edited')})
+          </Text>
+        )}
+      </div>
+
+      {!m.deleted && !editing && (
+        <Paper className="actions" shadow="xs" withBorder p={2} radius="md">
+          <Group gap={0}>
+            <Tooltip label={t('chat.reply')}>
+              <ActionIcon variant="subtle" color="gray" size="sm" onClick={onReply} aria-label={t('chat.reply')}>
+                <IconArrowBackUp size={14} />
+              </ActionIcon>
+            </Tooltip>
+            {mine && (
+              <Menu position="bottom-end">
+                <Menu.Target>
+                  <ActionIcon variant="subtle" color="gray" size="sm" aria-label="menu">
+                    <IconDots size={14} />
+                  </ActionIcon>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  {m.kind === 'text' && <Menu.Item onClick={() => { setDraft(m.body); setEditing(true) }}>{t('chat.edit')}</Menu.Item>}
+                  <Menu.Item color="red" onClick={() => api(`/chat/messages/${m.id}`, { method: 'DELETE' }).then(() => qc.invalidateQueries({ queryKey: ['chat-messages', m.conversation_id] }))}>
+                    {t('chat.delete')}
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
+            )}
+          </Group>
+        </Paper>
+      )}
+    </div>
+  )
+}
+
+function SystemLine({ m }: { m: ChatMessage }) {
+  const { t } = useTranslation()
+  let text = ''
+  try {
+    const p = JSON.parse(m.body) as { event: string; [k: string]: string }
+    text = `${m.author?.name ?? ''} ${t(`chat.sys.${p.event}`, p)}`
+  } catch {
+    text = m.body
+  }
+  return (
+    <div className="chat-system">
+      {text} · {dayjs(m.created_at).format('DD/MM HH:mm')}
+    </div>
+  )
+}
+
+function CodeMessage({ m, onComment, onDeleteComment }: { m: ChatMessage; onComment: (l: number, b: string) => Promise<void>; onDeleteComment: (id: number) => void }) {
+  const { t } = useTranslation()
+  const { user } = useAuth()
+  const lang = LANGUAGE_OPTIONS.find((o) => o.value === m.code_language)?.label ?? m.code_language
+  return (
+    <Stack gap={4} mt={2} maw={900}>
+      <Group gap="xs">
+        <IconCode size={14} />
+        <Text size="xs" fw={600}>
+          {m.code_filename || lang}
+        </Text>
+        {m.code_filename && (
+          <Badge size="xs" variant="light">
+            {lang}
+          </Badge>
+        )}
+        {m.comments.length > 0 && (
+          <Badge size="xs" color="yellow" variant="light">
+            {t('chat.comments', { count: m.comments.length })}
+          </Badge>
+        )}
+        <CopyButton value={m.body}>
+          {({ copied, copy }) => (
+            <Button size="compact-xs" variant="subtle" color={copied ? 'green' : 'gray'} leftSection={copied ? <IconCheck size={12} /> : <IconCopy size={12} />} onClick={copy}>
+              {copied ? t('chat.copied') : t('chat.copy')}
+            </Button>
+          )}
+        </CopyButton>
+        <Button size="compact-xs" variant="subtle" color="gray" component="a" href={`/api/chat/messages/${m.id}/download`} leftSection={<IconDownload size={12} />}>
+          {t('chat.download')}
+        </Button>
+      </Group>
+      <CodeView code={m.body} language={m.code_language} comments={m.comments} onComment={onComment} onDeleteComment={onDeleteComment} myId={user.id} />
+    </Stack>
+  )
+}
+
+function Attachments({
+  m,
+  onComment,
+  onDeleteComment,
+}: {
+  m: ChatMessage
+  onComment: (l: number, b: string, attachmentId: number) => Promise<void>
+  onDeleteComment: (id: number) => void
+}) {
+  const { t } = useTranslation()
+  const [zoom, setZoom] = useState<ChatAttachment | null>(null)
+  const images = m.attachments.filter((a) => /^image\/(png|jpe?g|gif|webp)$/.test(a.media_type))
+  const others = m.attachments.filter((a) => !images.includes(a))
+  return (
+    <>
+      {images.length > 0 && (
+        <div className="chat-images">
+          {images.map((a) => (
+            <img key={a.id} src={`/api/chat/attachments/${a.id}?inline=1`} alt={a.filename} loading="lazy" onClick={() => setZoom(a)} />
+          ))}
+        </div>
+      )}
+      <Stack gap={4} mt={4}>
+        {others.map((a) => (
+          <FileCard key={a.id} a={a} comments={m.comments.filter((c) => c.attachment_id === a.id)} onComment={(l, b) => onComment(l, b, a.id)} onDeleteComment={onDeleteComment} />
+        ))}
+      </Stack>
+      <Modal opened={!!zoom} onClose={() => setZoom(null)} size="auto" title={zoom?.filename} centered>
+        {zoom && (
+          <Stack align="center">
+            <img src={`/api/chat/attachments/${zoom.id}?inline=1`} alt={zoom.filename} style={{ maxWidth: '85vw', maxHeight: '75vh' }} />
+            <Button component="a" href={`/api/chat/attachments/${zoom.id}`} leftSection={<IconDownload size={16} />} variant="light">
+              {t('chat.download')} ({fmtSize(zoom.size)})
+            </Button>
+          </Stack>
+        )}
+      </Modal>
+    </>
+  )
+}
+
+function FileCard({
+  a,
+  comments,
+  onComment,
+  onDeleteComment,
+}: {
+  a: ChatAttachment
+  comments: ChatMessage['comments']
+  onComment: (l: number, b: string) => Promise<void>
+  onDeleteComment: (id: number) => void
+}) {
+  const { t } = useTranslation()
+  const { user } = useAuth()
+  const lang = languageFor(a.filename)
+  const isPdf = a.media_type === 'application/pdf' || a.filename.toLowerCase().endsWith('.pdf')
+  const [open, setOpen] = useState(comments.length > 0)
+  const text = useQuery({
+    queryKey: ['chat-file-text', a.id],
+    queryFn: () => api<{ text: string; truncated: boolean }>(`/chat/attachments/${a.id}/text`),
+    enabled: open && !!lang,
+    staleTime: Infinity,
+  })
+  return (
+    <Paper withBorder p="xs" radius="md" maw={900}>
+      <Group justify="space-between" wrap="nowrap">
+        <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+          {isPdf ? <IconFileTypePdf size={22} color="var(--mantine-color-red-6)" /> : lang ? <IconCode size={22} /> : <IconFile size={22} />}
+          <div style={{ minWidth: 0 }}>
+            <Text size="sm" fw={500} truncate>
+              {a.filename}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {fmtSize(a.size)}
+              {comments.length > 0 && ` · ${t('chat.comments', { count: comments.length })}`}
+            </Text>
+          </div>
+        </Group>
+        <Group gap={4} wrap="nowrap">
+          {lang && (
+            <Button size="compact-xs" variant="light" onClick={() => setOpen((o) => !o)}>
+              {open ? t('chat.hideCode') : t('chat.viewCode')}
+            </Button>
+          )}
+          {isPdf && (
+            <Button size="compact-xs" variant="light" component="a" href={`/api/chat/attachments/${a.id}?inline=1`} target="_blank" rel="noopener">
+              {t('chat.openFile')}
+            </Button>
+          )}
+          <Tooltip label={t('chat.download')}>
+            <ActionIcon variant="subtle" color="gray" component="a" href={`/api/chat/attachments/${a.id}`} aria-label={t('chat.download')}>
+              <IconDownload size={16} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
+      </Group>
+      {open && lang && text.data && (
+        <div style={{ marginTop: 8 }}>
+          <CodeView code={text.data.text} language={lang} comments={comments} onComment={onComment} onDeleteComment={onDeleteComment} myId={user.id} />
+        </div>
+      )}
+    </Paper>
+  )
+}
+
+// ================================================================ composer
+
+function Composer({
+  convId,
+  replyTo,
+  clearReply,
+  dropped,
+  clearDropped,
+  onSent,
+}: {
+  convId: number
+  replyTo: ChatMessage | null
+  clearReply: () => void
+  dropped: File[]
+  clearDropped: () => void
+  onSent: () => void
+}) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const [text, setText] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [busy, setBusy] = useState(false)
+  const [codeOpen, codeModal] = useDisclosure()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (dropped.length) {
+      setFiles((f) => [...f, ...dropped])
+      clearDropped()
+    }
+  }, [dropped, clearDropped])
+  useEffect(() => {
+    if (replyTo) box.current?.focus()
+  }, [replyTo])
+
+  const post = async (form: FormData) => {
+    setBusy(true)
+    try {
+      if (replyTo) form.append('reply_to_id', String(replyTo.id))
+      const m = await api<ChatMessage>(`/chat/conversations/${convId}/messages`, { body: form })
+      qc.setQueryData<ChatMessage[]>(['chat-messages', convId], (old) => (old && !old.some((x) => x.id === m.id) ? [...old, m] : old))
+      qc.invalidateQueries({ queryKey: ['chat-conversations'] })
+      clearReply()
+      onSent()
+      return true
+    } catch (e) {
+      notifications.show({ color: 'red', message: (e as Error).message })
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const send = async () => {
+    if (!text.trim() && !files.length) return
+    const form = new FormData()
+    form.append('body', text)
+    files.forEach((f) => form.append('files', f))
+    if (await post(form)) {
+      setText('')
+      setFiles([])
+    }
+  }
+
+  const sendCode = async (code: string, language: string, filename: string) => {
+    const form = new FormData()
+    form.append('body', code)
+    form.append('kind', 'code')
+    form.append('code_language', language)
+    form.append('code_filename', filename)
+    if (await post(form)) codeModal.close()
+  }
+
+  return (
+    <div className="chat-composer">
+      {replyTo && (
+        <Group justify="space-between" mb={6} gap={4} wrap="nowrap">
+          <Text size="xs" c="dimmed" truncate>
+            <IconArrowBackUp size={12} /> {t('chat.replyingTo', { name: replyTo.author?.name })}: {replyTo.code_filename || replyTo.body.slice(0, 80)}
+          </Text>
+          <CloseButton size="sm" onClick={clearReply} />
+        </Group>
+      )}
+      {files.length > 0 && (
+        <Group gap={6} mb={6}>
+          {files.map((f, i) => (
+            <Badge key={i} variant="light" size="lg" rightSection={<IconX size={12} style={{ cursor: 'pointer' }} onClick={() => setFiles(files.filter((_, j) => j !== i))} />}>
+              {f.name} · {fmtSize(f.size)}
+            </Badge>
+          ))}
+        </Group>
+      )}
+      <Group gap="xs" align="flex-end" wrap="nowrap">
+        <Tooltip label={t('chat.attach')}>
+          <ActionIcon variant="subtle" color="gray" size="lg" onClick={() => fileInput.current?.click()} aria-label={t('chat.attach')}>
+            <IconPaperclip size={20} />
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label={t('chat.code')}>
+          <ActionIcon variant="subtle" color="gray" size="lg" onClick={codeModal.open} aria-label={t('chat.code')}>
+            <IconCode size={20} />
+          </ActionIcon>
+        </Tooltip>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            setFiles((f) => [...f, ...(e.currentTarget.files ? [...e.currentTarget.files] : [])])
+            e.currentTarget.value = ''
+          }}
+        />
+        <Textarea
+          ref={box}
+          style={{ flex: 1 }}
+          autosize
+          minRows={1}
+          maxRows={8}
+          placeholder={t('chat.composer')}
+          value={text}
+          onChange={(e) => setText(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              send()
+            }
+          }}
+          onPaste={(e) => {
+            // paste screenshots straight from the clipboard
+            const pasted = [...e.clipboardData.files]
+            if (pasted.length) {
+              e.preventDefault()
+              setFiles((f) => [...f, ...pasted.map((p, i) => (p.name === 'image.png' ? new File([p], `print-${dayjs().format('YYYYMMDD-HHmmss')}${i ? `-${i}` : ''}.png`, { type: p.type }) : p))])
+            }
+          }}
+        />
+        <ActionIcon size="lg" onClick={send} loading={busy} disabled={!text.trim() && !files.length} aria-label={t('chat.send')}>
+          <IconSend size={18} />
+        </ActionIcon>
+      </Group>
+      <CodeModal opened={codeOpen} onClose={codeModal.close} onSend={sendCode} busy={busy} />
+    </div>
+  )
+}
+
+function CodeModal({ opened, onClose, onSend, busy }: { opened: boolean; onClose: () => void; onSend: (code: string, lang: string, name: string) => void; busy: boolean }) {
+  const { t } = useTranslation()
+  const [code, setCode] = useState('')
+  const [lang, setLang] = useState<string | null>('python')
+  const [name, setName] = useState('')
+  useEffect(() => {
+    if (opened) {
+      setCode('')
+      setName('')
+    }
+  }, [opened])
+  // guess the language from the file name
+  useEffect(() => {
+    const guess = languageFor(name)
+    if (guess) setLang(guess)
+  }, [name])
+  return (
+    <Modal opened={opened} onClose={onClose} title={t('chat.codeTitle')} size="xl">
+      <Stack>
+        <Group grow>
+          <TextInput label={t('chat.filename')} placeholder="ajuste.py, pw.scf.in, INCAR…" value={name} onChange={(e) => setName(e.currentTarget.value)} />
+          <Select label={t('chat.language')} data={LANGUAGE_OPTIONS} value={lang} onChange={setLang} searchable allowDeselect={false} />
+        </Group>
+        <Textarea
+          placeholder={t('chat.codePlaceholder')}
+          value={code}
+          onChange={(e) => setCode(e.currentTarget.value)}
+          autosize
+          minRows={12}
+          maxRows={24}
+          data-autofocus
+          styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)', fontSize: 13 } }}
+          onKeyDown={(e) => {
+            // Tab inserts spaces instead of leaving the editor
+            if (e.key === 'Tab') {
+              e.preventDefault()
+              const el = e.currentTarget
+              const { selectionStart: s, selectionEnd: en } = el
+              const next = code.slice(0, s) + '    ' + code.slice(en)
+              setCode(next)
+              requestAnimationFrame(() => el.setSelectionRange(s + 4, s + 4))
+            }
+          }}
+        />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button leftSection={<IconSend size={16} />} disabled={!code.trim()} loading={busy} onClick={() => onSend(code, lang ?? 'plaintext', name)}>
+            {t('chat.send')}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  )
+}
+
+// ================================================================ new conversation
+
+function NewConversation({ opened, onClose, onCreated }: { opened: boolean; onClose: () => void; onCreated: (id: number) => void }) {
+  const { t } = useTranslation()
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const users = useUsers()
+  const [mode, setMode] = useState<'direct' | 'group'>('direct')
+  const [person, setPerson] = useState<string | null>(null)
+  const [title, setTitle] = useState('')
+  const [members, setMembers] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const options = useMemo(
+    () => (users.data ?? []).filter((u) => u.active && u.id !== user.id).map((u) => ({ value: String(u.id), label: `${u.full_name || u.username} (@${u.username})` })),
+    [users.data, user.id],
+  )
+  useEffect(() => {
+    if (opened) {
+      setPerson(null)
+      setTitle('')
+      setMembers([])
+    }
+  }, [opened])
+
+  const create = async () => {
+    setBusy(true)
+    try {
+      const c =
+        mode === 'direct'
+          ? await api<Conversation>('/chat/direct', { json: { user_id: Number(person) } })
+          : await api<Conversation>('/chat/groups', { json: { title, member_ids: members.map(Number) } })
+      qc.invalidateQueries({ queryKey: ['chat-conversations'] })
+      onClose()
+      onCreated(c.id)
+    } catch (e) {
+      notifications.show({ color: 'red', message: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal opened={opened} onClose={onClose} title={t('chat.new')}>
+      <Stack>
+        <SegmentedControl
+          value={mode}
+          onChange={(v) => setMode(v as 'direct' | 'group')}
+          data={[
+            { value: 'direct', label: t('chat.direct') },
+            { value: 'group', label: t('chat.group') },
+          ]}
+        />
+        {mode === 'direct' ? (
+          <Select label={t('chat.pickPerson')} data={options} value={person} onChange={setPerson} searchable data-autofocus />
+        ) : (
+          <>
+            <TextInput label={t('chat.groupName')} placeholder={t('chat.groupNamePlaceholder')} value={title} onChange={(e) => setTitle(e.currentTarget.value)} data-autofocus />
+            <MultiSelect label={t('chat.members')} data={options} value={members} onChange={setMembers} searchable />
+          </>
+        )}
+        <Button onClick={create} loading={busy} disabled={mode === 'direct' ? !person : !title.trim()}>
+          {mode === 'direct' ? t('chat.start') : t('chat.create')}
+        </Button>
+      </Stack>
+    </Modal>
+  )
+}

@@ -24,6 +24,10 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Manutenção preditiva**: sensores por equipamento (vácuo, temperatura, nível de hélio…) com
   limites de atenção/alarme, gráfico, alerta automático e **previsão de quando o limite será
   atingido** pela tendência das leituras
+- **Mensagens**: conversas diretas e grupos em tempo real, com Markdown + LaTeX, imagens (colar
+  print com Ctrl+V, arrastar e soltar), PDFs e qualquer arquivo; **código colorido** (Python, C/C++,
+  Fortran, Julia, MATLAB, LaTeX, inputs do QE/VASP…) com **comentários por linha**, copiar e
+  baixar; respostas, edição, silenciar; cópia por e-mail opcional (nunca / quando offline / sempre)
 - **Notificações** no app (sino) e por e-mail (SMTP)
 - **Link de agenda (iCal)** pessoal para Google Agenda, Outlook e celular — sem configuração
 - **Interface** em português e inglês, tema claro/escuro, funciona no celular
@@ -69,6 +73,8 @@ cp .env.example .env                # defina POSTGRES_PASSWORD
 docker compose up -d                # http://<servidor>:8642
 ```
 
+O chat usa WebSocket em `/api/chat/ws`: no proxy, encaminhe também o *upgrade* de conexão
+(no Nginx: `proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`).
 Na nuvem, coloque atrás de um proxy HTTPS (Caddy, Nginx, Traefik) e use
 `QUANTA_COOKIE_SECURE=true`. Recomenda-se criar o administrador pela linha de comando
 antes de expor o servidor:
@@ -121,6 +127,7 @@ Também aceita lotes: `{"readings": [{"value": 1.2, "at": "2026-12-07T10:00:00-0
 | `QUANTA_SMTP_SECURITY` | `starttls` | `starttls`, `ssl` (porta 465) ou `none` |
 | `QUANTA_SMTP_USER` / `QUANTA_SMTP_PASSWORD` | | no Gmail, use uma *senha de app* |
 | `QUANTA_SMTP_FROM` | | remetente, ex.: `Quanta LMM <lmm@universidade.br>` |
+| `QUANTA_MAX_UPLOAD_MB` | `200` | tamanho máximo de cada arquivo enviado no chat |
 
 ## Estrutura
 
@@ -132,6 +139,7 @@ src/quanta/
   equipment/    equipamentos, reservas, aprovação, tempo de máquina, feed iCal
   federation/   conexão entre servidores: convites, assinatura, fila de envio
   maintenance/  planos preventivos, calibrações, chamados, sensores e previsão
+  chat/         conversas, mensagens, arquivos, comentários em código, tempo real (WebSocket)
   migrations/   migrações do banco (Alembic)
 frontend/       interface React + TypeScript + Mantine
 tests/          testes da API (pytest)
@@ -150,3 +158,10 @@ Nova migração após mudar modelos:
 QUANTA_DATABASE_URL=sqlite:///./dev.sqlite3 uv run alembic -c alembic.ini upgrade head
 QUANTA_DATABASE_URL=sqlite:///./dev.sqlite3 uv run alembic -c alembic.ini revision --autogenerate -m "descrição"
 ```
+
+## Licença
+
+Quanta é software livre sob a [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+Você pode usar, estudar, modificar e redistribuir. Se oferecer uma versão modificada para
+outras pessoas pela rede (por exemplo, hospedando para outros laboratórios), precisa
+disponibilizar o código-fonte dessas modificações sob a mesma licença.

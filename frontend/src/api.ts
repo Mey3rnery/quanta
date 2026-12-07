@@ -405,3 +405,63 @@ export interface MaintOverview {
   sensors: (Sensor & { equipment: EqRef })[]
   counts: { overdue: number; due_soon: number; open_tickets: number; sensor_alerts: number }
 }
+
+// ---------------------------------------------------------------- chat
+
+export interface ChatPerson {
+  id: number
+  username: string
+  name: string
+  online: boolean
+}
+
+export interface ChatAttachment {
+  id: number
+  filename: string
+  size: number
+  media_type: string
+  sha256: string
+}
+
+export interface LineComment {
+  id: number
+  attachment_id: number | null
+  line: number
+  author: ChatPerson | null
+  body: string
+  created_at: string
+}
+
+export interface ChatMessage {
+  id: number
+  conversation_id: number
+  author: ChatPerson | null
+  kind: 'text' | 'code' | 'system'
+  body: string
+  html: string
+  code_language: string
+  code_filename: string
+  reply_to: { id: number; author: string; excerpt: string } | null
+  created_at: string
+  edited_at: string | null
+  deleted: boolean
+  attachments: ChatAttachment[]
+  comments: LineComment[]
+}
+
+export interface Conversation {
+  id: number
+  kind: 'direct' | 'group'
+  title: string
+  description: string
+  members: (ChatPerson & { role: 'owner' | 'member' })[]
+  last_message_at: string
+  last_message: string
+  unread: number
+  muted: boolean
+  my_role: 'owner' | 'member'
+}
+
+export type ChatEvent =
+  | { type: 'message' | 'message_updated'; conversation_id: number; message: ChatMessage }
+  | { type: 'read' | 'conversation'; conversation_id: number }

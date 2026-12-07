@@ -26,6 +26,7 @@ class Settings:
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_security: str = "starttls"  # starttls | ssl | none
+    max_upload_mb: int = 200
 
     @property
     def email_enabled(self) -> bool:
@@ -66,4 +67,5 @@ def load_settings(data_dir: str | Path | None = None, database_url: str | None =
         smtp_password=os.environ.get("QUANTA_SMTP_PASSWORD", ""),
         smtp_from=os.environ.get("QUANTA_SMTP_FROM", ""),
         smtp_security=os.environ.get("QUANTA_SMTP_SECURITY", "starttls"),
+        max_upload_mb=int(os.environ.get("QUANTA_MAX_UPLOAD_MB", "200")),
     )

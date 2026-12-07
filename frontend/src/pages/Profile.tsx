@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { api, type Locale, type User } from '../api'
 import { useAuth } from '../auth'
 import CalendarLinkCard from '../components/CalendarLinkCard'
+import ChatEmailCard from '../components/ChatEmailCard'
 
 export default function Profile() {
   const { t } = useTranslation()
@@ -72,6 +73,8 @@ export default function Profile() {
       </Paper>
 
       <CalendarLinkCard />
+
+      <ChatEmailCard />
 
       <Paper withBorder p="lg">
         <form

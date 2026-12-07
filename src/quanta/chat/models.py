@@ -1,0 +1,113 @@
+"""Messaging: direct conversations and groups, with files, code and line comments."""
+
+from datetime import datetime
+
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from ..core.models import User
+from ..db import Base, utcnow
+
+CONVERSATION_KINDS = ("direct", "group")
+MESSAGE_KINDS = ("text", "code", "system")
+EMAIL_MODES = ("never", "offline", "always")
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(200), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    # "a:b" with a<b for direct conversations, so each pair has only one
+    direct_key: Mapped[str | None] = mapped_column(String(40), unique=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    last_message_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+    members: Mapped[list["ConversationMember"]] = relationship(
+        back_populates="conversation", cascade="all, delete-orphan"
+    )
+
+
+class ConversationMember(Base):
+    __tablename__ = "conversation_members"
+    __table_args__ = (UniqueConstraint("conversation_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(16), default="member")  # owner | member
+    joined_at: Mapped[datetime] = mapped_column(default=utcnow)
+    last_read_id: Mapped[int] = mapped_column(Integer, default=0)
+    muted: Mapped[bool] = mapped_column(default=False)
+    last_emailed_at: Mapped[datetime | None]
+
+    conversation: Mapped[Conversation] = relationship(back_populates="members")
+    user: Mapped[User] = relationship()
+
+
+class ChatSettings(Base):
+    """Per-user: when to also get chat messages by e-mail."""
+
+    __tablename__ = "chat_settings"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    email_mode: Mapped[str] = mapped_column(String(16), default="offline")
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(16), default="text")
+    body: Mapped[str] = mapped_column(Text, default="")  # Markdown + LaTeX, or the code itself
+    code_language: Mapped[str] = mapped_column(String(40), default="")
+    code_filename: Mapped[str] = mapped_column(String(255), default="")
+    reply_to_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    edited_at: Mapped[datetime | None]
+    deleted_at: Mapped[datetime | None]
+
+    author: Mapped[User | None] = relationship()
+    attachments: Mapped[list["MessageAttachment"]] = relationship(
+        back_populates="message", order_by="MessageAttachment.id", cascade="all, delete-orphan"
+    )
+    comments: Mapped[list["LineComment"]] = relationship(
+        back_populates="message", order_by="LineComment.id", cascade="all, delete-orphan"
+    )
+
+
+class MessageAttachment(Base):
+    """File shared in a message, stored content-addressed (same store as notebook attachments)."""
+
+    __tablename__ = "message_attachments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    sha256: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer)
+    media_type: Mapped[str] = mapped_column(String(100))
+
+    message: Mapped[Message] = relationship(back_populates="attachments")
+
+
+class LineComment(Base):
+    """Comment on a line of code — in a code message or in a shared text/code file."""
+
+    __tablename__ = "line_comments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    attachment_id: Mapped[int | None] = mapped_column(ForeignKey("message_attachments.id", ondelete="CASCADE"))
+    line: Mapped[int] = mapped_column(Integer)  # 1-based
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    message: Mapped[Message] = relationship(back_populates="comments")
+    author: Mapped[User | None] = relationship()

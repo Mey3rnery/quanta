@@ -15,6 +15,8 @@ from .equipment.ical import router as ical_router
 from .federation.api import peer_router
 from .federation.api import router as federation_router
 from .federation.service import start_outbox_worker
+from .chat.api import router as chat_router
+from .chat.hub import Hub
 from .maintenance.api import ingest_router
 from .maintenance.api import router as maintenance_router
 from .maintenance.service import start_maintenance_worker
@@ -52,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Quanta", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.sessionmaker = make_sessionmaker(engine)
+    app.state.chat_hub = Hub()
     app.include_router(core_router)
     app.include_router(notebook_router)
     app.include_router(labs_router)
@@ -61,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(peer_router)
     app.include_router(maintenance_router)
     app.include_router(ingest_router)
+    app.include_router(chat_router)
 
     @app.get("/api/health", include_in_schema=False)
     def health():

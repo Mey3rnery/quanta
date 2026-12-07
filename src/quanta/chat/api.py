@@ -1,0 +1,710 @@
+import asyncio
+import json
+import logging
+from datetime import datetime, timedelta
+from typing import Literal
+
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..config import Settings
+from ..core.deps import COOKIE, current_user, get_db, get_settings
+from ..core.models import User
+from ..core.notify import send_email
+from ..core.security import user_for_token
+from ..db import utcnow
+from ..notebook import storage
+from ..notebook.render import render_markdown
+from .models import ChatSettings, Conversation, ConversationMember, LineComment, Message, MessageAttachment
+
+log = logging.getLogger("uvicorn.error")
+router = APIRouter(prefix="/api/chat")
+authed = [Depends(current_user)]
+
+EMAIL_COOLDOWN = timedelta(minutes=10)
+TEXT_PREVIEW_LIMIT = 1_000_000  # bytes of a shared file shown as code
+MAX_FILES = 20
+
+
+# ---------------------------------------------------------------- schemas
+
+
+class Person(BaseModel):
+    id: int
+    username: str
+    name: str
+    online: bool = False
+
+
+class AttachmentOut(BaseModel):
+    id: int
+    filename: str
+    size: int
+    media_type: str
+    sha256: str
+
+
+class CommentOut(BaseModel):
+    id: int
+    attachment_id: int | None
+    line: int
+    author: Person | None
+    body: str
+    created_at: datetime
+
+
+class MessageOut(BaseModel):
+    id: int
+    conversation_id: int
+    author: Person | None
+    kind: str
+    body: str
+    html: str
+    code_language: str
+    code_filename: str
+    reply_to: dict | None
+    created_at: datetime
+    edited_at: datetime | None
+    deleted: bool
+    attachments: list[AttachmentOut]
+    comments: list[CommentOut]
+
+
+class MemberOut(Person):
+    role: str
+
+
+class ConversationOut(BaseModel):
+    id: int
+    kind: str
+    title: str
+    description: str
+    members: list[MemberOut]
+    last_message_at: datetime
+    last_message: str
+    unread: int
+    muted: bool
+    my_role: str
+
+
+class DirectIn(BaseModel):
+    user_id: int
+
+
+class GroupIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = ""
+    member_ids: list[int] = []
+
+
+class GroupUpdate(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    description: str | None = None
+
+
+class MembersIn(BaseModel):
+    user_ids: list[int]
+
+
+class MeIn(BaseModel):
+    muted: bool
+
+
+class EditIn(BaseModel):
+    body: str = Field(max_length=200_000)
+
+
+class ReadIn(BaseModel):
+    message_id: int
+
+
+class LineCommentIn(BaseModel):
+    line: int = Field(ge=1)
+    body: str = Field(min_length=1, max_length=10_000)
+    attachment_id: int | None = None
+
+
+class SettingsIn(BaseModel):
+    email_mode: Literal["never", "offline", "always"]
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def hub(request_or_ws):
+    return request_or_ws.app.state.chat_hub
+
+
+def _person(u: User | None, h=None) -> Person | None:
+    if u is None:
+        return None
+    return Person(id=u.id, username=u.username, name=u.display_name, online=bool(h and h.online(u.id)))
+
+
+def _member_or_404(db: Session, conv_id: int, user: User) -> ConversationMember:
+    m = db.scalar(
+        select(ConversationMember).where(
+            ConversationMember.conversation_id == conv_id, ConversationMember.user_id == user.id
+        )
+    )
+    if m is None:
+        raise HTTPException(404, "conversation not found")
+    return m
+
+
+def _message_out(m: Message, h=None, replies: dict[int, dict] | None = None) -> MessageOut:
+    deleted = m.deleted_at is not None
+    reply = (replies or {}).get(m.reply_to_id) if m.reply_to_id else None
+    return MessageOut(
+        id=m.id,
+        conversation_id=m.conversation_id,
+        author=_person(m.author, h),
+        kind=m.kind,
+        body="" if deleted else m.body,
+        html="" if deleted or m.kind != "text" else render_markdown(m.body),
+        code_language=m.code_language,
+        code_filename=m.code_filename,
+        reply_to=reply,
+        created_at=m.created_at,
+        edited_at=m.edited_at,
+        deleted=deleted,
+        attachments=[] if deleted else [
+            AttachmentOut(id=a.id, filename=a.filename, size=a.size, media_type=a.media_type, sha256=a.sha256)
+            for a in m.attachments
+        ],
+        comments=[] if deleted else [
+            CommentOut(id=c.id, attachment_id=c.attachment_id, line=c.line, author=_person(c.author),
+                       body=c.body, created_at=c.created_at)
+            for c in m.comments
+        ],
+    )
+
+
+def _reply_map(db: Session, msgs: list[Message]) -> dict[int, dict]:
+    """Short excerpt of each message being replied to."""
+    ids = {m.reply_to_id for m in msgs if m.reply_to_id}
+    if not ids:
+        return {}
+    return {
+        p.id: {
+            "id": p.id,
+            "author": p.author.display_name if p.author else "",
+            "excerpt": "" if p.deleted_at else (p.code_filename or p.body)[:140],
+        }
+        for p in db.scalars(select(Message).where(Message.id.in_(ids)))
+    }
+
+
+def _preview(m: Message | None) -> str:
+    if m is None:
+        return ""
+    if m.deleted_at:
+        return "…"
+    if m.kind == "code":
+        return f"</> {m.code_filename or m.code_language or 'code'}"
+    if m.kind == "system":
+        return ""
+    text = " ".join(m.body.split())[:120]
+    if not text and m.attachments:
+        return "📎 " + ", ".join(a.filename for a in m.attachments)[:120]
+    return text
+
+
+def _conv_out(db: Session, c: Conversation, me: User, h=None) -> ConversationOut:
+    mine = next(m for m in c.members if m.user_id == me.id)
+    last = db.scalar(
+        select(Message).where(Message.conversation_id == c.id, Message.kind != "system")
+        .order_by(Message.id.desc()).limit(1)
+    )
+    unread = db.scalar(
+        select(func.count()).select_from(Message).where(
+            Message.conversation_id == c.id, Message.id > mine.last_read_id,
+            Message.author_id != me.id, Message.kind != "system", Message.deleted_at.is_(None),
+        )
+    )
+    title = c.title
+    if c.kind == "direct":
+        other = next((m.user for m in c.members if m.user_id != me.id), me)
+        title = other.display_name
+    return ConversationOut(
+        id=c.id, kind=c.kind, title=title, description=c.description,
+        members=[MemberOut(**_person(m.user, h).model_dump(), role=m.role) for m in c.members],
+        last_message_at=c.last_message_at, last_message=_preview(last), unread=unread,
+        muted=mine.muted, my_role=mine.role,
+    )
+
+
+def _member_ids(c: Conversation) -> list[int]:
+    return [m.user_id for m in c.members]
+
+
+def _system(db: Session, c: Conversation, actor: User, event: str, **params) -> Message:
+    m = Message(conversation_id=c.id, author_id=actor.id, kind="system",
+                body=json.dumps({"event": event, **params}, ensure_ascii=False))
+    db.add(m)
+    return m
+
+
+def _publish_message(request: Request, db: Session, c: Conversation, m: Message, event: str = "message") -> None:
+    h = hub(request)
+    out = _message_out(m, h, _reply_map(db, [m]))
+    h.publish(_member_ids(c), {"type": event, "conversation_id": c.id, "message": out.model_dump(mode="json")})
+
+
+def _check_users(db: Session, ids: list[int]) -> list[User]:
+    users = db.scalars(select(User).where(User.id.in_(ids), User.peer_id.is_(None), User.active.is_(True))).all()
+    if len(users) != len(set(ids)):
+        raise HTTPException(404, "user not found")
+    return list(users)
+
+
+# ---------------------------------------------------------------- e-mail for people not in the app
+
+
+def email_new_message(factory, settings: Settings, hub_, message_id: int) -> int:
+    """E-mail other members according to their preference (never / offline / always)."""
+    if not settings.email_enabled:
+        return 0
+    sent = 0
+    with factory() as db:
+        m = db.get(Message, message_id)
+        if m is None or m.kind == "system":
+            return 0
+        conv = db.get(Conversation, m.conversation_id)
+        modes = {s.user_id: s.email_mode for s in db.scalars(select(ChatSettings))}
+        author = m.author.display_name if m.author else "?"
+        where = conv.title if conv.kind == "group" else author
+        for mem in conv.members:
+            u = mem.user
+            mode = modes.get(u.id, "offline")
+            if u.id == m.author_id or not u.email or mem.muted or mode == "never":
+                continue
+            if mode == "offline" and hub_.online(u.id):
+                continue
+            if mem.last_emailed_at and utcnow() - mem.last_emailed_at < EMAIL_COOLDOWN:
+                continue  # don't flood the inbox in a busy conversation
+            text = m.body if m.kind == "text" else f"[código: {m.code_filename or m.code_language}]"
+            files = "".join(f"\n📎 {a.filename}" for a in m.attachments)
+            body = (f"{author} escreveu em \"{where}\":\n\n{text[:4000]}{files}\n\n"
+                    f"Responda no Quanta: {settings.public_url}/chat/{conv.id}\n\n— Quanta")
+            try:
+                send_email(settings, u.email, f"Quanta: mensagem de {author}", body)
+                mem.last_emailed_at = utcnow()
+                sent += 1
+            except Exception as e:
+                log.warning("chat e-mail to %s failed: %s", u.email, e)
+        db.commit()
+    return sent
+
+
+# ---------------------------------------------------------------- conversations
+
+
+@router.get("/conversations", response_model=list[ConversationOut], dependencies=authed)
+def list_conversations(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    convs = db.scalars(
+        select(Conversation).join(ConversationMember)
+        .where(ConversationMember.user_id == user.id)
+        .order_by(Conversation.last_message_at.desc())
+    ).all()
+    h = hub(request)
+    return [_conv_out(db, c, user, h) for c in convs]
+
+
+@router.get("/unread", dependencies=authed)
+def unread_total(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(func.count()).select_from(Message)
+        .join(ConversationMember, ConversationMember.conversation_id == Message.conversation_id)
+        .where(
+            ConversationMember.user_id == user.id, ConversationMember.muted.is_(False),
+            Message.id > ConversationMember.last_read_id, Message.author_id != user.id,
+            Message.kind != "system", Message.deleted_at.is_(None),
+        )
+    ).scalar()
+    return {"count": rows}
+
+
+@router.post("/direct", response_model=ConversationOut, dependencies=authed)
+def open_direct(data: DirectIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Get or create the one-to-one conversation with another person."""
+    if data.user_id == user.id:
+        raise HTTPException(422, "pick someone else")
+    other = _check_users(db, [data.user_id])[0]
+    key = f"{min(user.id, other.id)}:{max(user.id, other.id)}"
+    c = db.scalar(select(Conversation).where(Conversation.direct_key == key))
+    if c is None:
+        c = Conversation(kind="direct", direct_key=key, created_by_id=user.id)
+        c.members = [ConversationMember(user_id=user.id, role="member"),
+                     ConversationMember(user_id=other.id, role="member")]
+        db.add(c)
+        db.commit()
+        db.refresh(c)
+    return _conv_out(db, c, user, hub(request))
+
+
+@router.post("/groups", response_model=ConversationOut, status_code=201, dependencies=authed)
+def create_group(data: GroupIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    others = _check_users(db, [i for i in set(data.member_ids) if i != user.id])
+    c = Conversation(kind="group", title=data.title, description=data.description, created_by_id=user.id)
+    c.members = [ConversationMember(user_id=user.id, role="owner")] + [
+        ConversationMember(user_id=u.id) for u in others
+    ]
+    db.add(c)
+    db.flush()
+    _system(db, c, user, "created", title=c.title)
+    db.commit()
+    db.refresh(c)
+    hub(request).publish(_member_ids(c), {"type": "conversation", "conversation_id": c.id})
+    return _conv_out(db, c, user, hub(request))
+
+
+@router.get("/conversations/{conv_id}", response_model=ConversationOut, dependencies=authed)
+def get_conversation(conv_id: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = _member_or_404(db, conv_id, user)
+    return _conv_out(db, m.conversation, user, hub(request))
+
+
+@router.patch("/conversations/{conv_id}", response_model=ConversationOut, dependencies=authed)
+def update_group(conv_id: int, data: GroupUpdate, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = _member_or_404(db, conv_id, user)
+    c = m.conversation
+    if c.kind != "group" or m.role != "owner":
+        raise HTTPException(403, "only the group owner can edit it")
+    if data.title is not None and data.title != c.title:
+        _system(db, c, user, "renamed", title=data.title)
+        c.title = data.title
+    if data.description is not None:
+        c.description = data.description
+    db.commit()
+    hub(request).publish(_member_ids(c), {"type": "conversation", "conversation_id": c.id})
+    return _conv_out(db, c, user, hub(request))
+
+
+@router.post("/conversations/{conv_id}/members", response_model=ConversationOut, dependencies=authed)
+def add_members(conv_id: int, data: MembersIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = _member_or_404(db, conv_id, user)
+    c = m.conversation
+    if c.kind != "group" or m.role != "owner":
+        raise HTTPException(403, "only the group owner can add people")
+    present = set(_member_ids(c))
+    for u in _check_users(db, [i for i in set(data.user_ids) if i not in present]):
+        c.members.append(ConversationMember(user_id=u.id))
+        _system(db, c, user, "added", name=u.display_name)
+    db.commit()
+    db.refresh(c)
+    hub(request).publish(_member_ids(c), {"type": "conversation", "conversation_id": c.id})
+    return _conv_out(db, c, user, hub(request))
+
+
+@router.delete("/conversations/{conv_id}/members/{user_id}", status_code=204, dependencies=authed)
+def remove_member(conv_id: int, user_id: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Owner removes someone, or anyone leaves (user_id = own id)."""
+    m = _member_or_404(db, conv_id, user)
+    c = m.conversation
+    if c.kind != "group":
+        raise HTTPException(422, "direct conversations have no members to remove")
+    if user_id != user.id and m.role != "owner":
+        raise HTTPException(403, "only the group owner can remove people")
+    target = next((x for x in c.members if x.user_id == user_id), None)
+    if target is None:
+        raise HTTPException(404, "not a member")
+    before = _member_ids(c)
+    _system(db, c, user, "left" if user_id == user.id else "removed", name=target.user.display_name)
+    c.members.remove(target)
+    if target.role == "owner" and c.members and not any(x.role == "owner" for x in c.members):
+        min(c.members, key=lambda x: x.joined_at).role = "owner"  # group keeps an owner
+    db.commit()
+    hub(request).publish(before, {"type": "conversation", "conversation_id": c.id})
+
+
+@router.patch("/conversations/{conv_id}/me", response_model=ConversationOut, dependencies=authed)
+def my_settings(conv_id: int, data: MeIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = _member_or_404(db, conv_id, user)
+    m.muted = data.muted
+    db.commit()
+    return _conv_out(db, m.conversation, user, hub(request))
+
+
+# ---------------------------------------------------------------- messages
+
+
+@router.get("/conversations/{conv_id}/messages", response_model=list[MessageOut], dependencies=authed)
+def list_messages(
+    conv_id: int,
+    request: Request,
+    before: int | None = None,
+    limit: int = 50,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    _member_or_404(db, conv_id, user)
+    stmt = select(Message).where(Message.conversation_id == conv_id)
+    if before:
+        stmt = stmt.where(Message.id < before)
+    rows = db.scalars(stmt.order_by(Message.id.desc()).limit(min(max(limit, 1), 200))).all()
+    msgs = list(reversed(rows))
+    h, replies = hub(request), _reply_map(db, msgs)
+    return [_message_out(m, h, replies) for m in msgs]
+
+
+@router.post("/conversations/{conv_id}/messages", response_model=MessageOut, status_code=201, dependencies=authed)
+def send_message(
+    conv_id: int,
+    request: Request,
+    background: BackgroundTasks,
+    body: str = Form(""),
+    kind: Literal["text", "code"] = Form("text"),
+    code_language: str = Form("", max_length=40),
+    code_filename: str = Form("", max_length=255),
+    reply_to_id: int | None = Form(None),
+    files: list[UploadFile] = File(default_factory=list),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    """Text (Markdown + LaTeX), a code snippet, and/or files (images, PDFs, data, code)."""
+    m = _member_or_404(db, conv_id, user)
+    c = m.conversation
+    if len(body) > 200_000:
+        raise HTTPException(413, "message too long")
+    if not body.strip() and not files:
+        raise HTTPException(422, "empty message")
+    if kind == "code" and not body.strip():
+        raise HTTPException(422, "code is empty")
+    if len(files) > MAX_FILES:
+        raise HTTPException(413, f"at most {MAX_FILES} files per message")
+    limit = settings.max_upload_mb * 1024 * 1024
+    for f in files:
+        if f.size is not None and f.size > limit:
+            raise HTTPException(413, f"{f.filename}: larger than {settings.max_upload_mb} MB")
+    if reply_to_id is not None:
+        parent = db.get(Message, reply_to_id)
+        if parent is None or parent.conversation_id != c.id:
+            raise HTTPException(422, "reply_to_id is not in this conversation")
+
+    msg = Message(conversation_id=c.id, author_id=user.id, kind=kind, body=body,
+                  code_language=code_language if kind == "code" else "",
+                  code_filename=code_filename if kind == "code" else "", reply_to_id=reply_to_id)
+    for f in files:
+        sha, size = storage.store(settings.attachments_dir, f.file)
+        if size > limit:  # size unknown up-front (chunked upload)
+            raise HTTPException(413, f"{f.filename}: larger than {settings.max_upload_mb} MB")
+        name = (f.filename or "file").replace("\\", "/").rsplit("/", 1)[-1][:255]
+        msg.attachments.append(MessageAttachment(filename=name, sha256=sha, size=size,
+                                                 media_type=f.content_type or "application/octet-stream"))
+    db.add(msg)
+    c.last_message_at = utcnow()
+    db.flush()
+    m.last_read_id = msg.id  # my own message is read
+    db.commit()
+    db.refresh(msg)
+    _publish_message(request, db, c, msg)
+    background.add_task(email_new_message, request.app.state.sessionmaker, settings, hub(request), msg.id)
+    return _message_out(msg, hub(request), _reply_map(db, [msg]))
+
+
+def _own_message(db: Session, message_id: int, user: User) -> Message:
+    msg = db.get(Message, message_id)
+    if msg is None:
+        raise HTTPException(404, "message not found")
+    _member_or_404(db, msg.conversation_id, user)
+    if msg.author_id != user.id or msg.kind == "system":
+        raise HTTPException(403, "you can only change your own messages")
+    if msg.deleted_at:
+        raise HTTPException(409, "message was deleted")
+    return msg
+
+
+@router.patch("/messages/{message_id}", response_model=MessageOut, dependencies=authed)
+def edit_message(message_id: int, data: EditIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    msg = _own_message(db, message_id, user)
+    if not data.body.strip() and not msg.attachments:
+        raise HTTPException(422, "empty message")
+    msg.body, msg.edited_at = data.body, utcnow()
+    db.commit()
+    c = db.get(Conversation, msg.conversation_id)
+    _publish_message(request, db, c, msg, "message_updated")
+    return _message_out(msg, hub(request))
+
+
+@router.delete("/messages/{message_id}", status_code=204, dependencies=authed)
+def delete_message(message_id: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    msg = _own_message(db, message_id, user)
+    msg.deleted_at = utcnow()
+    db.commit()
+    _publish_message(request, db, db.get(Conversation, msg.conversation_id), msg, "message_updated")
+
+
+@router.post("/conversations/{conv_id}/read", status_code=204, dependencies=authed)
+def mark_read(conv_id: int, data: ReadIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = _member_or_404(db, conv_id, user)
+    if data.message_id > m.last_read_id:
+        m.last_read_id = data.message_id
+        db.commit()
+        hub(request).publish([user.id], {"type": "read", "conversation_id": conv_id})
+
+
+@router.post("/messages/{message_id}/comments", response_model=MessageOut, status_code=201, dependencies=authed)
+def comment_line(message_id: int, data: LineCommentIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Comment a line of a code message, or of a shared text/code file (attachment_id)."""
+    msg = db.get(Message, message_id)
+    if msg is None:
+        raise HTTPException(404, "message not found")
+    _member_or_404(db, msg.conversation_id, user)
+    if msg.deleted_at:
+        raise HTTPException(409, "message was deleted")
+    if data.attachment_id is None:
+        if msg.kind != "code":
+            raise HTTPException(422, "only code can be commented line by line")
+        if data.line > msg.body.count("\n") + 1:
+            raise HTTPException(422, "line out of range")
+    elif not any(a.id == data.attachment_id for a in msg.attachments):
+        raise HTTPException(422, "attachment is not in this message")
+    msg.comments.append(LineComment(attachment_id=data.attachment_id, line=data.line, author_id=user.id, body=data.body))
+    db.commit()
+    db.refresh(msg)
+    _publish_message(request, db, db.get(Conversation, msg.conversation_id), msg, "message_updated")
+    return _message_out(msg, hub(request))
+
+
+@router.delete("/comments/{comment_id}", status_code=204, dependencies=authed)
+def delete_comment(comment_id: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    cm = db.get(LineComment, comment_id)
+    if cm is None:
+        raise HTTPException(404, "comment not found")
+    if cm.author_id != user.id:
+        raise HTTPException(403, "you can only delete your own comments")
+    msg = cm.message
+    db.delete(cm)
+    db.commit()
+    db.refresh(msg)
+    _publish_message(request, db, db.get(Conversation, msg.conversation_id), msg, "message_updated")
+
+
+# ---------------------------------------------------------------- files
+
+
+def _attachment(db: Session, att_id: int, user: User) -> MessageAttachment:
+    a = db.get(MessageAttachment, att_id)
+    if a is None or a.message.deleted_at:
+        raise HTTPException(404, "file not found")
+    _member_or_404(db, a.message.conversation_id, user)
+    return a
+
+
+SAFE_INLINE = ("image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain")
+
+
+@router.get("/attachments/{att_id}", dependencies=authed)
+def download_attachment(
+    att_id: int, inline: bool = False, user: User = Depends(current_user),
+    db: Session = Depends(get_db), settings: Settings = Depends(get_settings),
+):
+    a = _attachment(db, att_id, user)
+    path = storage.path_for(settings.attachments_dir, a.sha256)
+    if not path.exists():
+        raise HTTPException(410, "file is missing from storage")
+    # only render known-safe types in the browser (an uploaded .html/.svg could run scripts)
+    show = inline and a.media_type in SAFE_INLINE
+    return FileResponse(
+        path, media_type=a.media_type if show else "application/octet-stream",
+        filename=a.filename, content_disposition_type="inline" if show else "attachment",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/attachments/{att_id}/text", dependencies=authed)
+def attachment_text(att_id: int, user: User = Depends(current_user), db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+    """Contents of a text/code file, to show it highlighted and comment on lines."""
+    a = _attachment(db, att_id, user)
+    path = storage.path_for(settings.attachments_dir, a.sha256)
+    raw = path.read_bytes()[:TEXT_PREVIEW_LIMIT]
+    if b"\x00" in raw[:8192]:
+        raise HTTPException(415, "not a text file")
+    for enc in ("utf-8", "latin-1"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    return {"text": text, "truncated": a.size > TEXT_PREVIEW_LIMIT}
+
+
+EXT = {"python": "py", "c": "c", "cpp": "cpp", "fortran": "f90", "julia": "jl", "matlab": "m", "latex": "tex",
+       "bash": "sh", "javascript": "js", "typescript": "ts", "rust": "rs", "go": "go", "r": "R", "java": "java",
+       "json": "json", "yaml": "yaml", "ini": "ini", "plaintext": "txt", "makefile": "mk", "cmake": "cmake"}
+
+
+@router.get("/messages/{message_id}/download", dependencies=authed)
+def download_code(message_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    msg = db.get(Message, message_id)
+    if msg is None or msg.kind != "code" or msg.deleted_at:
+        raise HTTPException(404, "code not found")
+    _member_or_404(db, msg.conversation_id, user)
+    name = msg.code_filename or f"codigo-{msg.id}.{EXT.get(msg.code_language, 'txt')}"
+    return Response(msg.body.encode(), media_type="application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+# ---------------------------------------------------------------- settings
+
+
+@router.get("/settings", dependencies=authed)
+def get_chat_settings(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    s = db.get(ChatSettings, user.id)
+    return {"email_mode": s.email_mode if s else "offline"}
+
+
+@router.put("/settings", dependencies=authed)
+def put_chat_settings(data: SettingsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    s = db.get(ChatSettings, user.id) or ChatSettings(user_id=user.id)
+    s.email_mode = data.email_mode
+    db.merge(s)
+    db.commit()
+    return {"email_mode": s.email_mode}
+
+
+# ---------------------------------------------------------------- real time
+
+
+@router.websocket("/ws")
+async def chat_socket(ws: WebSocket):
+    """Pushes chat events to the browser. Authenticated by the session cookie."""
+    token = ws.cookies.get(COOKIE)
+    with ws.app.state.sessionmaker() as db:
+        user = user_for_token(db, token) if token else None
+        user_id = user.id if user else None
+    if user_id is None:
+        await ws.close(code=4401)
+        return
+    await ws.accept()
+    h = ws.app.state.chat_hub
+    q = h.connect(user_id)
+    async def pump():
+        while True:
+            await ws.send_json(await q.get())
+
+    sender = asyncio.create_task(pump())
+    try:
+        while True:  # we only listen for close / pings from the client
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        sender.cancel()
+        h.disconnect(user_id, q)

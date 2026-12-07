@@ -77,6 +77,48 @@ def at(days: int, hour: int) -> str:
     return d.isoformat()
 
 
+def tiny_png(w: int = 240, h: int = 160) -> bytes:
+    """A small diffraction-like image, made without extra libraries."""
+    import struct
+    import zlib
+
+    rows = []
+    for y in range(h):
+        row = bytearray([0])
+        for x in range(w):
+            r = ((x - w / 2) ** 2 + (y - h / 2) ** 2) ** 0.5
+            v = int(255 * (0.5 + 0.5 * __import__("math").cos(r / 6)) * max(0.0, 1 - r / (w / 1.6)))
+            row += bytes((v // 3, v // 2, v))
+        rows.append(bytes(row))
+    raw = zlib.compress(b"".join(rows), 9)
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b"")
+
+
+def tiny_pdf(title: str, lines: list[str]) -> bytes:
+    """One-page PDF with some text (no extra libraries)."""
+    text = "BT /F1 18 Tf 60 760 Td (" + title + ") Tj ET\n" + "".join(
+        f"BT /F1 11 Tf 60 {730 - 18 * i} Td ({ln}) Tj ET\n" for i, ln in enumerate(lines))
+    objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(text)} >>\nstream\n{text}endstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = "%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out.encode("latin-1")))
+        out += f"{i} 0 obj\n{o}\nendobj\n"
+    xref = len(out.encode("latin-1"))
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n" + "".join(f"{o:010d} 00000 n \n" for o in offsets)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    return out.encode("latin-1")
+
+
 def seed() -> None:
     # ---------------- server A: Física – UFX
     a = client(A)
@@ -140,6 +182,34 @@ def seed() -> None:
         r = httpx.post(A + "/api/sensors/ingest", json={"readings": pts}, headers={"Authorization": f"Bearer {ch['token']}"})
         ok(r)
     assert math.isfinite(vac_pts[-1]["value"])
+
+    # ---------------- chat on server A
+    carla = client(A, "carla")
+    grp = ok(carla.post("/chat/groups", json={
+        "title": "Grupo LMM", "member_ids": [ids["marcos"], ids["joao"]]}))
+    def say(c, body="", **form):
+        files = form.pop("files", None)
+        return ok(c.post(f"/chat/conversations/{grp['id']}/messages", data={"body": body, **form}, files=files))
+    say(carla, "Bom dia! Reunião de grupo **quinta às 10h**. Tragam os resultados de XRD e de $M(T)$.")
+    say(joao, "Saiu o difratograma da LMM-042 :)", files=[("files", ("difratograma-LMM042.png", tiny_png(), "image/png"))])
+    code = ("import numpy as np\nfrom scipy.optimize import curve_fit\n\n"
+            "def curie_weiss(T, C, theta):\n    return C / (T - theta)\n\n"
+            "T, chi = np.loadtxt('MT_ZFC.dat', unpack=True)\n"
+            "p, cov = curve_fit(curie_weiss, T, chi, p0=[1.0, 10.0])\n"
+            "print(f'theta = {p[1]:.1f} K')\n")
+    m = say(joao, code, kind="code", code_language="python", code_filename="ajuste_curie_weiss.py")
+    ok(marcos.post(f"/chat/messages/{m['id']}/comments", json={
+        "line": 9, "body": "Ajuste só acima de ~100 K: perto de T_C a lei de Curie-Weiss não vale."}))
+    qe = ("&control\n  calculation = 'scf'\n  prefix = 'fe3o4'\n/\n&system\n  ibrav = 2, celldm(1) = 15.86\n"
+          "  nat = 14, ntyp = 3\n  ecutwfc = 40, ecutrho = 320\n  nspin = 2\n/\n&electrons\n  conv_thr = 1e-8\n/\n")
+    m = say(carla, "Input do cálculo DFT para comparar com a medida:", files=[
+        ("files", ("fe3o4.scf.in", qe.encode(), "application/octet-stream")),
+        ("files", ("rascunho-artigo.pdf", tiny_pdf("Rascunho - Fe3O4 filmes finos", [
+            "1. Introducao", "2. Metodos: XRD, SQUID-VSM, DFT+U", "3. Resultados"]), "application/pdf"))])
+    att = next(a for a in m["attachments"] if a["filename"].endswith(".in"))
+    ok(joao.post(f"/chat/messages/{m['id']}/comments", json={
+        "line": 8, "body": "ecutwfc = 40 Ry está convergido? Testei 60 e mudou 2 meV/átomo.", "attachment_id": att["id"]}))
+    say(marcos, "Lembrete: o goniômetro está com manutenção vencida, vou fazer amanhã cedo.")
 
     # ---------------- server B: Óptica Quântica – UFY
     b = client(B)

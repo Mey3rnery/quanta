@@ -12,6 +12,7 @@ import Profile from './pages/Profile'
 import Setup from './pages/Setup'
 import Soon from './pages/Soon'
 import Network from './pages/admin/Network'
+import Chat from './pages/chat/Chat'
 import Users from './pages/admin/Users'
 import { RemoteBookingPage } from './pages/bookings/RemoteBookings'
 import PartnerEquipmentPage from './pages/partners/PartnerEquipmentPage'
@@ -80,6 +81,8 @@ function AuthedRoutes() {
         <Route path="notebook/entries/:entryId" element={<EntryPage />} />
         <Route path="notebook/entries/:entryId/rev/:rev" element={<EntryPage />} />
         <Route path="notebook/entries/:entryId/edit" element={<EntryEditor />} />
+        <Route path="chat" element={<Chat />} />
+        <Route path="chat/:conversationId" element={<Chat />} />
         <Route path="labs" element={<Labs />} />
         <Route path="labs/:labId" element={<LabPage />} />
         <Route path="equipment" element={<EquipmentList />} />

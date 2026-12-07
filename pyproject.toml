@@ -3,6 +3,8 @@ name = "quanta"
 version = "0.1.0"
 description = "Electronic lab notebook and lab manager for experimental and computational physicists"
 readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
