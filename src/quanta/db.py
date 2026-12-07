@@ -45,6 +45,7 @@ def import_all_models() -> None:
     from .labs import models as _labs  # noqa: F401
     from .equipment import models as _equipment  # noqa: F401
     from .federation import models as _federation  # noqa: F401
+    from .maintenance import models as _maintenance  # noqa: F401
 
 
 def make_engine(url: str) -> Engine:

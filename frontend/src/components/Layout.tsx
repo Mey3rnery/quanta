@@ -36,6 +36,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { useBookingsSummary } from '../pages/bookings/Bookings'
+import { useMaintenanceOverview } from '../pages/maintenance/MaintenanceOverview'
 import NotificationBell from './NotificationBell'
 
 interface Item {
@@ -61,6 +62,7 @@ export default function Layout() {
   const [opened, { toggle, close }] = useDisclosure()
   const { pathname } = useLocation()
   const summary = useBookingsSummary()
+  const maint = useMaintenanceOverview()
 
   const sections: { title?: string; items: Item[] }[] = [
     { items: [{ to: '/', label: t('nav.home'), icon: IconHome }] },
@@ -78,7 +80,7 @@ export default function Layout() {
         { to: '/labs', label: t('nav.labs'), icon: IconBuildingCommunity },
         { to: '/equipment', label: t('nav.equipment'), icon: IconMicroscope },
         { to: '/bookings', label: t('nav.bookings'), icon: IconCalendarTime, badge: summary.data?.to_approve },
-        { to: '/soon/maintenance', label: t('nav.maintenance'), icon: IconTool, soon: true },
+        { to: '/maintenance', label: t('nav.maintenance'), icon: IconTool, badge: maint.data ? maint.data.counts.overdue + maint.data.counts.open_tickets + maint.data.counts.sensor_alerts : 0 },
         { to: '/soon/inventory', label: t('nav.inventory'), icon: IconPackage, soon: true },
         { to: '/soon/gases', label: t('nav.gases'), icon: IconGasStation, soon: true },
         { to: '/soon/computing', label: t('nav.computing'), icon: IconCpu, soon: true },

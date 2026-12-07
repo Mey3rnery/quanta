@@ -12,6 +12,7 @@ Data lives in ./demo-data (git-ignored). Ctrl+C stops both servers.
 
 import argparse
 import os
+import socket
 import shutil
 import signal
 import subprocess
@@ -25,8 +26,14 @@ import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "demo-data"
-A = "http://localhost:8701"
-B = "http://127.0.0.1:8702"
+PORT_A, PORT_B = 8701, 8702
+A = f"http://localhost:{PORT_A}"
+B = f"http://127.0.0.1:{PORT_B}"
+
+
+def port_in_use(port: int) -> bool:
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
 PW = "demo1234"
 TZ = ZoneInfo("America/Sao_Paulo")
 
@@ -103,6 +110,37 @@ def seed() -> None:
     ok(joao.post("/bookings", json={"equipment_id": squid["id"], "start": at(2, 14), "end": at(3, 10),
                                    "purpose": "M(T) ZFC/FC 5–300 K"}))
 
+    # ---------------- maintenance on server A
+    ok(marcos.post(f"/equipment/{xrd['id']}/plans", json={
+        "title": "Limpeza e alinhamento do goniômetro", "interval_days": 90, "warn_days": 14,
+        "last_done_at": (datetime.now(TZ) - timedelta(days=97)).isoformat(),
+        "checklist": ["Limpar trilhos", "Verificar zero do goniômetro", "Medir padrão de Si"]}))
+    ok(marcos.post(f"/equipment/{xrd['id']}/plans", json={
+        "kind": "calibration", "title": "Calibração com padrão NIST LaB6", "interval_days": 365,
+        "last_done_at": (datetime.now(TZ) - timedelta(days=200)).isoformat()}))
+    ok(marcos.post(f"/equipment/{squid['id']}/plans", json={
+        "title": "Troca do óleo do compressor", "interval_hours": 2000, "interval_days": 365}))
+    ok(joao.post(f"/equipment/{xrd['id']}/tickets", json={
+        "title": "Ruído estranho no shutter", "severity": "medium",
+        "description": "Desde ontem o shutter faz um clique alto ao abrir."}))
+    import math
+    import random
+
+    rnd = random.Random(42)
+    he = ok(marcos.post(f"/equipment/{squid['id']}/sensors", json={
+        "name": "Nível de hélio líquido", "unit": "%", "warn_low": 30, "alarm_low": 20}))
+    vac = ok(marcos.post(f"/equipment/{xrd['id']}/sensors", json={
+        "name": "Pressão do tubo", "unit": "mbar", "warn_high": 1e-5, "alarm_high": 1e-4, "log_scale": True}))
+    now = datetime.now(TZ)
+    he_pts = [{"at": (now - timedelta(hours=h)).isoformat(),
+               "value": round(45 + 3.6 * h / 24 + rnd.gauss(0, 0.4), 2)} for h in range(7 * 24, -1, -1)]
+    vac_pts = [{"at": (now - timedelta(hours=h)).isoformat(),
+                "value": 2e-7 * 10 ** ((7 * 24 - h) / (7 * 24) * 0.9) * (1 + rnd.gauss(0, 0.05))} for h in range(7 * 24, -1, -1)]
+    for ch, pts in ((he, he_pts), (vac, vac_pts)):
+        r = httpx.post(A + "/api/sensors/ingest", json={"readings": pts}, headers={"Authorization": f"Bearer {ch['token']}"})
+        ok(r)
+    assert math.isfinite(vac_pts[-1]["value"])
+
     # ---------------- server B: Óptica Quântica – UFY
     b = client(B)
     ok(b.post("/auth/setup", json={"username": "admin", "password": PW, "full_name": "Admin UFY"}))
@@ -120,7 +158,19 @@ def seed() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--keep", action="store_true", help="keep data from the previous demo")
+    ap.add_argument("--dir", help="where to keep demo data (default: ./demo-data)")
+    ap.add_argument("--ports", default=f"{PORT_A},{PORT_B}", help="ports for servers A and B")
     args = ap.parse_args()
+    global DATA, A, B
+    if args.dir:
+        DATA = Path(args.dir).resolve()
+    pa, pb = (int(x) for x in args.ports.split(","))
+    A, B = f"http://localhost:{pa}", f"http://127.0.0.1:{pb}"
+    # Never touch data while a demo is running on it: check the ports before deleting anything.
+    busy = [p for p in (pa, pb) if port_in_use(p)]
+    if busy:
+        sys.exit(f"As portas {busy} já estão em uso (outro demo rodando?). "
+                 "Feche-o com Ctrl+C antes, ou use --ports para escolher outras.")
     if not (ROOT / "src/quanta/static/dist/index.html").exists():
         sys.exit("Compile a interface antes:  cd frontend && npm install && npm run build")
 
@@ -130,7 +180,7 @@ def main() -> None:
     if fresh and DATA.exists():
         shutil.rmtree(DATA)
     DATA.mkdir(exist_ok=True)
-    procs = [start("server-a", A, 8701), start("server-b", B, 8702)]
+    procs = [start("server-a", A, pa), start("server-b", B, pb)]
     try:
         wait(A)
         wait(B)

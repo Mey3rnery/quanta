@@ -288,3 +288,120 @@ export interface RemoteBooking {
   decision_note: string
   can_cancel: boolean
 }
+
+// ---------------------------------------------------------------- maintenance
+
+export type PlanState = 'ok' | 'due_soon' | 'overdue'
+export type Severity = 'low' | 'medium' | 'high' | 'critical'
+export type TicketStatus = 'open' | 'in_progress' | 'waiting_parts' | 'resolved' | 'closed'
+export type SensorState = 'ok' | 'warn' | 'alarm' | 'nodata'
+
+export interface EqRef {
+  id: number
+  name: string
+  lab_code: string
+  status: EquipmentStatus
+}
+
+export interface PersonRef {
+  id: number
+  name: string
+}
+
+export interface MaintPlan {
+  id: number
+  equipment: EqRef
+  kind: 'preventive' | 'calibration'
+  title: string
+  description: string
+  checklist: string[]
+  interval_days: number | null
+  interval_hours: number | null
+  warn_days: number
+  assigned_to: PersonRef | null
+  last_done_at: string | null
+  state: PlanState
+  due_at: string | null
+  days_left: number | null
+  hours_left: number | null
+  can_manage: boolean
+}
+
+export interface MaintRecord {
+  id: number
+  kind: 'preventive' | 'calibration' | 'corrective' | 'other'
+  title: string
+  plan_id: number | null
+  ticket_id: number | null
+  performed_by: PersonRef | null
+  performed_at: string
+  usage_hours_at: number
+  downtime_hours: number | null
+  cost: number | null
+  provider: string
+  certificate: string
+  valid_until: string | null
+  checklist: { item: string; done: boolean }[]
+  notes: string
+}
+
+export interface TicketComment {
+  id: number
+  author: PersonRef | null
+  body: string
+  status_change: string
+  created_at: string
+}
+
+export interface Ticket {
+  id: number
+  equipment: EqRef
+  title: string
+  description: string
+  severity: Severity
+  status: TicketStatus
+  reported_by: PersonRef | null
+  assigned_to: PersonRef | null
+  opened_at: string
+  resolved_at: string | null
+  resolution: string
+  took_offline: boolean
+  from_sensor: boolean
+  downtime_hours: number | null
+  can_manage: boolean
+  comments: TicketComment[]
+}
+
+export interface Sensor {
+  id: number
+  equipment_id: number
+  name: string
+  unit: string
+  warn_low: number | null
+  warn_high: number | null
+  alarm_low: number | null
+  alarm_high: number | null
+  log_scale: boolean
+  state: SensorState
+  last_value: number | null
+  last_at: string | null
+  slope_per_day: number | null
+  eta: string | null
+  eta_limit: number | null
+  token: string | null
+}
+
+export interface EquipmentMaintenance {
+  plans: MaintPlan[]
+  tickets: Ticket[]
+  records: MaintRecord[]
+  sensors: Sensor[]
+  can_manage: boolean
+}
+
+export interface MaintOverview {
+  plans: MaintPlan[]
+  tickets: Ticket[]
+  sensors: (Sensor & { equipment: EqRef })[]
+  counts: { overdue: number; due_soon: number; open_tickets: number; sensor_alerts: number }
+}

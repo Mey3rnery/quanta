@@ -15,6 +15,9 @@ from .equipment.ical import router as ical_router
 from .federation.api import peer_router
 from .federation.api import router as federation_router
 from .federation.service import start_outbox_worker
+from .maintenance.api import ingest_router
+from .maintenance.api import router as maintenance_router
+from .maintenance.service import start_maintenance_worker
 from .labs.api import router as labs_router
 from .notebook.api import router as notebook_router
 
@@ -38,9 +41,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        stop = start_outbox_worker(app)  # retries messages to offline partner servers
+        stops = [
+            start_outbox_worker(app),  # retries messages to offline partner servers
+            start_maintenance_worker(app),  # reminders for due/overdue maintenance plans
+        ]
         yield
-        stop.set()
+        for stop in stops:
+            stop.set()
 
     app = FastAPI(title="Quanta", version=__version__, lifespan=lifespan)
     app.state.settings = settings
@@ -52,6 +59,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ical_router)
     app.include_router(federation_router)
     app.include_router(peer_router)
+    app.include_router(maintenance_router)
+    app.include_router(ingest_router)
 
     @app.get("/api/health", include_in_schema=False)
     def health():

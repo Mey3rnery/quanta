@@ -44,11 +44,14 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ **Tempo de máquina**: check-in/check-out, horas por pessoa
 - ✅ Link iCal pessoal (Google Agenda, Outlook, celular)
 - ⬜ Manuais e fotos; fila de espera; reservas recorrentes; relatórios de uso por projeto/período (CSV/PDF)
-- 🔜 **Manutenção preventiva**: planos por tempo ou por horas de uso, checklists, alertas
-- 🔜 **Manutenção corretiva**: abertura de chamado, histórico, custo, tempo parado
-- ⬜ **Manutenção preditiva**: leitura de sensores (temperatura, vácuo, vibração, horas de lâmpada/filamento,
-  contagem de ciclos), limiares e tendências, alerta antes da falha
-- ⬜ Calibrações: certificados, validade, rastreabilidade
+- ✅ **Manutenção preventiva**: planos por tempo e/ou horas de uso, checklists, lembretes
+- ✅ **Manutenção corretiva**: chamados abertos por qualquer pessoa, situação, comentários,
+  fora de serviço (avisa quem tem reserva), tempo parado e custo no histórico
+- ✅ **Manutenção preditiva**: sensores com chave própria, limites de atenção/alarme, gráfico,
+  chamado automático no alarme e previsão de quando o limite será atingido (tendência)
+- ✅ Calibrações: certificado, empresa, validade
+- ⬜ Relatórios de custo e disponibilidade por equipamento/período; anexos (fotos, notas fiscais)
+- ⬜ Coleta de sensores por MQTT/Modbus/OPC-UA; detecção de anomalias além da tendência linear
 - ⬜ QR code no equipamento → abre a página dele no celular
 - ⬜ Integração com o caderno: medida feita no equipamento X liga a entrada à reserva
 

@@ -109,3 +109,23 @@ mark { background: #ffe58a; color: #000; border-radius: 2px; padding: 0 1px; }
   border-left-color: var(--mantine-color-yellow-filled);
 }
 .week-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--mantine-color-red-filled); z-index: 2; }
+
+/* sensor chart — chrome follows the dataviz reference: hairline grid, recessive axes,
+   status colors only on the limit lines (always with a text label) */
+.sensor-chart { --chart-grid: #e7e7e7; --chart-axis: #c2c2c2; --chart-ink2: #666666; --chart-surface: #ffffff; }
+[data-mantine-color-scheme='dark'] .sensor-chart { --chart-grid: #303030; --chart-axis: #474747; --chart-ink2: #9c9c9c; --chart-surface: #191919; }
+.chart-grid { stroke: var(--chart-grid); stroke-width: 1; }
+.chart-axis { stroke: var(--chart-axis); stroke-width: 1; }
+.chart-tick { fill: var(--chart-ink2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart-line { fill: none; stroke: var(--mantine-primary-color-filled); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-dot { fill: var(--mantine-primary-color-filled); stroke: var(--chart-surface); stroke-width: 2; }
+.chart-limit { stroke-width: 1.5; }
+.chart-limit.warn, .chart-limit-key.warn { stroke: #fbb315; fill: #fbb315; }
+.chart-limit.alarm, .chart-limit-key.alarm { stroke: #dc3c3d; fill: #dc3c3d; }
+.chart-crosshair { stroke: var(--chart-axis); stroke-width: 1; }
+.chart-tooltip {
+  position: absolute; pointer-events: none; min-width: 150px; padding: 6px 10px; border-radius: 6px;
+  background: var(--mantine-color-body); border: 1px solid var(--mantine-color-default-border);
+  box-shadow: var(--mantine-shadow-sm); font-size: 13px;
+}
+.chart-tooltip-time { color: var(--mantine-color-dimmed); font-size: 11px; }

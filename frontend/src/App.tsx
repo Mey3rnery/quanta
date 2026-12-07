@@ -15,6 +15,8 @@ import Network from './pages/admin/Network'
 import Users from './pages/admin/Users'
 import { RemoteBookingPage } from './pages/bookings/RemoteBookings'
 import PartnerEquipmentPage from './pages/partners/PartnerEquipmentPage'
+import MaintenanceOverview from './pages/maintenance/MaintenanceOverview'
+import TicketPage from './pages/maintenance/TicketPage'
 import BookingPage from './pages/bookings/BookingPage'
 import Bookings from './pages/bookings/Bookings'
 import EquipmentForm from './pages/equipment/EquipmentForm'
@@ -88,6 +90,8 @@ function AuthedRoutes() {
         <Route path="bookings/:bookingId" element={<BookingPage />} />
         <Route path="bookings/remote/:bookingId" element={<RemoteBookingPage />} />
         <Route path="partners/:peerId/equipment/:equipmentId" element={<PartnerEquipmentPage />} />
+        <Route path="maintenance" element={<MaintenanceOverview />} />
+        <Route path="maintenance/tickets/:ticketId" element={<TicketPage />} />
         <Route path="profile" element={<Profile />} />
         {can('admin') && <Route path="admin/users" element={<Users />} />}
         {can('admin') && <Route path="admin/network" element={<Network />} />}

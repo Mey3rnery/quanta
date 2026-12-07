@@ -53,6 +53,47 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
             "Você foi habilitado em {equipment}",
             "{by} registrou que você tem treinamento para usar {equipment}.",
         ),
+        "maintenance.due_soon": (
+            "[{lab}] Manutenção chegando: {equipment}",
+            "O plano \"{plan}\" de {equipment} vence em breve (data: {due}; horas restantes: {hours_left}).",
+        ),
+        "maintenance.overdue": (
+            "[{lab}] Manutenção vencida: {equipment}",
+            "O plano \"{plan}\" de {equipment} está vencido (data: {due}; horas restantes: {hours_left}).",
+        ),
+        "ticket.opened": (
+            "[{lab}] Problema reportado: {equipment}",
+            "{user} reportou um problema em {equipment} (gravidade: {severity}):\n{title}",
+        ),
+        "ticket.updated": (
+            "Chamado atualizado: {title}",
+            "O chamado \"{title}\" de {equipment} mudou para: {status} ({user}).",
+        ),
+        "ticket.resolved": (
+            "Chamado resolvido: {title}",
+            "O problema \"{title}\" de {equipment} foi resolvido por {user}.",
+        ),
+        "ticket.comment": (
+            "Novo comentário: {title}",
+            "{user} comentou no chamado \"{title}\" de {equipment}.",
+        ),
+        "sensor.warn": (
+            "[{lab}] Atenção: {channel} em {equipment}",
+            "{channel} de {equipment} saiu da faixa normal: {value} {unit}.",
+        ),
+        "sensor.alarm": (
+            "[{lab}] ALARME: {channel} em {equipment}",
+            "{channel} de {equipment} passou do limite de alarme: {value} {unit}. Um chamado foi aberto.",
+        ),
+        "sensor.recovered": (
+            "[{lab}] Normalizado: {channel} em {equipment}",
+            "{channel} de {equipment} voltou ao normal: {value} {unit}.",
+        ),
+        "equipment.unavailable": (
+            "[{lab}] {equipment} fora de serviço",
+            "{equipment} foi colocado fora de serviço por {by}: {note}\nVocê tem uma reserva nele; "
+            "aguarde contato do técnico ou cancele a reserva.",
+        ),
     },
     "en": {
         "booking.requested": (
@@ -81,6 +122,47 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
         "training.granted": (
             "You are now authorized on {equipment}",
             "{by} recorded that you are trained to use {equipment}.",
+        ),
+        "maintenance.due_soon": (
+            "[{lab}] Maintenance coming up: {equipment}",
+            "Plan \"{plan}\" for {equipment} is due soon (date: {due}; hours left: {hours_left}).",
+        ),
+        "maintenance.overdue": (
+            "[{lab}] Maintenance overdue: {equipment}",
+            "Plan \"{plan}\" for {equipment} is overdue (date: {due}; hours left: {hours_left}).",
+        ),
+        "ticket.opened": (
+            "[{lab}] Problem reported: {equipment}",
+            "{user} reported a problem on {equipment} (severity: {severity}):\n{title}",
+        ),
+        "ticket.updated": (
+            "Ticket updated: {title}",
+            "Ticket \"{title}\" for {equipment} changed to: {status} ({user}).",
+        ),
+        "ticket.resolved": (
+            "Ticket resolved: {title}",
+            "The problem \"{title}\" on {equipment} was resolved by {user}.",
+        ),
+        "ticket.comment": (
+            "New comment: {title}",
+            "{user} commented on ticket \"{title}\" for {equipment}.",
+        ),
+        "sensor.warn": (
+            "[{lab}] Warning: {channel} on {equipment}",
+            "{channel} on {equipment} left its normal range: {value} {unit}.",
+        ),
+        "sensor.alarm": (
+            "[{lab}] ALARM: {channel} on {equipment}",
+            "{channel} on {equipment} crossed its alarm limit: {value} {unit}. A ticket was opened.",
+        ),
+        "sensor.recovered": (
+            "[{lab}] Back to normal: {channel} on {equipment}",
+            "{channel} on {equipment} is back to normal: {value} {unit}.",
+        ),
+        "equipment.unavailable": (
+            "[{lab}] {equipment} out of service",
+            "{equipment} was taken out of service by {by}: {note}\nYou have a booking on it; "
+            "wait for the technician or cancel the booking.",
         ),
     },
 }
@@ -112,8 +194,8 @@ def render_email(n: Notification, user: User, settings: Settings) -> tuple[str, 
     texts = EMAIL_TEXT.get(user.locale, EMAIL_TEXT["en"])
     subject_t, body_t = texts.get(n.kind, ("{kind}", "{kind}"))
     params = {"kind": n.kind, "note": "-", "purpose": "-", **n.params}
-    for key in ("start", "end"):
-        if key in params:
+    for key in ("start", "end", "due"):
+        if params.get(key):
             params[key] = _fmt_dt(params[key], settings, user.locale)
     params = {k: (v if v not in ("", None) else "-") for k, v in params.items()}
     body = body_t.format_map(_Default(params))

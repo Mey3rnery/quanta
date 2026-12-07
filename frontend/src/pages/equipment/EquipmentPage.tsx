@@ -11,22 +11,25 @@ import {
   Select,
   Stack,
   Table,
+  Tabs,
   Text,
   Title,
   Tooltip,
 } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import { IconCalendarPlus, IconPencil, IconShieldCheck, IconX } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCalendarPlus, IconCalendarTime, IconPencil, IconShieldCheck, IconTool, IconX } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, qs, type Booking, type Equipment, type UsageRow } from '../../api'
 import { useAuth } from '../../auth'
 import BookingModal from '../../components/BookingModal'
-import { EquipmentBadge, useUsers } from '../../components/common'
+import { EquipmentBadge, useLabs, useUsers } from '../../components/common'
+import EquipmentMaintenance, { useEquipmentMaintenance } from '../maintenance/EquipmentMaintenance'
+import { ReportModal } from '../maintenance/parts'
 import WeekCalendar, { startOfWeek } from '../../components/WeekCalendar'
 
 function Field({ label, value }: { label: string; value?: string | number | null }) {
@@ -52,6 +55,15 @@ export default function EquipmentPage() {
   const [pickedStart, setPickedStart] = useState<Dayjs | null>(null)
   const [trainee, setTrainee] = useState<string | null>(null)
   const users = useUsers()
+  const labs = useLabs()
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') ?? 'agenda'
+  const [reportOpen, report] = useDisclosure()
+  const maint = useEquipmentMaintenance(id)
+  const attention =
+    (maint.data?.tickets.filter((x) => ['open', 'in_progress', 'waiting_parts'].includes(x.status)).length ?? 0) +
+    (maint.data?.plans.filter((p) => p.state !== 'ok').length ?? 0) +
+    (maint.data?.sensors.filter((x) => x.state === 'warn' || x.state === 'alarm').length ?? 0)
 
   const eq = useQuery({ queryKey: ['equipment', id], queryFn: () => api<Equipment>(`/equipment/${id}`) })
   const bookings = useQuery({
@@ -96,6 +108,11 @@ export default function EquipmentPage() {
           </Text>
         </div>
         <Group>
+          {can('member') && (
+            <Button variant="subtle" color="orange" leftSection={<IconAlertTriangle size={16} />} onClick={report.open}>
+              {t('maintenance.report')}
+            </Button>
+          )}
           {e.can_manage && (
             <Button variant="default" leftSection={<IconPencil size={16} />} component={Link} to={`/equipment/${id}/edit`}>
               {t('common.edit')}
@@ -121,6 +138,24 @@ export default function EquipmentPage() {
         </Alert>
       )}
 
+      <Tabs value={tab} onChange={(v) => setParams(v === 'agenda' ? {} : { tab: v ?? 'agenda' }, { replace: true })}>
+        <Tabs.List>
+          <Tabs.Tab value="agenda" leftSection={<IconCalendarTime size={16} />}>
+            {t('maintenance.agenda')}
+          </Tabs.Tab>
+          <Tabs.Tab
+            value="maintenance"
+            leftSection={<IconTool size={16} />}
+            rightSection={attention ? <Badge size="sm" color="red" circle>{attention}</Badge> : null}
+          >
+            {t('maintenance.title')}
+          </Tabs.Tab>
+        </Tabs.List>
+      </Tabs>
+
+      {tab === 'maintenance' ? (
+        <EquipmentMaintenance equipment={e} lab={labs.data?.find((l) => l.id === e.lab_id)} onReport={report.open} />
+      ) : (
       <Grid gap="xl">
         <Grid.Col span={{ base: 12, lg: 8.5 }}>
           <WeekCalendar
@@ -250,7 +285,17 @@ export default function EquipmentPage() {
         </Grid.Col>
       </Grid>
 
+      )}
+
       <BookingModal equipment={e} opened={bookOpen} onClose={book.close} initialStart={pickedStart} />
+      <ReportModal
+        opened={reportOpen}
+        onClose={report.close}
+        equipmentId={e.id}
+        equipmentName={e.name}
+        canTakeOffline={e.can_manage}
+        onDone={(tid) => navigate(`/maintenance/tickets/${tid}`)}
+      />
     </Stack>
   )
 }

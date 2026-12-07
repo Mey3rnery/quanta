@@ -18,6 +18,12 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Rede entre laboratórios (federação)**: servidores Quanta diferentes se conectam com um código
   de convite; cada um vê e reserva os equipamentos que o outro compartilhar, com aprovação do
   técnico do dono e avisos voltando automaticamente (mesmo se o parceiro estiver fora do ar)
+- **Manutenção**: planos preventivos e de calibração (por dias e/ou horas de uso, com checklist
+  e lembretes), chamados corretivos que qualquer pessoa abre ("Reportar problema"), com
+  equipamento fora de serviço e tempo parado; histórico com custos
+- **Manutenção preditiva**: sensores por equipamento (vácuo, temperatura, nível de hélio…) com
+  limites de atenção/alarme, gráfico, alerta automático e **previsão de quando o limite será
+  atingido** pela tendência das leituras
 - **Notificações** no app (sino) e por e-mail (SMTP)
 - **Link de agenda (iCal)** pessoal para Google Agenda, Outlook e celular — sem configuração
 - **Interface** em português e inglês, tema claro/escuro, funciona no celular
@@ -29,10 +35,12 @@ cd frontend && npm install && npm run build && cd ..
 uv run python scripts/demo.py
 ```
 
-Sobe dois servidores já conectados e com dados de exemplo (pessoas, equipamentos, reservas):
+Sobe dois servidores já conectados e com dados de exemplo (pessoas, equipamentos, reservas,
+planos de manutenção, um chamado e sensores com uma semana de leituras):
 servidor A em http://localhost:8701 e servidor B em http://127.0.0.1:8702, senha `demo1234`
 para todos. Os dados ficam em `demo-data/` e são recriados a cada execução (use `--keep` para
-manter). Não mexe nos seus dados reais.
+manter). Não mexe nos seus dados reais. Se o demo já estiver rodando, ele se recusa a começar
+(use `--ports 8711,8712 --dir outra-pasta` para um segundo demo).
 
 ## Rodar no seu computador (desenvolvimento)
 
@@ -85,6 +93,19 @@ contra reenvio; um parceiro pode ser suspenso a qualquer momento. Entre redes di
 HTTPS e configure `QUANTA_PUBLIC_URL` com o endereço público. Os relógios dos servidores
 precisam estar certos (NTP), com até 5 minutos de diferença.
 
+## Enviar leituras de sensores
+
+Cadastre o sensor na aba **Manutenção** do equipamento; o Quanta mostra uma chave (uma vez só).
+O instrumento, um Raspberry Pi ou um script envia leituras assim:
+
+```bash
+curl -X POST https://quanta.seu-lab.br/api/sensors/ingest \
+  -H "Authorization: Bearer qs_..." -H "Content-Type: application/json" \
+  -d '{"value": 2.3e-6}'
+```
+
+Também aceita lotes: `{"readings": [{"value": 1.2, "at": "2026-12-07T10:00:00-03:00"}, ...]}`.
+
 ## Configuração
 
 | Variável | Padrão | |
@@ -110,6 +131,7 @@ src/quanta/
   labs/         laboratórios e papéis (chefe, técnico, membro)
   equipment/    equipamentos, reservas, aprovação, tempo de máquina, feed iCal
   federation/   conexão entre servidores: convites, assinatura, fila de envio
+  maintenance/  planos preventivos, calibrações, chamados, sensores e previsão
   migrations/   migrações do banco (Alembic)
 frontend/       interface React + TypeScript + Mantine
 tests/          testes da API (pytest)

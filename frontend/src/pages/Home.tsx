@@ -6,7 +6,6 @@ import {
   IconCpu,
   IconGasStation,
   IconMicroscope,
-  IconTool,
   IconCalendarTime,
   IconPackage,
 } from '@tabler/icons-react'
@@ -20,7 +19,6 @@ import { BookingCard, useBookingsSummary } from './bookings/Bookings'
 import { RemoteBookingCard, useRemoteBookings } from './bookings/RemoteBookings'
 
 const MODULES = [
-  { key: 'maintenance', icon: IconTool, color: 'orange' },
   { key: 'inventory', icon: IconPackage, color: 'teal' },
   { key: 'gases', icon: IconGasStation, color: 'cyan' },
   { key: 'computing', icon: IconCpu, color: 'grape' },
