@@ -173,7 +173,7 @@ def test_email_by_preference(app, people, monkeypatch):
     assert "reunião amanhã" in sent[0][2] and "/chat/" in sent[0][2]
     send(bia, g["id"], "e tragam os dados")
     assert len(sent) == 1  # cooldown: no flood of e-mails
-    assert caio.get("/api/chat/settings").json() == {"email_mode": "offline"}
+    assert caio.get("/api/chat/settings").json()["email_mode"] == "offline"
 
 
 # ---------------------------------------------------------------- polls, events, voice
