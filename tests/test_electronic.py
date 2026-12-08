@@ -135,7 +135,7 @@ def test_upload_projwfc_files_become_one_dataset(app, admin):
     import zipfile
 
     files = [("files", (n, r)) for n, r in _files("pdos_si")]
-    files.append(("files", ("si.scf.out", b"     Program PWSCF v.7.2 starts on\n  highest occupied level (ev):     6.2456\n")))
+    files.append(("files", ("si.scf.out", b"     Program PWSCF v.7.2 starts on\n     End of self-consistent calculation\n  highest occupied level (ev):     6.2456\n")))
     out = admin.post("/api/data", files=files).json()
     pd = [d for d in out if d["reader"] == "qe_projwfc"]
     assert len(pd) == 1 and pd[0]["filename"] == "si.pdos.zip" and len(out) == 2
@@ -184,3 +184,17 @@ def test_eos_endpoint_table_and_errors(app, admin):
     assert mono.status_code == 422 and "mínimo" in mono.json()["detail"]
     wrong = admin.post("/api/tools/eos", json={"files": [{"filename": "x.txt", "text": "hello"}]})
     assert wrong.status_code == 422 and "pw.x" in wrong.json()["detail"]
+
+
+def test_metal_bands_take_fermi_from_scf_sent_along(app, admin):
+    """Real Fe bcc (spin) run made from Quanta's own DFT input: the bands output has no E_F, the scf has."""
+    bands = (DATA / "pdos_fe" / "fe.bands.out").read_bytes()
+    alone = admin.post("/api/data", files=[("files", ("fe.bands.out", bands))]).json()[0]
+    d = admin.get(f"/api/data/{alone['id']}").json()
+    assert "e_ref_eV" not in d["meta"] and any("Fermi" in n for n in d["meta"]["read_notes"])
+    assert [lab for _, lab in d["meta"]["kpath_labels"]] == ["Γ", "H", "N", "Γ", "P", "H|P", "N"]
+    out = admin.post("/api/data", files=[("files", ("fe.bands.out", bands)),
+                                         ("files", ("fe.scf.out", (DATA / "pdos_fe" / "fe.bands_scf.out").read_bytes()))]).json()
+    b = admin.get(f"/api/data/{[x for x in out if x['kind'] == 'bands'][0]['id']}").json()
+    assert b["meta"]["e_ref_eV"] == 13.5888 and b["meta"]["spins"] == 2
+    assert not any("informe" in n for n in b["meta"]["read_notes"])

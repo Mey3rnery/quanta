@@ -81,7 +81,7 @@ def bands_parsed(reader: str, ks: list, energies: list, cell, s: Structure | Non
     if ref is not None:
         meta["e_ref_eV"] = ref
     else:
-        notes.append("informe a energia de Fermi (da saída do scf) para centrar o gráfico em E_F")
+        notes.append("informe a energia de Fermi para centrar o gráfico em E_F, ou envie as bandas junto com a saída do scf")
     if len(ticks) < 2:
         notes.append("os pontos k não seguem um caminho de alta simetria conhecido (malha?)")
     return Parsed(reader, "bands", cols, meta, 0, list(range(1, len(cols))), notes=notes)

@@ -43,7 +43,7 @@ export const PAD = { top: 14, right: 16, bottom: 44, left: 72 }
  */
 export default function DataChart({
   series, xLabel, yLabel, logX, logY, markers = [], fit, range, onRange, hidden = [], onToggle,
-  xTicks, rules = [], colors, yDomain, legend = true, dots = [],
+  xTicks, rules = [], colors, yDomain, legend = true, dots = [], dashed = [],
 }: {
   series: Series[]
   xLabel: string
@@ -66,6 +66,8 @@ export default function DataChart({
   legend?: boolean
   /** series drawn as points (measured or computed values) instead of a line */
   dots?: number[]
+  /** series drawn dashed (a second calculation over the first) */
+  dashed?: number[]
 }) {
   const { ref, width } = useElementSize()
   const [drag, setDrag] = useState<[number, number] | null>(null)
@@ -107,6 +109,14 @@ export default function DataChart({
   const py = yDomain ? 0 : (y1 - y0) * 0.06
   y0 -= py
   y1 += py
+  // room above the highest peak for its label (~26 px), so marker labels are never cut off
+  const visMarkers = markers.filter((m) => !range || (m.x >= range[0] && m.x <= range[1]))
+  if (visMarkers.length && !yDomain) {
+    const top = Math.max(...visMarkers.map((m) => tx(m.y, logY)))
+    const need = 26 / ih // fraction of the plot height
+    const frac = (y1 - top) / (y1 - y0)
+    if (frac < need) y1 = (top - y0 * need) / (1 - need) + (y1 - y0) * 0.01
+  }
   const X = (v: number) => PAD.left + ((tx(v, logX) - x0) / (x1 - x0)) * iw
   const Y = (v: number) => PAD.top + (1 - (tx(v, logY) - y0) / (y1 - y0)) * ih
   const invX = (px: number) => {
@@ -122,7 +132,8 @@ export default function DataChart({
 
   // min/max decimation per pixel column keeps big files (thousands of points) fast and faithful
   const path = (p: [number, number][]) => {
-    if (p.length <= iw * 2) return p.map(([x, y], i) => `${i ? 'L' : 'M'}${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join('')
+    // two consecutive points at the same x are a jump in a k-path (H|P): lift the pen instead of drawing a vertical line
+    if (p.length <= iw * 2) return p.map(([x, y], i) => `${i && !(xTicks && x === p[i - 1][0]) ? 'L' : 'M'}${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join('')
     const cols = new Map<number, [number, number, number, number]>()
     for (const [x, y] of p) {
       const c = Math.round(X(x))
@@ -206,7 +217,7 @@ export default function DataChart({
         <g clipPath="url(#plot-area)">
           {sorted.map((p, i) => p.length > 0 && (dots.includes(i)
             ? <g key={i}>{p.map(([x, y], k) => <circle key={k} cx={X(x)} cy={Y(y)} r={4} fill={color(i)} stroke="var(--chart-surface)" strokeWidth={1.5} />)}</g>
-            : <path key={i} d={path(p)} fill="none" stroke={color(i)} strokeWidth={series.length > 1 ? 1.5 : 2} strokeLinejoin="round" />))}
+            : <path key={i} d={path(p)} fill="none" stroke={color(i)} strokeWidth={series.length > 1 ? 1.5 : 2} strokeLinejoin="round" strokeDasharray={dashed.includes(i) ? '6 4' : undefined} />))}
           {rules.map((r, i) => (
             <g key={`r${i}`}>
               {r.y !== undefined && <line x1={PAD.left} x2={PAD.left + iw} y1={Y(r.y)} y2={Y(r.y)} stroke="var(--mantine-color-text)" strokeWidth={1} strokeDasharray="5 4" opacity={0.6} />}
@@ -222,13 +233,13 @@ export default function DataChart({
               .map(([x, y], k) => `${k ? 'L' : 'M'}${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join('')
             return <path d={d} fill="none" stroke="var(--mantine-color-text)" strokeWidth={1.5} strokeDasharray="6 4" />
           })()}
-          {markers.map((m, i) => (
-            <g key={i}>
-              <line x1={X(m.x)} x2={X(m.x)} y1={Y(m.y) - 6} y2={Y(m.y) - 18} stroke="var(--mantine-color-text)" strokeWidth={1} />
-              <text className="chart-tick" x={X(m.x)} y={Y(m.y) - 21} textAnchor="middle">{m.label}</text>
-            </g>
-          ))}
         </g>
+        {visMarkers.filter((m) => Y(m.y) >= PAD.top - 1 && Y(m.y) <= PAD.top + ih + 1).map((m, i) => (
+          <g key={i}>
+            <line x1={X(m.x)} x2={X(m.x)} y1={Y(m.y) - 6} y2={Y(m.y) - 18} stroke="var(--mantine-color-text)" strokeWidth={1} />
+            <text className="chart-tick" x={Math.min(Math.max(X(m.x), PAD.left + 16), PAD.left + iw - 16)} y={Math.max(Y(m.y) - 21, 10)} textAnchor="middle">{m.label}</text>
+          </g>
+        ))}
         {drag && <rect x={Math.min(...drag)} y={PAD.top} width={Math.abs(drag[1] - drag[0])} height={ih} fill="var(--mantine-primary-color-filled)" opacity={0.12} />}
         {hoverX !== null && !drag && <line className="chart-crosshair" x1={hoverX} x2={hoverX} y1={PAD.top} y2={PAD.top + ih} />}
         {hoverX !== null && !drag && shown(hoverX).map(([i, n]) => <circle key={i} cx={X(n[0])} cy={Y(n[1])} r={4} fill={color(i)} stroke="var(--chart-surface)" strokeWidth={2} />)}

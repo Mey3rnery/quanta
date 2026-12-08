@@ -80,13 +80,16 @@ def _zip_pdos(raw: bytes, limit: int) -> list[tuple[str, bytes]] | None:
 
 
 def _batch_fermi(files: list[tuple[str, bytes]]) -> float | None:
-    """Fermi energy (or highest occupied level) of the one pw.x output sent along with PDOS files."""
+    """Fermi energy (or highest occupied level) of the one scf pw.x output sent along with PDOS or band files
+    (bands/nscf runs are not self-consistent: their E_F is not the reference)."""
     found = set()
     for _, raw in files:
         head = raw[:4000]
         if b"Program PWSCF" not in head:
             continue
         text = raw.decode("utf-8", "replace")
+        if "End of self-consistent calculation" not in text:
+            continue
         m = re.findall(r"the Fermi energy is\s+(-?[\d.]+)\s+ev", text) or \
             re.findall(r"highest occupied(?:, lowest unoccupied)? level \(ev\):\s+(-?[\d.]+)", text)
         if m:
@@ -117,6 +120,7 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
             raise HTTPException(413, f"{f.filename}: file too large")
         batch.append(((f.filename or "dados").replace("\\", "/").rsplit("/", 1)[-1][:255], raw))
     out = []
+    fermi = _batch_fermi(batch)
 
     def add(name: str, raw: bytes, parsed=None):
         sha, size = storage.store(settings.attachments_dir, io.BytesIO(raw))
@@ -127,6 +131,10 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
             if sum(len(c.values) for c in p.columns) > MAX_POINTS:
                 raise ValueError(f"arquivo grande demais para o gráfico (limite {MAX_POINTS} valores)")
             d.reader, d.kind, d.meta = p.reader, p.kind, dict(p.meta)
+            if p.kind == "bands" and "e_ref_eV" not in p.meta and fermi is not None:
+                # metal: the bands run has no Fermi energy, the scf output sent along has it
+                d.meta.update(fermi_eV=fermi, e_ref_eV=fermi)
+                p.notes = [n for n in p.notes if "Fermi" not in n] + ["E_F tirado da saída do scf enviada junto"]
             if p.notes:
                 d.meta["read_notes"] = p.notes
             d.columns = [{"name": c.name, "unit": c.unit, "values": c.values} for c in p.columns]
@@ -153,7 +161,6 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
             groups.setdefault(electronic.pdos_prefix(name), []).append((name, raw))
         else:
             rest.append((name, raw))
-    fermi = _batch_fermi(rest)
     for prefix, members in groups.items():
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

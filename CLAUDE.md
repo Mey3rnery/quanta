@@ -151,8 +151,11 @@ partir da saída do QE. Ele pediu que ideias assim entrem no roadmap. A lista es
 
 Feitos em 08/12/2026: PDOS do `projwfc.x` (`electronic.merge_pdos`, agrupado no upload de `data/api.py`),
 bandas + DOS lado a lado (`SideProfile` em `DataChart.tsx`) e equação de estado (`tools/eos.py`, aba em
-`/tools/eos`, conferida contra o `ev.x`). O próximo mais rápido é comparar bandas.
+`/tools/eos`, conferida contra o `ev.x`). Comparar bandas também (`BandsCompare` em `Data.tsx`, quando todos os conjuntos são bandas).
 
+- **Pedido dele (08/12/2026):** o usuário só joga os arquivos como os programas geram, e o gráfico já sai pronto.
+  Nada de editar arquivo, renomear ou digitar valor que esteja em outra saída. Escalas automáticas, nada cortado.
+  - O E_F vem da saída do **scf** enviada no mesmo envio (`_batch_fermi`), nunca de bands/nscf.
 - Avisos dos leitores (`Parsed.notes`) ficam em `meta.read_notes` e aparecem num alerta na página do dado.
 - A PDOS real do QE tem pequenos valores negativos (alargamento Marzari-Vanderbilt): não é erro.
 - Saídas reais para testes: `tests/data/pdos_si`, `pdos_fe` (spin) e `eos_si` (7 volumes).

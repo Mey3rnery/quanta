@@ -327,13 +327,30 @@ export function DatasetPage() {
 
 // ================================================================ band structure
 
+/**
+ * Energy window that shows every band with a margin; only very deep (semicore) or very high states are left out,
+ * and only when the energies are already relative to E_F / the valence top.
+ */
+export function autoWindow(values: (number | null)[], relative: boolean): [number, number] {
+  const v = values.filter((x): x is number => x !== null && Number.isFinite(x))
+  if (!v.length) return [-1, 1]
+  let a = Math.min(...v)
+  let b = Math.max(...v)
+  if (relative) {
+    if (a < -20) a = -15
+    if (b > 15) b = 10
+  }
+  const pad = (b - a) * 0.04 || 1
+  return [a - pad, b + pad]
+}
+
 function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null) => void; canEdit: boolean }) {
   const { t } = useTranslation()
   const m = d.meta
   const saved = typeof m.e_ref_eV === 'number' ? m.e_ref_eV : null
   const [ref, setRef] = useState<number | ''>(saved ?? '')
-  const [lo, setLo] = useState<number | ''>(-8)
-  const [hi, setHi] = useState<number | ''>(6)
+  const [lo, setLo] = useState<number | ''>('')
+  const [hi, setHi] = useState<number | ''>('')
   const [range, setRange] = useState<[number, number] | null>(null)
   const [dosId, setDosId] = useState<string | null>(null)
   const [dosHidden, setDosHidden] = useState<number[]>([])
@@ -347,9 +364,9 @@ function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null
   const ticks = (Array.isArray(m.kpath_labels) ? m.kpath_labels : []).map(([x, label]) => ({ x, label }))
   const num = (v: unknown) => (typeof v === 'number' ? v.toFixed(3) : String(v))
   // one energy window for bands and DOS, so the two charts share the vertical scale
-  const all = series.flatMap((s) => s.ys).filter((v): v is number => v !== null)
-  const yDomain: [number, number] = has && typeof lo === 'number' && typeof hi === 'number' && hi > lo
-    ? [lo, hi] : [Math.min(...all), Math.max(...all)]
+  const auto = autoWindow(series.flatMap((s) => s.ys), has)
+  const yDomain: [number, number] = [typeof lo === 'number' ? lo : auto[0], typeof hi === 'number' ? hi : auto[1]]
+  if (!(yDomain[1] > yDomain[0])) [yDomain[0], yDomain[1]] = auto
   const dd = dos.data?.data ? dos.data : null
   const eCol = dd ? dd.columns.findIndex((c) => c.name === 'E') : -1
   const side: Series[] = dd && eCol >= 0
@@ -362,8 +379,8 @@ function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null
       <Group mb="sm" gap="sm" align="flex-end">
         <NumberInput label={t('data.eRef')} description={t('data.eRefHelp')} value={ref} onChange={(v) => setRef(v === '' ? '' : Number(v))} decimalScale={4} step={0.1} w={240} suffix=" eV" />
         {canEdit && ref !== (saved ?? '') && <Button size="xs" variant="light" onClick={() => onRef(has ? ref : null)}>{t('data.saveRef')}</Button>}
-        {has && <NumberInput label={t('data.eMin')} value={lo} onChange={(v) => setLo(v === '' ? '' : Number(v))} w={110} step={1} />}
-        {has && <NumberInput label={t('data.eMax')} value={hi} onChange={(v) => setHi(v === '' ? '' : Number(v))} w={110} step={1} />}
+        <NumberInput label={t('data.eMin')} placeholder={`auto (${auto[0].toFixed(1)})`} value={lo} onChange={(v) => setLo(v === '' ? '' : Number(v))} w={130} step={1} />
+        <NumberInput label={t('data.eMax')} placeholder={`auto (${auto[1].toFixed(1)})`} value={hi} onChange={(v) => setHi(v === '' ? '' : Number(v))} w={130} step={1} />
         <Select label={t('data.dosSide')} placeholder={doses.data?.length ? t('data.dosSidePick') : t('data.dosSideNone')} disabled={!doses.data?.length} clearable w={260}
           data={(doses.data ?? []).filter((x) => !x.error).map((x) => ({ value: String(x.id), label: x.title }))} value={dosId} onChange={(v) => { setDosId(v); setDosHidden([]) }} />
         {range && <Button size="xs" variant="subtle" leftSection={<IconZoomReset size={14} />} onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
@@ -411,6 +428,7 @@ export function Compare() {
   const [hidden, setHidden] = useState<number[]>([])
   const ds = results.map((r) => r.data).filter((d): d is Dataset => !!d && !!d.data)
   if (ds.length < ids.length) return null
+  if (ds.every((d) => d.kind === 'bands')) return <BandsCompare ds={ds} />
   const series: Series[] = ds.map((d, k) => {
     const xs = d.data![d.plot.x]
     let ys = d.data![d.plot.y[0]]
@@ -442,6 +460,97 @@ export function Compare() {
         </Group>
         <DataChart series={series} xLabel={label(xcol)} yLabel={normalize ? t('data.normalized') : label(ycol)} logY={logY} range={range} onRange={setRange}
           hidden={hidden} onToggle={(i) => setHidden((h) => (h.includes(i) ? h.filter((x) => x !== i) : [...h, i]))} />
+      </Paper>
+    </Stack>
+  )
+}
+
+// ================================================================ several band structures on one chart
+
+type Tick = { x: number; label: string }
+const kTicks = (d: Dataset): Tick[] => (Array.isArray(d.meta.kpath_labels) ? d.meta.kpath_labels : []).map(([x, label]) => ({ x, label }))
+
+/** Map the k distance of one path onto another: piecewise between matching labels, otherwise a plain rescale. */
+function alignK(xs: (number | null)[], own: Tick[], ref: Tick[]): { xs: (number | null)[]; matched: boolean } {
+  const same = own.length === ref.length && own.length >= 2 && own.every((t, i) => t.label === ref[i].label)
+  if (same) {
+    return {
+      matched: true,
+      xs: xs.map((x) => {
+        if (x === null) return null
+        let i = own.findIndex((_, k) => k < own.length - 1 && x <= own[k + 1].x + 1e-9)
+        if (i < 0) i = own.length - 2
+        const span = own[i + 1].x - own[i].x
+        return span > 0 ? ref[i].x + ((x - own[i].x) / span) * (ref[i + 1].x - ref[i].x) : ref[i].x
+      }),
+    }
+  }
+  const vals = xs.filter((v): v is number => v !== null)
+  const a = Math.min(...vals)
+  const b = Math.max(...vals)
+  const ra = ref.length ? ref[0].x : a
+  const rb = ref.length ? ref[ref.length - 1].x : b
+  return { matched: false, xs: xs.map((x) => (x === null || b === a ? x : ra + ((x - a) / (b - a)) * (rb - ra))) }
+}
+
+function BandsCompare({ ds }: { ds: Dataset[] }) {
+  const { t } = useTranslation()
+  const [lo, setLo] = useState<number | ''>('')
+  const [hi, setHi] = useState<number | ''>('')
+  const [range, setRange] = useState<[number, number] | null>(null)
+  const [off, setOff] = useState<number[]>([])
+  const ref = kTicks(ds[0])
+  const series: Series[] = []
+  const colors: string[] = []
+  const owner: number[] = []
+  const mismatched: string[] = []
+  const noRef: string[] = []
+  ds.forEach((d, k) => {
+    const e0 = typeof d.meta.e_ref_eV === 'number' ? d.meta.e_ref_eV : 0
+    if (typeof d.meta.e_ref_eV !== 'number') noRef.push(d.title)
+    const { xs, matched } = k === 0 ? { xs: d.data![0], matched: true } : alignK(d.data![0], kTicks(d), ref)
+    if (!matched) mismatched.push(d.title)
+    if (off.includes(k)) return
+    d.columns.slice(1).forEach((c, i) => {
+      series.push({ name: `${d.title} · ${c.name}`, xs, ys: d.data![i + 1].map((v) => (v === null ? null : v - e0)) })
+      colors.push(SERIES_VARS[k % 8])
+      owner.push(k)
+    })
+  })
+  const auto = autoWindow(series.flatMap((s) => s.ys), noRef.length === 0)
+  const yDomain: [number, number] = [typeof lo === 'number' ? lo : auto[0], typeof hi === 'number' ? hi : auto[1]]
+  if (!(yDomain[1] > yDomain[0])) [yDomain[0], yDomain[1]] = auto
+  const gap = (d: Dataset) => (typeof d.meta.gap_eV === 'number' ? `${d.meta.gap_eV.toFixed(3)} eV` : t('data.metal'))
+  return (
+    <Stack gap="md">
+      <Breadcrumbs>
+        <Anchor component={Link} to="/data" size="sm">{t('data.title')}</Anchor>
+        <Text size="sm">{t('data.compareBands')}</Text>
+      </Breadcrumbs>
+      <Title order={2}>{t('data.compareBands')}</Title>
+      {mismatched.length > 0 && <Alert color="orange" variant="light">{t('data.pathMismatch', { names: mismatched.join(', ') })}</Alert>}
+      {noRef.length > 0 && <Alert color="orange" variant="light">{t('data.noEnergyRef', { names: noRef.join(', ') })}</Alert>}
+      <Paper withBorder p="md">
+        <Group mb="sm" gap="sm" align="flex-end">
+          <NumberInput label={t('data.eMin')} placeholder={`auto (${auto[0].toFixed(1)})`} value={lo} onChange={(v) => setLo(v === '' ? '' : Number(v))} w={130} step={1} />
+          <NumberInput label={t('data.eMax')} placeholder={`auto (${auto[1].toFixed(1)})`} value={hi} onChange={(v) => setHi(v === '' ? '' : Number(v))} w={130} step={1} />
+          {range && <Button size="xs" variant="subtle" leftSection={<IconZoomReset size={14} />} onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
+        </Group>
+        <Group gap="md" mb={6}>
+          {ds.map((d, k) => (
+            <UnstyledButton key={d.id} onClick={() => setOff((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]))} style={{ opacity: off.includes(k) ? 0.35 : 1 }}>
+              <Group gap={6} wrap="nowrap">
+                <span style={{ width: 18, height: 0, borderTop: `3px ${k % 2 ? 'dashed' : 'solid'} ${SERIES_VARS[k % 8]}`, display: 'inline-block' }} />
+                <Text size="sm">{d.title}</Text>
+                <Text size="xs" c="dimmed">({t('data.gap')}: {gap(d)})</Text>
+              </Group>
+            </UnstyledButton>
+          ))}
+        </Group>
+        <DataChart series={series} xLabel={t('data.kpath')} yLabel={noRef.length ? 'E (eV)' : 'E − E_F (eV)'} xTicks={ref.length ? ref : undefined}
+          rules={noRef.length ? [] : [{ y: 0, label: 'E_F' }]} colors={colors} legend={false} range={range} onRange={setRange} yDomain={yDomain}
+          dashed={owner.flatMap((k, i) => (k % 2 ? [i] : []))} />
+        <Text size="xs" c="dimmed" mt={4}>{t('data.compareBandsHelp')}</Text>
       </Paper>
     </Stack>
   )
