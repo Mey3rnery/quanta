@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from ..core.deps import current_user
-from . import dft, eos
+from . import convergence, dft, eos
 from .structure import HUBBARD_SHELL, MAGNETIC, kgrid, parse_structure
 from .symmetry import kpath, standard_structure
 
@@ -137,3 +137,19 @@ def equation_of_state(data: EosIn):
         return eos.birch_murnaghan(pts)
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
+
+
+class ConvIn(BaseModel):
+    files: list[EosFile] = Field(min_length=1, max_length=200)
+    tol_meV: float = Field(1.0, gt=0, le=100)
+    tol_kbar: float = Field(1.0, gt=0, le=100)
+
+
+@router.post("/convergence")
+def convergence_test(data: ConvIn):
+    try:
+        return convergence.analyze([convergence.read_run(f.text, f.filename) for f in data.files], data.tol_meV, data.tol_kbar)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    except AttributeError:
+        raise HTTPException(422, "saída incompleta: faltam o corte, a malha k ou o número de átomos") from None

@@ -354,3 +354,34 @@ def peaks(did: int, data: PeaksIn, user: User = Depends(current_user), db: Sessi
             p["d_spacing_A"] = data.wavelength_A / (2 * math.sin(math.radians(p["x"] / 2))) if p["x"] > 0 else None
             p["scherrer_nm"] = analysis.scherrer_nm(p["x"], p["fwhm"], data.wavelength_A) if p["fwhm"] else None
     return found
+
+
+@router.get("/{did}/effective-mass")
+def effective_mass(did: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    d = _get(db, did, user)
+    m = d.meta or {}
+    if d.kind != "bands":
+        raise HTTPException(422, "só para estruturas de bandas")
+    if m.get("spins") != 1 or "vbm_eV" not in m:
+        raise HTTPException(422, "a massa efetiva precisa de um semicondutor ou isolante sem spin (com gap)")
+    x = d.columns[0]["values"]
+    bands = [c["values"] for c in d.columns[1:]]
+    return electronic.effective_masses(x, bands, m.get("kpath_labels", []), m["vbm_eV"], m["cbm_eV"])
+
+
+@router.get("/{did}/structure")
+def final_structure(did: int, fmt: Literal["poscar", "cif", "xyz"] = "poscar", download: bool = True,
+                    user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The relaxed structure of a relax / vc-relax output, ready for the next calculation."""
+    from ..tools.dft import poscar
+    from ..tools.structure import Structure, to_cif, to_xyz
+
+    d = _get(db, did, user)
+    fs = (d.meta or {}).get("final_structure")
+    if not fs:
+        raise HTTPException(404, "este arquivo não tem estrutura final")
+    s = Structure(fs["cell"], fs["species"], fs["frac"], name=f"{d.title} (relaxada)")
+    text = {"poscar": poscar, "cif": to_cif, "xyz": to_xyz}[fmt](s)
+    name = {"poscar": "POSCAR", "cif": f"{d.title}.cif", "xyz": f"{d.title}.xyz"}[fmt]
+    headers = {"Content-Disposition": attachment_header(name)} if download else {}
+    return Response(text, media_type="text/plain; charset=utf-8", headers=headers)

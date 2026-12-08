@@ -212,11 +212,14 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
   junto, rótulos de picos sem cortar
 - ✅ **Equação de estado** (Birch-Murnaghan 3ª ordem): saídas do pw.x/OUTCAR ou tabela V × E → V₀, parâmetro
   de rede na célula convencional, B₀ e B₀'; avisos de intervalo ruim; idêntico ao `ev.x` do QE no Si
+- ✅ **Massa efetiva** de elétrons e buracos (leves e pesados) em cada direção que sai do topo da valência e do
+  fundo da condução; validada no Si (malha fina L–Γ–X); avisa quando a malha é grossa e quantos pontos usar
+- ✅ **Convergência** (aba própria): várias saídas scf/OUTCAR → séries de corte e de malha k separadas sozinhas,
+  ΔE por átomo e ΔP, valor recomendado; a malha k do QE é deduzida dos pontos irredutíveis
+- ✅ **Relaxação** (relax/vc-relax): energia, força, pressão e volume a cada passo; estrutura final em
+  POSCAR/CIF/XYZ ou direto no assistente DFT ("Usar no próximo cálculo")
 - ⬜ Pós-processamento: jogar a saída do programa e receber o gráfico/número pronto
   - PROCAR (VASP) e "fat bands" (peso do orbital na banda)
-  - Massa efetiva dos portadores pela curvatura das bandas no topo da valência / fundo da condução
-  - Convergência: várias saídas scf → energia × ecutwfc e × pontos k, com o valor recomendado
-  - Relaxação: energia, forças e pressão a cada passo; estrutura final pronta para o próximo cálculo
   - Fônons: dispersão (`matdyn.x`, phonopy) com os mesmos rótulos Γ, X…, DOS de fônons, alerta de
     frequências imaginárias
   - Momentos magnéticos por sítio e magnetização total ao longo do scf

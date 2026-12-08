@@ -305,3 +305,26 @@ def parse_structure(text: str, filename: str = "") -> Structure:
     if low.endswith(".xyz") or (t.split("\n", 1)[0].strip().isdigit()):
         return parse_xyz(text)
     return parse_poscar(text)
+
+
+def to_cif(s: Structure) -> str:
+    d = s.to_dict()
+    a, b, c = d["abc"]
+    al, be, ga = d["angles"]
+    name = re.sub(r"\W", "_", s.name or s.formula) or "structure"
+    out = [f"data_{name}", f"_chemical_formula_sum '{s.formula}'", f"_cell_length_a {a:.6f}", f"_cell_length_b {b:.6f}",
+           f"_cell_length_c {c:.6f}", f"_cell_angle_alpha {al:.4f}", f"_cell_angle_beta {be:.4f}", f"_cell_angle_gamma {ga:.4f}",
+           "_symmetry_space_group_name_H-M 'P 1'", "loop_", "_symmetry_equiv_pos_as_xyz", "x,y,z", "loop_",
+           "_atom_site_label", "_atom_site_type_symbol", "_atom_site_fract_x", "_atom_site_fract_y", "_atom_site_fract_z"]
+    count: dict[str, int] = {}
+    for sp, p in zip(s.species, s.frac):
+        el = element_of(sp)
+        count[el] = count.get(el, 0) + 1
+        out.append(f"{el}{count[el]} {el} {p[0]:.8f} {p[1]:.8f} {p[2]:.8f}")
+    return "\n".join(out) + "\n"
+
+
+def to_xyz(s: Structure) -> str:
+    out = [str(len(s.species)), f'{s.name or s.formula} Lattice="{" ".join(f"{x:.8f}" for v in s.cell for x in v)}"']
+    out += [f"{element_of(sp)} {p[0]:.8f} {p[1]:.8f} {p[2]:.8f}" for sp, p in zip(s.species, s.cartesian())]
+    return "\n".join(out) + "\n"

@@ -198,3 +198,70 @@ def test_metal_bands_take_fermi_from_scf_sent_along(app, admin):
     b = admin.get(f"/api/data/{[x for x in out if x['kind'] == 'bands'][0]['id']}").json()
     assert b["meta"]["e_ref_eV"] == 13.5888 and b["meta"]["spins"] == 2
     assert not any("informe" in n for n in b["meta"]["read_notes"])
+
+
+# ---------------------------------------------------------------- effective masses
+
+
+def test_effective_mass_exact_on_a_parabola():
+    from quanta.data.electronic import HBAR2_2M, effective_masses
+
+    xs = [i * 0.01 for i in range(101)]  # Γ at 0, X at 1 Å⁻¹
+    vb = [-HBAR2_2M / 0.5 * k * k for k in xs]  # hole mass 0.5
+    cb = [1 + HBAR2_2M / 0.2 * (k - 0.5) ** 2 for k in xs]  # electron mass 0.2 at mid-path
+    r = effective_masses(xs, [vb, cb], [[0, "Γ"], [1, "X"]], 0.0, 1.0)
+    assert abs(r["holes"][0]["mass"] - 0.5) < 1e-3 and r["holes"][0]["direction"] == "Γ→X"
+    assert abs(r["electrons"][0]["mass"] - 0.2) < 1e-3 and r["electrons"][0]["k"] == "Γ–X (50%)"
+    assert not any("espaçados" in n for n in r["notes"])
+
+
+def test_effective_mass_silicon_fine_path(app, admin):
+    """Real QE 7.2 L–Γ–X path with 200 points: light/heavy holes at Γ and the longitudinal electron mass."""
+    did = admin.post("/api/data", files=[("files", ("si_fine.bands.out", (DATA / "si_fine.bands.out").read_bytes()))]).json()[0]["id"]
+    r = admin.get(f"/api/data/{did}/effective-mass").json()
+    h = {(x["direction"], tuple(x["bands"])): x["mass"] for x in r["holes"]}
+    assert abs(h[("Γ→X", (3, 4))] - 0.263) < 0.01 and abs(h[("Γ→L", (3, 4))] - 0.669) < 0.02  # heavy holes
+    assert abs(h[("Γ→X", (2,))] - 0.166) < 0.01  # light hole
+    e = r["electrons"][0]
+    assert e["direction"] == "Γ–X" and 0.9 < e["mass"] < 1.0 and "84%" in e["k"]  # Si: m_l ≈ 0.92 (exp.)
+    coarse = admin.post("/api/data", files=[("files", ("si.bands.out", (DATA / "si.bands.out").read_bytes()))]).json()[0]["id"]
+    assert any("Pontos no caminho" in n for n in admin.get(f"/api/data/{coarse}/effective-mass").json()["notes"])
+    metal = admin.post("/api/data", files=[("files", ("fe.bands.out", (DATA / "pdos_fe" / "fe.bands.out").read_bytes()))]).json()[0]["id"]
+    assert admin.get(f"/api/data/{metal}/effective-mass").status_code == 422
+
+
+# ---------------------------------------------------------------- convergence and relaxation (real QE 7.2, Si)
+
+
+def test_convergence_series_and_k_mesh(app, admin):
+    files = [{"filename": p.name, "text": p.read_text()} for p in sorted((DATA / "conv_si").iterdir())]
+    r = admin.post("/api/tools/convergence", json={"files": files, "tol_meV": 2}).json()
+    assert [x["kmesh"] for x in r["k"]["rows"]] == ["2×2×2", "3×3×3", "4×4×4", "6×6×6", "8×8×8", "10×10×10"]
+    assert [x["ecut"] for x in r["ecut"]["rows"]] == [12, 16, 20, 24, 28, 32, 40]  # the shared 24 Ry / 6×6×6 run once
+    assert r["ecut"]["by_energy"]["ecut"] == 32 and r["k"]["by_energy"]["kmesh"] == "8×8×8"
+    assert r["ecut"]["by_pressure"]["ecut"] == 24 and r["ecut"]["rows"][-1]["dE_meV_atom"] == 0
+    strict = admin.post("/api/tools/convergence", json={"files": files, "tol_meV": 1}).json()
+    assert any("valores maiores" in n for n in strict["ecut"]["notes"]) and strict["ecut"]["recommended"] is None
+    assert r["ecut"]["recommended"]["ecut"] == 32 and r["k"]["recommended"]["kmesh"] == "8×8×8"
+    bad = admin.post("/api/tools/convergence", json={"files": files[:1]})
+    assert bad.status_code == 422
+
+
+def test_relax_and_vc_relax_steps_and_final_structure(app, admin):
+    p = parse((DATA / "relax_si" / "vcrelax.out").read_bytes(), "vcrelax.out")
+    names = [c.name for c in p.columns]
+    assert p.kind == "relax" and names == ["Passo", "E − E_final", "Força total", "Pressão", "Volume"]
+    assert p.meta["converged"] and p.meta["calculation"] == "vc-relax" and abs(p.meta["final_pressure_kbar"]) < 1
+    vol = p.columns[4].values
+    assert vol[0] < 36 and abs(vol[-1] - 41.109) < 0.01
+    r = parse((DATA / "relax_si" / "relax.out").read_bytes(), "relax.out")
+    assert r.meta["calculation"] == "relax" and "Volume" not in [c.name for c in r.columns] and r.meta["ionic_steps"] == 4
+    did = admin.post("/api/data", files=[("files", ("vcrelax.out", (DATA / "relax_si" / "vcrelax.out").read_bytes()))]).json()[0]["id"]
+    pos = admin.get(f"/api/data/{did}/structure?fmt=poscar").text
+    from quanta.tools.structure import parse_structure
+
+    s = parse_structure(pos, "POSCAR")
+    assert abs(s.volume - 41.10918) < 1e-3 and s.species == ["Si", "Si"]
+    cif = parse_structure(admin.get(f"/api/data/{did}/structure?fmt=cif").text, "x.cif")
+    assert abs(cif.volume - 41.10918) < 1e-2 and len(cif.species) == 2
+    assert admin.get(f"/api/data/{did}/structure?fmt=xyz").text.startswith("2\n")

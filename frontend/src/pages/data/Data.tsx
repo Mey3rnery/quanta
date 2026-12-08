@@ -43,7 +43,7 @@ interface Dataset {
   filename: string
   size: number
   reader: string
-  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'table'
+  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'table'
   lab_id: number | null
   lab_code: string | null
   owner: { id: number; name: string } | null
@@ -57,7 +57,7 @@ interface Dataset {
   can_edit: boolean
   data?: (number | null)[][]
 }
-const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', table: 'gray' }
+const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', table: 'gray' }
 const label = (c?: Col) => (c ? (c.unit ? `${c.name} (${c.unit})` : c.name) : '')
 
 // ================================================================ list + upload
@@ -228,6 +228,7 @@ export function DatasetPage() {
       {Array.isArray(d.meta.read_notes) && d.meta.read_notes.length > 0 && (
         <Alert color="blue" variant="light" py="xs">{(d.meta.read_notes as unknown as string[]).map((n, i) => <Text key={i} size="sm">{n}</Text>)}</Alert>
       )}
+      {!!d.meta.final_structure && <FinalStructure d={d} />}
       {d.error ? (
         <Alert color="gray">{t('data.unreadable')}</Alert>
       ) : d.kind === 'bands' && d.data ? (
@@ -304,7 +305,7 @@ export function DatasetPage() {
           {Object.keys(d.meta).length === 0 && <Text size="sm" c="dimmed">—</Text>}
           <Table fz="sm" verticalSpacing={2}>
             <Table.Tbody>
-              {Object.entries(d.meta).filter(([k]) => k !== 'kpath_labels' && k !== 'read_notes').map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
+              {Object.entries(d.meta).filter(([k]) => !['kpath_labels', 'read_notes', 'final_structure'].includes(k)).map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
             </Table.Tbody>
           </Table>
         </Paper>
@@ -410,7 +411,45 @@ function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null
         {m.gap_eV !== undefined && <Text size="sm">{t('data.gap')}: <b>{num(m.gap_eV)} eV</b> ({String(m.gap_type)})</Text>}
         <Text size="xs" c="dimmed">{side.length ? t('data.dosSideHelp') : t('data.bandsHelp')}</Text>
       </Group>
+      {m.spins === 1 && typeof m.gap_eV === 'number' && <EffectiveMass id={d.id} />}
     </Paper>
+  )
+}
+
+interface MassRow { k: string; direction: string; mass: number; points: number; dk_max: number; bands: number[] }
+
+/** Effective masses at the band edges, computed as soon as the page opens (semiconductors only). */
+function EffectiveMass({ id }: { id: number }) {
+  const { t } = useTranslation()
+  const q = useQuery({ queryKey: ['effective-mass', id], queryFn: () => api<{ holes: MassRow[]; electrons: MassRow[]; notes: string[] }>(`/data/${id}/effective-mass`) })
+  if (!q.data) return null
+  const { holes, electrons, notes } = q.data
+  // several hole bands along the same direction: the lightest is the light hole, the others heavy
+  const kind = (r: MassRow) => {
+    const same = holes.filter((h) => h.k === r.k && h.direction === r.direction)
+    if (same.length < 2) return t('data.hole')
+    return r.mass === Math.min(...same.map((h) => h.mass)) ? t('data.lightHole') : t('data.heavyHole')
+  }
+  const rows = [...electrons.map((r) => ({ r, who: t('data.electron') })), ...holes.map((r) => ({ r, who: kind(r) }))]
+  return (
+    <div style={{ marginTop: 16 }}>
+      <Text fw={600} mb={4}>{t('data.effMass')}</Text>
+      {rows.length === 0 ? <Text size="sm" c="dimmed">{t('data.effMassNone')}</Text> : (
+        <Table fz="sm" verticalSpacing={2} maw={720}>
+          <Table.Thead><Table.Tr><Table.Th>{t('data.carrier')}</Table.Th><Table.Th>{t('data.extremum')}</Table.Th><Table.Th>{t('data.direction')}</Table.Th><Table.Th>m*/mₑ</Table.Th><Table.Th>{t('data.bandsCol')}</Table.Th></Table.Tr></Table.Thead>
+          <Table.Tbody>
+            {rows.map(({ r, who }, i) => (
+              <Table.Tr key={i}>
+                <Table.Td>{who}</Table.Td><Table.Td>{r.k}</Table.Td><Table.Td>{r.direction}</Table.Td>
+                <Table.Td ff="monospace"><b>{r.mass.toFixed(3)}</b></Table.Td><Table.Td c="dimmed">{r.bands.join(', ')}</Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+      {notes.map((n, i) => <Text key={i} size="xs" c="dimmed" mt={4}>• {n}</Text>)}
+      <Text size="xs" c="dimmed" mt={4}>{t('data.effMassHelp')}</Text>
+    </div>
   )
 }
 
@@ -553,5 +592,42 @@ function BandsCompare({ ds }: { ds: Dataset[] }) {
         <Text size="xs" c="dimmed" mt={4}>{t('data.compareBandsHelp')}</Text>
       </Paper>
     </Stack>
+  )
+}
+
+// ================================================================ relaxed structure → next calculation
+
+function FinalStructure({ d }: { d: Dataset }) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const m = d.meta
+  const open = async () => {
+    const r = await fetch(`/api/data/${d.id}/structure?fmt=poscar&download=false`, { credentials: 'include' })
+    navigate('/tools', { state: { text: await r.text(), filename: 'POSCAR' } })
+  }
+  return (
+    <Paper withBorder p="md">
+      <Group justify="space-between" align="center">
+        <div>
+          <Group gap="xs">
+            <Text fw={600}>{t('data.finalStructure')}</Text>
+            <Badge color={m.converged ? 'teal' : 'orange'} variant="light">{m.converged ? t('data.relaxDone') : t('data.relaxNotDone')}</Badge>
+          </Group>
+          <Text size="sm" c="dimmed">
+            {[t('data.steps', { count: Number(m.ionic_steps) }),
+              typeof m.final_force_eV_A === 'number' && `${t('data.force')} ${m.final_force_eV_A} eV/Å`,
+              typeof m.final_pressure_kbar === 'number' && `${t('data.pressure')} ${m.final_pressure_kbar} kbar`,
+              typeof m.volume_change_pct === 'number' && m.volume_change_pct !== 0 && `${t('data.volumeChange')} ${m.volume_change_pct > 0 ? '+' : ''}${m.volume_change_pct}%`,
+            ].filter(Boolean).join(' · ')}
+          </Text>
+        </div>
+        <Group gap="xs">
+          {(['poscar', 'cif', 'xyz'] as const).map((f) => (
+            <Button key={f} size="xs" variant="default" component="a" href={`/api/data/${d.id}/structure?fmt=${f}`} leftSection={<IconDownload size={14} />}>{f === 'poscar' ? 'POSCAR' : f.toUpperCase()}</Button>
+          ))}
+          <Button size="xs" onClick={open}>{t('data.openInDft')}</Button>
+        </Group>
+      </Group>
+    </Paper>
   )
 }

@@ -24,6 +24,7 @@ import { notifications } from '@mantine/notifications'
 import { IconAtom, IconCopy, IconDownload, IconFileUpload } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router-dom'
 import { api } from '../../api'
 import { Formula } from '../inventory/Inventory'
 
@@ -88,8 +89,10 @@ function download(name: string, text: string) {
 
 export default function DftInput() {
   const { t } = useTranslation()
-  const [text, setText] = useState('')
-  const [filename, setFilename] = useState('')
+  // a structure handed over by another page (e.g. the relaxed one from a vc-relax output)
+  const handed = useLocation().state as { text?: string; filename?: string } | null
+  const [text, setText] = useState(handed?.text ?? '')
+  const [filename, setFilename] = useState(handed?.filename ?? '')
   const [st, setSt] = useState<Struct | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [o, setO] = useState({

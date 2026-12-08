@@ -26,7 +26,7 @@ class Column:
 @dataclass
 class Parsed:
     reader: str  # e.g. "xrdml"
-    kind: str  # xrd | magnetometry | transport | spectrum | dft | table
+    kind: str  # xrd | magnetometry | transport | spectrum | dft | bands | dos | relax | table
     columns: list[Column]
     meta: dict = field(default_factory=dict)
     x: int = 0  # default x column
@@ -363,6 +363,11 @@ def read_qe_out(raw: bytes, name: str) -> Parsed:
     text = decode(raw)
     if "Program PWSCF" not in text[:3000]:
         raise NotMine
+    from .electronic import read_qe_relax
+
+    relax = read_qe_relax(text)
+    if relax is not None:
+        return relax
     ry_ev = 13.605693122994
     scf = [float(m) for m in re.findall(r"^\s+total energy\s+=\s+(-?\d+\.\d+)\s+Ry", text, re.M)]  # not the final "!" line
     acc = [float(m) for m in re.findall(r"estimated scf accuracy\s+<\s+([\d.Ee+-]+)\s+Ry", text)]

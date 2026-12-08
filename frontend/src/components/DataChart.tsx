@@ -105,6 +105,11 @@ export default function DataChart({
   let y0 = yDomain ? tx(yDomain[0], logY) : Math.min(...all.map((p) => tx(p[1], logY)))
   let y1 = yDomain ? tx(yDomain[1], logY) : Math.max(...all.map((p) => tx(p[1], logY)))
   if (x0 === x1) { x0 -= 1; x1 += 1 }
+  if (dots.length && !range) { // room for the whole marker at the ends
+    const px = (x1 - x0) * 0.03
+    x0 -= px
+    x1 += px
+  }
   if (y0 === y1) { y0 -= 1; y1 += 1 }
   const py = yDomain ? 0 : (y1 - y0) * 0.06
   y0 -= py
