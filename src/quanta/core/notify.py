@@ -53,6 +53,18 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
             "Você foi habilitado em {equipment}",
             "{by} registrou que você tem treinamento para usar {equipment}.",
         ),
+        "entry.witness_requested": (
+            "Pedido de assinatura como testemunha: {title}",
+            "{by} assinou a entrada \"{title}\" do caderno e pediu que você a leia e assine como testemunha.",
+        ),
+        "entry.witnessed": (
+            "Entrada assinada pela testemunha: {title}",
+            "{by} assinou como testemunha a entrada \"{title}\".",
+        ),
+        "entry.witness_declined": (
+            "Testemunha recusou: {title}",
+            "{by} recusou assinar a entrada \"{title}\" como testemunha.\nMotivo: {note}",
+        ),
         "maintenance.due_soon": (
             "[{lab}] Manutenção chegando: {equipment}",
             "O plano \"{plan}\" de {equipment} vence em breve (data: {due}; horas restantes: {hours_left}).",
@@ -158,6 +170,18 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
         "training.granted": (
             "You are now authorized on {equipment}",
             "{by} recorded that you are trained to use {equipment}.",
+        ),
+        "entry.witness_requested": (
+            "Asked to witness: {title}",
+            "{by} signed the notebook entry \"{title}\" and asks you to read it and sign as a witness.",
+        ),
+        "entry.witnessed": (
+            "Entry signed by the witness: {title}",
+            "{by} signed the entry \"{title}\" as a witness.",
+        ),
+        "entry.witness_declined": (
+            "Witness declined: {title}",
+            "{by} declined to sign the entry \"{title}\" as a witness.\nReason: {note}",
         ),
         "maintenance.due_soon": (
             "[{lab}] Maintenance coming up: {equipment}",

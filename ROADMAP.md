@@ -31,8 +31,10 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ Anexos endereçados por conteúdo, tags, busca full-text
 - ✅ Editor de blocos estilo Notion (BlockNote): tabelas, listas de tarefas, imagens, fórmulas LaTeX e gráficos de
   dados dentro da entrada; modelos prontos (medida, simulação, síntese, reunião, POP) e modelos do laboratório
-- ⬜ Assinatura de entradas e "testemunha" (co-assinatura de outro membro)
-- ⬜ Carimbo de tempo confiável (RFC 3161 / OpenTimestamps)
+- ✅ Assinatura de entradas (senha + código 2FA) e testemunha (co-assinatura, com aviso e recusa com motivo)
+- ✅ Carimbo de tempo confiável RFC 3161 nas assinaturas (`QUANTA_TSA_URL`; testado com DigiCert e Sectigo), .tsr
+  conferível com `openssl ts -verify`
+- ⬜ Assinatura com certificado digital ICP-Brasil / PAdES no PDF exportado
 - ✅ Citar com `@` no editor: amostras e itens do inventário, equipamentos, dados, reservas e outras entradas;
   cada página mostra "Citado no caderno" e os dados ligados
 - ⬜ Comentários e menções de pessoas (@pessoa avisando quem foi citado)

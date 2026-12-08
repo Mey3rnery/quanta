@@ -35,6 +35,8 @@ class Settings:
     microsoft_client_id: str = ""
     microsoft_client_secret: str = ""
     microsoft_tenant: str = "common"
+    # RFC 3161 time-stamping authority for signatures (e.g. https://freetsa.org/tsr). Empty = no trusted timestamp.
+    tsa_url: str = ""
 
     @property
     def email_enabled(self) -> bool:
@@ -82,4 +84,5 @@ def load_settings(data_dir: str | Path | None = None, database_url: str | None =
         microsoft_client_id=os.environ.get("QUANTA_MICROSOFT_CLIENT_ID", ""),
         microsoft_client_secret=os.environ.get("QUANTA_MICROSOFT_CLIENT_SECRET", ""),
         microsoft_tenant=os.environ.get("QUANTA_MICROSOFT_TENANT", "common"),
+        tsa_url=os.environ.get("QUANTA_TSA_URL", "").strip(),
     )

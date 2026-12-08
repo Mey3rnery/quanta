@@ -29,6 +29,7 @@ from .schemas import (
     VerifyOut,
 )
 from .refs import set_entry_refs
+from .signing import verify_signatures
 from .search import index_entry, search_entries
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
@@ -253,6 +254,7 @@ def verify_entry(
 ):
     entry = _entry_or_404(db, entry_id)
     problems = verify_chain(entry.revisions)
+    problems += verify_signatures(entry)
     for a in entry.attachments:
         if not storage.verify(settings.attachments_dir, a.sha256):
             problems.append(f"attachment {a.filename!r}: file missing or corrupted")

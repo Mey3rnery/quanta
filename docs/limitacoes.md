@@ -127,6 +127,12 @@ materiais, química, estatística). Falta:
 - Imagens e arquivos colados no editor vão para `notebook_files`; a verificação da cadeia ainda não confere se esses
   arquivos continuam íntegros (só os anexos clássicos são conferidos).
 - Fórmula no texto: só pelo menu "/" (digitar `$x$` direto não vira fórmula ainda).
+- **Assinaturas** (08/12/2026): assinatura eletrônica simples (senha + 2FA, presa ao hash da revisão), não assinatura
+  digital com certificado (ICP-Brasil, PAdES). Editar depois de assinar é permitido (cria revisão nova não assinada,
+  com aviso); não há "travar" a entrada. O servidor confere que o carimbo de tempo é do hash certo, mas não valida a
+  cadeia de certificados da autoridade (isso se faz com `openssl ts -verify`). Carimbo só com `QUANTA_TSA_URL`
+  configurado pelo administrador (nada é enviado para fora por padrão); se o serviço falhar, assina sem carimbo e avisa.
+  A testemunha assina a revisão em que foi chamada, mesmo que já exista uma mais nova.
 - Citações com `@` (08/12/2026): o nome mostrado é o do momento da citação (se a amostra for renomeada, a entrada
   mantém o nome antigo, de propósito: faz parte da revisão assinada). Só a revisão atual conta para "Citado no
   caderno"; uma citação removida numa revisão nova some da lista. Menção de pessoas (`@fulano` avisando) ainda não.

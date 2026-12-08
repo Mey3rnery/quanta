@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Column, ForeignKey, Index, Integer, String, Table, Text, UniqueConstraint
+from sqlalchemy import Column, ForeignKey, Index, Integer, LargeBinary, String, Table, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.models import User
@@ -146,3 +146,32 @@ class EntryRef(Base):
     entry_id: Mapped[int] = mapped_column(ForeignKey("entries.id", ondelete="CASCADE"), primary_key=True)
     kind: Mapped[str] = mapped_column(String(12), primary_key=True)  # item | equipment | dataset | booking | entry
     target_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class Signature(Base):
+    """An electronic signature on one revision of an entry: the author's, or a witness's (co-signature).
+
+    `sig_hash` = SHA-256 over the revision hash, who signed, the role, the meaning and the time (notebook/signing.py),
+    so changing any of them is detected. A witness request is a row with status "pending" until signed or declined.
+    With a time-stamping authority configured, `tsa_token` holds its RFC 3161 token over `sig_hash`."""
+
+    __tablename__ = "entry_signatures"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("entries.id", ondelete="CASCADE"), index=True)
+    revision_number: Mapped[int] = mapped_column(Integer)
+    revision_hash: Mapped[str] = mapped_column(String(64))
+    role: Mapped[str] = mapped_column(String(10))  # author | witness
+    status: Mapped[str] = mapped_column(String(10), default="signed")  # pending | signed | declined
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    username: Mapped[str] = mapped_column(String(64))  # at the time (part of the hash)
+    full_name: Mapped[str] = mapped_column(String(200), default="")
+    meaning: Mapped[str] = mapped_column(String(200), default="")
+    note: Mapped[str] = mapped_column(String(500), default="")  # reason when declined
+    requested_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    signed_at: Mapped[datetime | None]
+    sig_hash: Mapped[str] = mapped_column(String(64), default="")
+    tsa_url: Mapped[str] = mapped_column(String(300), default="")
+    tsa_token: Mapped[bytes | None] = mapped_column(LargeBinary)
+    tsa_time: Mapped[datetime | None]

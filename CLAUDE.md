@@ -80,6 +80,10 @@ uv run python -m quanta.cli serve | create-user ...
   para a página no Markdown. O servidor lê as referências **do Markdown** de cada revisão nova (`notebook/refs.py`,
   tabela `entry_refs`) e mostra "Citado no caderno" com `components/links.tsx: Backlinks`. Os dados guardam
   `item_id`, `equipment_id`, `booking_id`, `entry_id` (cartão "Onde e em quê foi medido").
+- **Assinaturas (08/12/2026):** `notebook/signing.py` (tabela `entry_signatures`; pedido de testemunha = linha
+  `pending`). `sig_hash` cobre o hash da revisão + quem + papel + significado + hora; a verificação da cadeia confere.
+  Carimbo de tempo RFC 3161 opcional (`QUANTA_TSA_URL`, `notebook/timestamp.py` com asn1crypto). O freetsa.org recusava
+  pedidos em 08/12/2026; DigiCert e Sectigo funcionaram.
 - **Editor do caderno:** BlockNote (`components/blocks/`). A revisão guarda o JSON dos blocos em `blocks` (entra no
   hash só quando não está vazio, para não mudar o hash das revisões antigas) e o Markdown gerado em `body`.
   Não importe `@blocknote/mantine/style.css`: ele recarrega o CSS do Mantine e estraga o tema do app (use
