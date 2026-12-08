@@ -304,3 +304,13 @@ mark { background: #ffe58a; color: #000; border-radius: 2px; padding: 0 1px; }
 .chart-dot.manual { fill: var(--chart-surface); stroke: var(--mantine-primary-color-filled); stroke-width: 2; }
 
 .sem-date { width: 52px; flex-shrink: 0; text-align: center; padding: 6px 0; border-radius: 10px; border: 1px solid var(--mantine-color-default-border); background: var(--mantine-color-body); }
+
+/* data charts: same ink as sensor charts + the validated categorical palette (fixed order) */
+.data-chart { --chart-grid: #e7e7e7; --chart-axis: #c2c2c2; --chart-ink2: #666666; --chart-surface: #ffffff;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647; }
+[data-mantine-color-scheme='dark'] .data-chart { --chart-grid: #303030; --chart-axis: #474747; --chart-ink2: #9c9c9c; --chart-surface: #191919;
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263; }
+.drop-zone { border-style: dashed !important; transition: background .15s; }
+.drop-zone.over { background: var(--mantine-primary-color-light); }

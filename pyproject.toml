@@ -21,6 +21,7 @@ dependencies = [
     "caldav>=1.4",
     "icalendar>=6.0",
     "pypdf>=5.0",
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]

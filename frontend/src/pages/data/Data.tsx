@@ -1,0 +1,369 @@
+import {
+  ActionIcon,
+  Alert,
+  Anchor,
+  Badge,
+  Breadcrumbs,
+  Button,
+  Checkbox,
+  Group,
+  MultiSelect,
+  NumberInput,
+  Paper,
+  SegmentedControl,
+  Select,
+  SimpleGrid,
+  Stack,
+  Switch,
+  Table,
+  Tabs,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+} from '@mantine/core'
+import { notifications } from '@mantine/notifications'
+import { IconChartLine, IconDownload, IconFileUpload, IconSearch, IconTrash, IconZoomReset } from '@tabler/icons-react'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import dayjs from 'dayjs'
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { api, qs } from '../../api'
+import { useLabs } from '../../components/common'
+import DataChart, { type Marker, type Series } from '../../components/DataChart'
+import { fmtNum } from '../../components/SensorChart'
+import { fmtSize } from '../../i18n'
+
+interface Col { name: string; unit: string; n: number }
+interface Dataset {
+  id: number
+  title: string
+  filename: string
+  size: number
+  reader: string
+  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'table'
+  lab_id: number | null
+  lab_code: string | null
+  owner: { id: number; name: string } | null
+  columns: Col[]
+  meta: Record<string, string | number | boolean>
+  plot: { x: number; y: number[]; log_x: boolean; log_y: boolean }
+  error: string
+  notes: string
+  tags: string[]
+  created_at: string
+  can_edit: boolean
+  data?: (number | null)[][]
+}
+const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', table: 'gray' }
+const label = (c?: Col) => (c ? (c.unit ? `${c.name} (${c.unit})` : c.name) : '')
+
+// ================================================================ list + upload
+
+export default function DataList() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const labs = useLabs()
+  const mine = (labs.data ?? []).filter((l) => l.my_role)
+  const [q, setQ] = useState('')
+  const [kind, setKind] = useState<string | null>(null)
+  const [shareLab, setShareLab] = useState<string | null>(null)
+  const [picked, setPicked] = useState<number[]>([])
+  const [busy, setBusy] = useState(false)
+  const [over, setOver] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const list = useQuery({ queryKey: ['datasets', q, kind], queryFn: () => api<Dataset[]>('/data' + qs({ q, kind })) })
+  const formats = useQuery({ queryKey: ['data-formats'], queryFn: () => api<{ reader: string; extensions: string[]; description: string }[]>('/data/formats'), staleTime: Infinity })
+  useEffect(() => { if (!shareLab && mine[0]) setShareLab(String(mine[0].id)) }, [mine, shareLab])
+
+  const upload = async (files: FileList | File[]) => {
+    if (!files.length) return
+    setBusy(true)
+    try {
+      const form = new FormData()
+      for (const f of Array.from(files)) form.append('files', f)
+      const out = await api<Dataset[]>('/data' + qs({ lab_id: shareLab }), { body: form })
+      qc.invalidateQueries({ queryKey: ['datasets'] })
+      const bad = out.filter((d) => d.error)
+      if (bad.length) notifications.show({ color: 'orange', message: t('data.notRecognized', { files: bad.map((d) => d.filename).join(', ') }) })
+      if (out.length === 1 && !out[0].error) navigate(`/data/${out[0].id}`)
+    } catch (e) {
+      notifications.show({ color: 'red', message: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Stack gap="lg">
+      <Group justify="space-between">
+        <div>
+          <Title order={2}>{t('data.title')}</Title>
+          <Text c="dimmed" size="sm">{t('data.subtitle')}</Text>
+        </div>
+        {picked.length >= 2 && <Button leftSection={<IconChartLine size={16} />} component={Link} to={`/data/compare?ids=${picked.join(',')}`}>{t('data.compareN', { count: picked.length })}</Button>}
+      </Group>
+
+      <Paper withBorder p="lg" className={over ? 'drop-zone over' : 'drop-zone'}
+        onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files) }}>
+        <Group justify="space-between" wrap="wrap">
+          <Group gap="sm">
+            <IconFileUpload size={32} stroke={1.4} />
+            <div>
+              <Text fw={600}>{t('data.drop')}</Text>
+              <Text size="xs" c="dimmed">{formats.data?.map((f) => f.description).join(' · ')}</Text>
+            </div>
+          </Group>
+          <Group>
+            <Select size="sm" w={220} placeholder={t('data.private')} clearable data={mine.map((l) => ({ value: String(l.id), label: t('data.shareWith', { lab: l.code }) }))} value={shareLab} onChange={setShareLab} />
+            <Button loading={busy} onClick={() => input.current?.click()}>{t('data.choose')}</Button>
+          </Group>
+        </Group>
+        <input ref={input} type="file" multiple hidden onChange={(e) => { if (e.currentTarget.files) upload(e.currentTarget.files); e.currentTarget.value = '' }} />
+      </Paper>
+
+      <Group grow preventGrowOverflow={false}>
+        <TextInput leftSection={<IconSearch size={16} />} placeholder={t('data.search')} value={q} onChange={(e) => setQ(e.currentTarget.value)} style={{ flex: 3 }} />
+        <Select placeholder={t('data.allKinds')} clearable data={Object.keys(KIND_COLOR).map((k) => ({ value: k, label: t(`data.kinds.${k}`) }))} value={kind} onChange={setKind} style={{ flex: 1 }} />
+      </Group>
+
+      <Table.ScrollContainer minWidth={720}>
+        <Table highlightOnHover verticalSpacing="xs">
+          <Table.Tbody>
+            {list.data?.map((d) => (
+              <Table.Tr key={d.id}>
+                <Table.Td w={36}><Checkbox aria-label={t('data.pick')} disabled={!!d.error} checked={picked.includes(d.id)} onChange={(e) => setPicked((p) => (e.currentTarget.checked ? [...p, d.id] : p.filter((x) => x !== d.id)))} /></Table.Td>
+                <Table.Td>
+                  <Anchor component={Link} to={`/data/${d.id}`} fw={600} c="var(--mantine-color-text)">{d.title}</Anchor>
+                  <Text size="xs" c="dimmed" ff="monospace">{d.filename} · {fmtSize(d.size)}{d.columns.length > 0 && ` · ${d.columns[0].n} ${t('data.points')}`}</Text>
+                </Table.Td>
+                <Table.Td>{d.error ? <Badge color="gray" variant="outline">{t('data.fileOnly')}</Badge> : <Badge color={KIND_COLOR[d.kind]} variant="light">{t(`data.kinds.${d.kind}`)}</Badge>}</Table.Td>
+                <Table.Td><Text size="sm">{d.owner?.name}</Text><Text size="xs" c="dimmed">{d.lab_code ?? t('data.privateShort')}</Text></Table.Td>
+                <Table.Td><Text size="sm" c="dimmed">{dayjs(d.created_at).format('DD/MM/YY HH:mm')}</Text></Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      {list.data?.length === 0 && <Text c="dimmed" ta="center">{t('data.empty')}</Text>}
+    </Stack>
+  )
+}
+
+// ================================================================ one dataset: chart + analysis
+
+export function DatasetPage() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const id = Number(useParams().datasetId)
+  const q = useQuery({ queryKey: ['dataset', id], queryFn: () => api<Dataset>(`/data/${id}`) })
+  const [range, setRange] = useState<[number, number] | null>(null)
+  const [hidden, setHidden] = useState<number[]>([])
+  const [markers, setMarkers] = useState<Marker[]>([])
+  const [peaks, setPeaks] = useState<{ x: number; y: number; fwhm: number | null; d_spacing_A?: number | null; scherrer_nm?: number | null }[] | null>(null)
+  const [fit, setFit] = useState<Record<string, number | null> | null>(null)
+  const [transform, setTransform] = useState<'none' | 'curie' | 'arrhenius'>('none')
+  const [notes, setNotes] = useState<string | null>(null)
+  if (q.isError) return <Alert color="orange">{t('data.notFound')}</Alert>
+  if (!q.data) return null
+  const d = q.data
+  const cols = d.columns
+  const plot = d.plot
+  const save = async (patch: Partial<Dataset> & { plot?: Dataset['plot'] }) => {
+    try {
+      qc.setQueryData(['dataset', id], await api<Dataset>(`/data/${id}`, { method: 'PATCH', json: patch }))
+      qc.invalidateQueries({ queryKey: ['datasets'] })
+    } catch (e) {
+      notifications.show({ color: 'red', message: (e as Error).message })
+    }
+  }
+  const series: Series[] = d.data ? plot.y.map((yi) => ({ name: label(cols[yi]), xs: d.data![plot.x], ys: d.data![yi] })) : []
+  const colOpts = cols.map((c, i) => ({ value: String(i), label: label(c) }))
+  const y0 = plot.y[0]
+  const runFit = async () => {
+    const tr = transform === 'curie' ? { transform_y: 'inverse' } : transform === 'arrhenius' ? { transform_y: 'ln', transform_x: 'inverse' } : {}
+    try {
+      setFit(await api(`/data/${id}/fit`, { json: { x: plot.x, y: y0, xmin: range?.[0] ?? null, xmax: range?.[1] ?? null, ...tr } }))
+    } catch (e) {
+      notifications.show({ color: 'red', message: (e as Error).message })
+    }
+  }
+  const runPeaks = async () => {
+    const out = await api<NonNullable<typeof peaks>>(`/data/${id}/peaks`, { json: { x: plot.x, y: y0 } })
+    setPeaks(out)
+    setMarkers(out.map((p) => ({ x: p.x, y: p.y, label: fmtNum(p.x) })))
+  }
+  // only a straight-line fit in the plotted coordinates can be drawn over the data
+  const fitLine = fit && transform === 'none' && fit.slope !== null && fit.intercept !== null
+    ? { slope: fit.slope, intercept: fit.intercept, xmin: range?.[0] ?? Math.min(...(d.data?.[plot.x].filter((v): v is number => v !== null) ?? [0])), xmax: range?.[1] ?? Math.max(...(d.data?.[plot.x].filter((v): v is number => v !== null) ?? [1])) }
+    : undefined
+  const pm = (v: number | null | undefined, e: number | null | undefined) => (v === null || v === undefined ? '—' : `${fmtNum(v)} ± ${fmtNum(e ?? 0)}`)
+
+  return (
+    <Stack gap="md">
+      <Breadcrumbs>
+        <Anchor component={Link} to="/data" size="sm">{t('data.title')}</Anchor>
+        <Text size="sm">{d.filename}</Text>
+      </Breadcrumbs>
+      <Group justify="space-between" align="flex-start">
+        <div>
+          <Group gap="xs">
+            <Title order={2}>{d.title}</Title>
+            {!d.error && <Badge color={KIND_COLOR[d.kind]} variant="light">{t(`data.kinds.${d.kind}`)}</Badge>}
+          </Group>
+          <Text size="sm" c="dimmed">{[d.owner?.name, d.lab_code ?? t('data.privateShort'), dayjs(d.created_at).format('DD/MM/YYYY HH:mm'), d.reader && t('data.readBy', { reader: d.reader })].filter(Boolean).join(' · ')}</Text>
+        </div>
+        <Group>
+          <Button variant="default" component="a" href={`/api/data/${id}/file`} leftSection={<IconDownload size={16} />}>{t('data.original')}</Button>
+          {!d.error && <Button variant="default" component="a" href={`/api/data/${id}/export.csv`} leftSection={<IconDownload size={16} />}>CSV</Button>}
+          {d.can_edit && <ActionIcon size="lg" variant="subtle" color="red" aria-label={t('labs.remove')} onClick={async () => { if (confirm(t('data.confirmDelete'))) { await api(`/data/${id}`, { method: 'DELETE' }); navigate('/data') } }}><IconTrash size={18} /></ActionIcon>}
+        </Group>
+      </Group>
+
+      {d.error ? (
+        <Alert color="gray">{t('data.unreadable')}</Alert>
+      ) : (
+        <>
+          <Paper withBorder p="md">
+            <Group mb="sm" gap="sm" align="flex-end">
+              <Select label={t('data.xAxis')} data={colOpts} value={String(plot.x)} onChange={(v) => { setRange(null); setFit(null); setPeaks(null); setMarkers([]); save({ plot: { ...plot, x: Number(v), y: plot.y.filter((i) => i !== Number(v)).length ? plot.y.filter((i) => i !== Number(v)) : [Number(v) === 0 ? 1 : 0] } }) }} allowDeselect={false} w={220} />
+              <MultiSelect label={t('data.yAxis')} data={colOpts.filter((o) => o.value !== String(plot.x))} value={plot.y.map(String)} onChange={(v) => v.length && save({ plot: { ...plot, y: v.map(Number) } })} w={320} maxValues={8} />
+              <Switch label="log x" checked={plot.log_x} onChange={(e) => save({ plot: { ...plot, log_x: e.currentTarget.checked } })} />
+              <Switch label="log y" checked={plot.log_y} onChange={(e) => save({ plot: { ...plot, log_y: e.currentTarget.checked } })} />
+              {range && <Button size="xs" variant="subtle" leftSection={<IconZoomReset size={14} />} onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
+            </Group>
+            <DataChart series={series} xLabel={label(cols[plot.x])} yLabel={plot.y.length === 1 ? label(cols[y0]) : cols[y0]?.unit || ''} logX={plot.log_x} logY={plot.log_y}
+              range={range} onRange={setRange} markers={markers} fit={fitLine} hidden={hidden} onToggle={(i) => setHidden((h) => (h.includes(i) ? h.filter((x) => x !== i) : [...h, i]))} />
+            <Text size="xs" c="dimmed" mt={4}>{t('data.zoomHelp')}</Text>
+          </Paper>
+
+          <SimpleGrid cols={{ base: 1, md: 2 }}>
+            <Paper withBorder p="md">
+              <Text fw={600} mb={4}>{t('data.fitTitle')}</Text>
+              <Text size="xs" c="dimmed" mb="sm">{t('data.fitHelp', { col: label(cols[y0]) })}</Text>
+              <Group align="flex-end">
+                <SegmentedControl size="xs" value={transform} onChange={(v) => { setTransform(v as typeof transform); setFit(null) }}
+                  data={[{ value: 'none', label: t('data.fitLinear') }, { value: 'curie', label: 'Curie-Weiss (1/y)' }, { value: 'arrhenius', label: 'Arrhenius (ln y × 1/x)' }]} />
+                <Button size="xs" onClick={runFit}>{t('data.fit')}</Button>
+              </Group>
+              {fit && (
+                <Table mt="sm" fz="sm" verticalSpacing={2}>
+                  <Table.Tbody>
+                    <Table.Tr><Table.Td>{t('data.slope')}</Table.Td><Table.Td ff="monospace">{pm(fit.slope, fit.slope_err)}</Table.Td></Table.Tr>
+                    <Table.Tr><Table.Td>{t('data.intercept')}</Table.Td><Table.Td ff="monospace">{pm(fit.intercept, fit.intercept_err)}</Table.Td></Table.Tr>
+                    <Table.Tr><Table.Td>R²</Table.Td><Table.Td ff="monospace">{fit.r2?.toFixed(6)} ({fit.n} {t('data.points')})</Table.Td></Table.Tr>
+                    {fit.theta !== undefined && <Table.Tr><Table.Td>θ (Curie-Weiss)</Table.Td><Table.Td ff="monospace">{pm(fit.theta, fit.theta_err)} {cols[plot.x]?.unit}</Table.Td></Table.Tr>}
+                    {fit.curie_constant !== undefined && <Table.Tr><Table.Td>C</Table.Td><Table.Td ff="monospace">{pm(fit.curie_constant, fit.curie_constant_err)}</Table.Td></Table.Tr>}
+                    {fit.activation_energy_eV !== undefined && <Table.Tr><Table.Td>Eₐ</Table.Td><Table.Td ff="monospace">{pm(fit.activation_energy_eV, fit.activation_energy_err_eV)} eV</Table.Td></Table.Tr>}
+                  </Table.Tbody>
+                </Table>
+              )}
+            </Paper>
+            <Paper withBorder p="md">
+              <Group justify="space-between" mb={4}>
+                <Text fw={600}>{t('data.peaksTitle')}</Text>
+                <Group gap={4}>
+                  {peaks && <Button size="xs" variant="subtle" onClick={() => { setPeaks(null); setMarkers([]) }}>{t('data.clear')}</Button>}
+                  <Button size="xs" onClick={runPeaks}>{t('data.findPeaks')}</Button>
+                </Group>
+              </Group>
+              <Text size="xs" c="dimmed" mb="sm">{d.kind === 'xrd' ? t('data.peaksHelpXrd') : t('data.peaksHelp')}</Text>
+              {peaks && (
+                <Table fz="sm" verticalSpacing={2}>
+                  <Table.Thead><Table.Tr><Table.Th>x</Table.Th><Table.Th>{t('data.height')}</Table.Th><Table.Th>FWHM</Table.Th>{d.kind === 'xrd' && <><Table.Th>d (Å)</Table.Th><Table.Th>D (nm)</Table.Th></>}</Table.Tr></Table.Thead>
+                  <Table.Tbody>
+                    {peaks.map((p) => (
+                      <Table.Tr key={p.x}>
+                        <Table.Td ff="monospace">{fmtNum(p.x)}</Table.Td><Table.Td ff="monospace">{fmtNum(p.y)}</Table.Td><Table.Td ff="monospace">{p.fwhm ? fmtNum(p.fwhm) : '—'}</Table.Td>
+                        {d.kind === 'xrd' && <><Table.Td ff="monospace">{p.d_spacing_A ? p.d_spacing_A.toFixed(4) : '—'}</Table.Td><Table.Td ff="monospace">{p.scherrer_nm ? p.scherrer_nm.toFixed(1) : '—'}</Table.Td></>}
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              )}
+              {peaks?.length === 0 && <Text size="sm" c="dimmed">{t('data.noPeaks')}</Text>}
+            </Paper>
+          </SimpleGrid>
+        </>
+      )}
+
+      <SimpleGrid cols={{ base: 1, md: 2 }}>
+        <Paper withBorder p="md">
+          <Text fw={600} mb="xs">{t('data.metadata')}</Text>
+          {Object.keys(d.meta).length === 0 && <Text size="sm" c="dimmed">—</Text>}
+          <Table fz="sm" verticalSpacing={2}>
+            <Table.Tbody>
+              {Object.entries(d.meta).map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
+            </Table.Tbody>
+          </Table>
+        </Paper>
+        <Paper withBorder p="md">
+          <Tabs defaultValue="notes">
+            <Tabs.List><Tabs.Tab value="notes">{t('data.notes')}</Tabs.Tab><Tabs.Tab value="cols">{t('data.columns')}</Tabs.Tab></Tabs.List>
+            <Tabs.Panel value="notes" pt="sm">
+              <Textarea autosize minRows={4} placeholder={t('data.notesPlaceholder')} value={notes ?? d.notes} readOnly={!d.can_edit}
+                onChange={(e) => setNotes(e.currentTarget.value)} onBlur={() => notes !== null && notes !== d.notes && save({ notes })} />
+            </Tabs.Panel>
+            <Tabs.Panel value="cols" pt="sm">
+              {cols.map((c, i) => <Text key={i} size="sm">{label(c)} <Text span c="dimmed" size="xs">· {c.n} {t('data.points')}</Text></Text>)}
+            </Tabs.Panel>
+          </Tabs>
+        </Paper>
+      </SimpleGrid>
+    </Stack>
+  )
+}
+
+// ================================================================ overlay several datasets
+
+export function Compare() {
+  const { t } = useTranslation()
+  const [params] = useSearchParams()
+  const ids = (params.get('ids') ?? '').split(',').map(Number).filter(Boolean)
+  const results = useQueries({ queries: ids.map((id) => ({ queryKey: ['dataset', id], queryFn: () => api<Dataset>(`/data/${id}`) })) })
+  const [range, setRange] = useState<[number, number] | null>(null)
+  const [normalize, setNormalize] = useState(false)
+  const [offset, setOffset] = useState<number | ''>(0)
+  const [logY, setLogY] = useState(false)
+  const [hidden, setHidden] = useState<number[]>([])
+  const ds = results.map((r) => r.data).filter((d): d is Dataset => !!d && !!d.data)
+  if (ds.length < ids.length) return null
+  const series: Series[] = ds.map((d, k) => {
+    const xs = d.data![d.plot.x]
+    let ys = d.data![d.plot.y[0]]
+    if (normalize) {
+      const max = Math.max(...ys.filter((v): v is number => v !== null).map(Math.abs))
+      ys = ys.map((v) => (v === null || !max ? v : v / max))
+    }
+    if (offset) ys = ys.map((v) => (v === null ? v : v + k * Number(offset)))
+    return { name: d.title, xs, ys }
+  })
+  const first = ds[0]
+  const xcol = first.columns[first.plot.x]
+  const ycol = first.columns[first.plot.y[0]]
+  const mixed = ds.some((d) => d.columns[d.plot.x]?.unit !== xcol?.unit)
+  return (
+    <Stack gap="md">
+      <Breadcrumbs>
+        <Anchor component={Link} to="/data" size="sm">{t('data.title')}</Anchor>
+        <Text size="sm">{t('data.compare')}</Text>
+      </Breadcrumbs>
+      <Title order={2}>{t('data.compare')}</Title>
+      {mixed && <Alert color="orange" variant="light">{t('data.mixedUnits')}</Alert>}
+      <Paper withBorder p="md">
+        <Group mb="sm" align="flex-end">
+          <Switch label={t('data.normalize')} checked={normalize} onChange={(e) => setNormalize(e.currentTarget.checked)} />
+          <NumberInput label={t('data.offset')} w={140} value={offset} onChange={(v) => setOffset(v === '' ? '' : Number(v))} step={normalize ? 0.5 : 100} />
+          <Switch label="log y" checked={logY} onChange={(e) => setLogY(e.currentTarget.checked)} />
+          {range && <Button size="xs" variant="subtle" onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
+        </Group>
+        <DataChart series={series} xLabel={label(xcol)} yLabel={normalize ? t('data.normalized') : label(ycol)} logY={logY} range={range} onRange={setRange}
+          hidden={hidden} onToggle={(i) => setHidden((h) => (h.includes(i) ? h.filter((x) => x !== i) : [...h, i]))} />
+      </Paper>
+    </Stack>
+  )
+}

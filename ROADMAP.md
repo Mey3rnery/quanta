@@ -139,7 +139,23 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ Entram sozinhos na Minha agenda, no link iCal e nas agendas sincronizadas (Google, Outlook, CalDAV)
 - ⬜ Compartilhar com laboratórios parceiros (federação); gravação e ata da reunião no caderno
 
-## 7. Dados e medidas ⬜
+## 7. Dados e medidas ✅ (primeira versão) → expandir
+
+- ✅ Envio de vários arquivos (arrastar e soltar), reconhecimento automático do formato, colunas com
+  unidades e metadados; formatos ainda não lidos ficam guardados para baixar
+- ✅ Leitores (Python puro): CSV/TSV/colunas (unidades em "T (K)", vírgula decimal, cabeçalho
+  comentado), Excel .xlsx, .xy/.xye, PANalytical .xrdml, Rigaku .ras, Quantum Design MPMS/PPMS .dat
+  (escolhe M×T ou M×H sozinho), JCAMP-DX (AFFN e compressão DIF/DUP), saída do pw.x (QE), OSZICAR (VASP)
+- ✅ Gráfico com várias curvas, log, zoom arrastando, cursor com valores; comparar arquivos
+  (normalizar, deslocar)
+- ✅ Ajuste linear com incertezas e R²; Curie-Weiss (θ, C) e Arrhenius (Eₐ); picos com FWHM,
+  distância interplanar e tamanho de cristalito (Scherrer)
+- ✅ Exportar as colunas lidas em CSV; baixar o original; compartilhar com o laboratório
+- ⬜ Próximos leitores: Bruker .raw/.brml, VAMAS (XPS), .spc/.wdf/OPUS, HDF5/NeXus, vasprun.xml (DOS/bandas),
+  imagens de microscopia, FITS
+- ⬜ Ligar dados a amostras, reservas e entradas do caderno pela interface; gráficos dentro do caderno
+
+### Formatos planejados (referência)
 
 Leitores como plugins: detectam o formato, extraem dados + metadados para um modelo comum
 (eixos, unidades, metadados) e geram gráfico automático. Bibliotecas abertas como
@@ -157,8 +173,6 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
 | Magnetometria / ressonância | Quantum Design .dat, Bruker EPR (.dsc/.dta) |
 | Simulação | QE (.in/.out/.xml), VASP (POSCAR, OUTCAR, vasprun.xml), CUBE, XYZ, LAMMPS dump, CASTEP, Gaussian .log |
 
-- Visualização interativa (zoom, sobreposição de curvas, eixos log)
-- Ajustes simples (picos, lineares) e propagação de incertezas
 
 ## 8. Exportação ⬜
 

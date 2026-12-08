@@ -90,7 +90,7 @@ export default function Layout() {
       title: t('nav.sections.science'),
       items: [
         { to: '/notebook', label: t('nav.notebook'), icon: IconBook2 },
-        { to: '/soon/data', label: t('nav.data'), icon: IconChartDots, soon: true },
+        { to: '/data', label: t('nav.data'), icon: IconChartDots },
         { to: '/soon/tools', label: t('nav.tools'), icon: IconAtom, soon: true },
       ],
     },

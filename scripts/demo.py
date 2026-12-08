@@ -361,6 +361,44 @@ def seed() -> None:
     ok(joao.post("/gases/requests", json={"lab_id": lmm["id"], "gas": "LN2", "amount": 15, "unit": "L",
                                          "needed_by": at(1, 8), "purpose": "armadilha fria da evaporadora"}))
 
+    # ---------------- data files on server A
+    import math as _m
+
+    def g(x, x0, w, a):
+        sd = w / 2.3548
+        return a * _m.exp(-((x - x0) ** 2) / (2 * sd * sd))
+
+    tt = [15 + 0.02 * i for i in range(3251)]
+    fe3o4 = [(18.3, 8), (30.1, 30), (35.45, 100), (37.1, 8), (43.1, 20), (53.4, 10), (57.0, 30), (62.6, 40)]
+    counts = [80 + 400 * _m.exp(-(x - 15) / 8) + sum(g(x, p0, 0.28 + 0.002 * p0, 12 * h) for p0, h in fe3o4) + rnd.gauss(0, 6) for x in tt]
+    xrdml = ('<?xml version="1.0" encoding="UTF-8"?>\n<xrdMeasurements xmlns="http://www.xrdml.com/XRDMeasurement/2.1">'
+             '<sample><id>Filme Fe3O4 / Si(100) #12</id></sample><xrdMeasurement measurementType="Scan">'
+             '<usedWavelength><kAlpha1 unit="Angstrom">1.5405980</kAlpha1></usedWavelength>'
+             '<incidentBeamPath><xRayTube anodeMaterial="Cu"/></incidentBeamPath><scan scanAxis="Gonio"><dataPoints>'
+             '<positions axis="2Theta" unit="deg"><startPosition>15</startPosition><endPosition>80</endPosition></positions>'
+             '<commonCountingTime unit="seconds">1.0</commonCountingTime>'
+             f'<counts unit="counts">{" ".join(f"{max(c, 0):.0f}" for c in counts)}</counts></dataPoints></scan></xrdMeasurement></xrdMeasurements>')
+    head = "[Header]\nTITLE,Fe3O4 #12\nBYAPP,MPMS3, 1.2\n[Data]\nTime Stamp (sec),Temperature (K),Magnetic Field (Oe),DC Moment Free Ctr (emu)\n"
+    mt = head + "".join(f"{i},{t},1000,{4.2e-4 * (1 - (t / 858) ** 1.5) * (1 - 0.18 * (t < 125)) + rnd.gauss(0, 1e-7):.6e}\n"
+                        for i, t in enumerate(range(5, 301, 2)))
+    mh = head + "".join(f"{i},300,{h},{4.0e-4 * _m.tanh((h + (150 if i < 101 else -150)) / 1800) + rnd.gauss(0, 1e-7):.6e}\n"
+                        for i, h in enumerate(list(range(-20000, 20001, 400)) + list(range(20000, -20001, -400))))
+    chi = "# amostra: Gd2O3 (paramagneto)\n# campo: 1 kOe\nT (K),chi (emu/mol Oe)\n" + "".join(
+        f"{t},{7.8 / (t + 17) * (1 + rnd.gauss(0, 0.004)):.6e}\n" for t in range(4, 301, 3))
+    qe = ("     Program PWSCF v.7.3 starts on  7Dec2026\n     number of atoms/cell      =           14\n"
+          "     kinetic-energy cutoff     =      60.0000  Ry\n     number of k points=    40\n"
+          + "".join(f"     total energy              =    {-2984.5 - 0.6 * (1 - _m.exp(-k / 2.2)):.8f} Ry\n"
+                    f"     estimated scf accuracy    <       {0.5 * _m.exp(-1.4 * k):.8f} Ry\n" for k in range(1, 15))
+          + "     the Fermi energy is    10.1043 ev\n     total magnetization       =    32.00 Bohr mag/cell\n"
+          "!    total energy              =   -2985.09969271 Ry\n     convergence has been achieved in  14 iterations\n     JOB DONE.\n")
+    ok(joao.post("/data", params={"lab_id": lmm["id"]}, files=[
+        ("files", ("Fe3O4_12_XRD.xrdml", xrdml.encode(), "application/xml")),
+        ("files", ("Fe3O4_12_MT_1kOe.dat", mt.encode(), "text/plain")),
+        ("files", ("Fe3O4_12_MH_300K.dat", mh.encode(), "text/plain")),
+        ("files", ("Gd2O3_chi_T.csv", chi.encode(), "text/csv")),
+        ("files", ("Fe3O4_bulk_scf.out", qe.encode(), "text/plain")),
+    ]))
+
     # ---------------- seminars on server A
     def sem_at(days, hour, minute=0):
         return (datetime.now(TZ) + timedelta(days=days)).replace(hour=hour, minute=minute, second=0, microsecond=0)

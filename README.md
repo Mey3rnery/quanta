@@ -34,6 +34,9 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Conversas personalizáveis**: balões ou lista, cor das minhas mensagens, fundos (papel
   milimetrado, caderno pautado, quadro-negro, céu estrelado…) ou foto própria, tamanho do texto —
   para todas as conversas ou só uma
+- **Dados e medidas**: arraste arquivos de XRD (.xrdml, .ras, .xy), SQUID/PPMS (.dat), espectros
+  (JCAMP-DX), CSV/Excel, saídas do QE e do VASP — gráfico automático, comparação de curvas, ajuste
+  linear (Curie-Weiss, Arrhenius) e picos com Scherrer
 - **Seminários e reuniões**: journal clubs, reuniões de grupo, colóquios e defesas com resumo em
   LaTeX, slides, presença, rodízio de apresentadores e lembretes — direto na agenda de cada um
 - **Computação**: clusters, servidores e alocações externas; horas de CPU/GPU por pessoa e projeto,

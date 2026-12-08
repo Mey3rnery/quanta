@@ -18,6 +18,7 @@ import Inventory, { ByCode, ItemForm, ItemPage } from './pages/inventory/Invento
 import Gases, { GasPage } from './pages/gases/Gases'
 import Compute, { ResourcePage } from './pages/compute/Compute'
 import Seminars, { SeminarPage } from './pages/seminars/Seminars'
+import DataList, { Compare, DatasetPage } from './pages/data/Data'
 import Mail from './pages/mail/Mail'
 import MyCalendar from './pages/calendar/MyCalendar'
 import Users from './pages/admin/Users'
@@ -104,6 +105,9 @@ function AuthedRoutes() {
         <Route path="bookings/remote/:bookingId" element={<RemoteBookingPage />} />
         <Route path="partners/:peerId/equipment/:equipmentId" element={<PartnerEquipmentPage />} />
         <Route path="maintenance" element={<MaintenanceOverview />} />
+        <Route path="data" element={<DataList />} />
+        <Route path="data/compare" element={<Compare />} />
+        <Route path="data/:datasetId" element={<DatasetPage />} />
         <Route path="seminars" element={<Seminars />} />
         <Route path="seminars/:seminarId" element={<SeminarPage />} />
         <Route path="compute" element={<Compute />} />
