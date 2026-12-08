@@ -30,6 +30,7 @@ import { Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import ExportMenu from '../../components/ExportMenu'
+import { Backlinks } from '../../components/links'
 import { api, type Attachment, type Entry, type Revision, type RevisionDetail, type VerifyResult } from '../../api'
 import { useAuth } from '../../auth'
 import Markdown from '../../components/Markdown'
@@ -217,6 +218,8 @@ export default function EntryPage() {
                 )}
               </Stack>
             </section>
+
+            <Backlinks kind="entry" id={id} title={t('links.title')} />
 
             <section>
               <Text size="xs" tt="uppercase" fw={600} c="dimmed" mb={8}>

@@ -1,12 +1,14 @@
-import { Alert, Anchor, Badge, Breadcrumbs, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
-import { IconAlertTriangle } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
+import { Alert, Anchor, Badge, Breadcrumbs, Button, FileButton, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
+import { notifications } from '@mantine/notifications'
+import { IconAlertTriangle, IconUpload } from '@tabler/icons-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { api, type Booking } from '../../api'
 import { BookingBadge, fmtHours, fmtRange } from '../../components/common'
 import { fmtDate } from '../../i18n'
+import { Backlinks, NewEntryButton } from '../../components/links'
 import BookingActions from './BookingActions'
 
 function Item({ label, children }: { label: string; children: React.ReactNode }) {
@@ -23,7 +25,22 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
 export default function BookingPage() {
   const { t } = useTranslation()
   const id = Number(useParams().bookingId)
+  const qc = useQueryClient()
   const q = useQuery({ queryKey: ['booking', id], queryFn: () => api<Booking>(`/bookings/${id}`) })
+  // data measured in this booking: linked to it (and to its equipment) on upload
+  const upload = useMutation({
+    mutationFn: (files: File[]) => {
+      const fd = new FormData()
+      files.forEach((f) => fd.append('files', f))
+      return api<unknown[]>(`/data?booking_id=${id}`, { body: fd })
+    },
+    onSuccess: (out) => {
+      notifications.show({ color: 'green', message: t('links.uploaded', { n: out.length }) })
+      qc.invalidateQueries({ queryKey: ['backlinks', 'booking', id] })
+      qc.invalidateQueries({ queryKey: ['datasets'] })
+    },
+    onError: (e) => notifications.show({ color: 'red', message: e.message }),
+  })
   if (!q.data) return q.isError ? <Text>{t('common.notFound')}</Text> : null
   const b = q.data
 
@@ -85,6 +102,15 @@ export default function BookingPage() {
       </Paper>
 
       <BookingActions booking={b} size="sm" />
+
+      <Group gap="sm">
+        <NewEntryButton projectId={b.project_id} title={`${b.equipment_name} — ${dayjs(b.start).format('DD/MM/YYYY')}`}
+          refs={[{ kind: 'booking', id: b.id, label: `${b.equipment_name} · ${dayjs(b.start).format('DD/MM/YYYY HH:mm')}` }, { kind: 'equipment', id: b.equipment_id, label: b.equipment_name }]} />
+        <FileButton multiple onChange={(files) => files.length && upload.mutate(files)}>
+          {(props) => <Button {...props} variant="default" leftSection={<IconUpload size={16} />} loading={upload.isPending}>{t('links.uploadData')}</Button>}
+        </FileButton>
+      </Group>
+      <Backlinks kind="booking" id={b.id} />
     </Stack>
   )
 }

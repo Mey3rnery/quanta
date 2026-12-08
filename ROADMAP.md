@@ -32,8 +32,9 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
   dados dentro da entrada; modelos prontos (medida, simulação, síntese, reunião, POP) e modelos do laboratório
 - ⬜ Assinatura de entradas e "testemunha" (co-assinatura de outro membro)
 - ⬜ Carimbo de tempo confiável (RFC 3161 / OpenTimestamps)
-- ⬜ Ligação entre entradas, amostras, equipamentos e reagentes (`@amostra-12`, `#equip-xrd`)
-- ⬜ Comentários e menções
+- ✅ Citar com `@` no editor: amostras e itens do inventário, equipamentos, dados, reservas e outras entradas;
+  cada página mostra "Citado no caderno" e os dados ligados
+- ⬜ Comentários e menções de pessoas (@pessoa avisando quem foi citado)
 - ⬜ Busca full-text nativa no PostgreSQL (tsvector)
 
 ## 2. Equipamentos ✅ (base) → expandir
@@ -54,7 +55,8 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ⬜ Relatórios de custo e disponibilidade por equipamento/período; anexos (fotos, notas fiscais)
 - ⬜ Coleta de sensores por MQTT/Modbus/OPC-UA; detecção de anomalias além da tendência linear
 - ⬜ QR code no equipamento → abre a página dele no celular
-- ⬜ Integração com o caderno: medida feita no equipamento X liga a entrada à reserva
+- ✅ Integração com o caderno: na reserva, "Registrar no caderno" (entrada já citando reserva e equipamento) e
+  "Enviar dados desta medida" (dados ligados à reserva e ao equipamento)
 
 ## 2b. Rede entre laboratórios e integrações ✅ (federação) → expandir
 
@@ -101,7 +103,8 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
   fuga, relatório), materiais (terras raras, alvos de sputtering, monocristais, substratos) e
   licenças de software (VASP, Mathematica… com assentos e validade)
 - ⬜ Importar planilha existente do laboratório; GHS automático do PubChem
-- ⬜ Ligar uso de reagente/amostra a entradas do caderno e reservas de equipamento
+- ✅ Amostras e reagentes citados no caderno aparecem na página do item, com os dados medidos nelas
+- ⬜ Baixa automática de estoque ao citar um reagente com quantidade
 
 ## 4. Gases e criogenia ✅ (primeira versão)
 
@@ -169,7 +172,7 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
   Horiba, Nanonis, Gwyddion, detectores de raios X (CBF/EDF), BioLogic .mpr, NeXus/HDF5, fotos em cores
 - ⬜ FFT e medidas na imagem; clicar no mapa para ver o espectro do ponto
 - ⬜ Próximos leitores: Bruker .brml e .raw v1/v2/v4, OMNIC .spa
-- ⬜ Ligar dados a amostras, reservas e entradas do caderno pela interface; gráficos dentro do caderno
+- ✅ Ligar dados a amostra, equipamento, reserva e entrada do caderno pela interface; gráficos dentro do caderno
 
 ### Formatos planejados (referência)
 

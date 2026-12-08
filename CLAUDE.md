@@ -76,6 +76,10 @@ uv run python -m quanta.cli serve | create-user ...
     dependências pesadas (SpectroChemPy, pySPM).
 - Entradas do caderno são **revisões só de acréscimo**, encadeadas por hash SHA-256. Nunca edite nem
   apague uma revisão.
+- **Ligações (08/12/2026):** o `@` do editor insere o conteúdo inline `ref` (`kind`, `id`, `label`), que vira um link
+  para a página no Markdown. O servidor lê as referências **do Markdown** de cada revisão nova (`notebook/refs.py`,
+  tabela `entry_refs`) e mostra "Citado no caderno" com `components/links.tsx: Backlinks`. Os dados guardam
+  `item_id`, `equipment_id`, `booking_id`, `entry_id` (cartão "Onde e em quê foi medido").
 - **Editor do caderno:** BlockNote (`components/blocks/`). A revisão guarda o JSON dos blocos em `blocks` (entra no
   hash só quando não está vazio, para não mudar o hash das revisões antigas) e o Markdown gerado em `body`.
   Não importe `@blocknote/mantine/style.css`: ele recarrega o CSS do Mantine e estraga o tema do app (use
@@ -210,5 +214,3 @@ Seção 9 concluída em 08/12/2026:
 ## Pendências gerais (fora as do ROADMAP)
 
 - Leitores de dados: Bruker .brml, HDF5/NeXus e mais microscopia (veja `docs/limitacoes.md`).
-- Ligar os dados a amostras, reservas e entradas do caderno pela interface; gráficos dentro do
-  caderno.

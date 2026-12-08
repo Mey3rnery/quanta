@@ -36,6 +36,7 @@ from .maintenance.api import router as maintenance_router
 from .maintenance.service import start_maintenance_worker
 from .labs.api import router as labs_router
 from .notebook.api import router as notebook_router
+from .notebook.refs import router as refs_router
 
 # uvicorn.error is the logger uvicorn prints to the terminal
 log = logging.getLogger("uvicorn.error")
@@ -73,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.chat_hub = Hub()
     app.include_router(core_router)
     app.include_router(notebook_router)
+    app.include_router(refs_router)
     app.include_router(labs_router)
     app.include_router(equipment_router)
     app.include_router(ical_router)

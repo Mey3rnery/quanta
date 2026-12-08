@@ -121,6 +121,11 @@ materiais, química, estatística). Falta:
 - Imagens e arquivos colados no editor vão para `notebook_files`; a verificação da cadeia ainda não confere se esses
   arquivos continuam íntegros (só os anexos clássicos são conferidos).
 - Fórmula no texto: só pelo menu "/" (digitar `$x$` direto não vira fórmula ainda).
+- Citações com `@` (08/12/2026): o nome mostrado é o do momento da citação (se a amostra for renomeada, a entrada
+  mantém o nome antigo, de propósito: faz parte da revisão assinada). Só a revisão atual conta para "Citado no
+  caderno"; uma citação removida numa revisão nova some da lista. Menção de pessoas (`@fulano` avisando) ainda não.
+  A busca do `@` mostra no máximo 6 de cada tipo; reservas sem texto digitado: só as suas dos últimos 60 dias.
+  Equipamentos de laboratórios parceiros (federação) não podem ser citados.
 - Converter uma entrada antiga em Markdown para blocos: fórmulas, tabelas e listas passam; HTML cru e notas de
   rodapé não.
 - Modelos: dá para criar, compartilhar e excluir; para **editar** um modelo hoje se cria uma entrada a partir dele,

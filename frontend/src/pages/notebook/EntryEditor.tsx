@@ -5,12 +5,13 @@ import { IconBookmark, IconCpu, IconFile, IconFlask, IconListCheck, IconMicrosco
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, type Entry } from '../../api'
 import type { BlockEditorHandle } from '../../components/blocks/BlockEditor'
 import { builtinTemplates, type Template } from '../../components/blocks/templates'
 import Markdown from '../../components/Markdown'
 import { SlashHint, SnippetMenu } from '../../components/MathTools'
+import type { RefHit } from '../../components/links'
 import { useProjects } from './EntryList'
 
 export const BlockEditor = lazy(() => import('../../components/blocks/BlockEditor'))
@@ -110,6 +111,8 @@ export default function EntryEditor() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const projects = useProjects()
+  // "Write it in the notebook" from a booking, equipment or sample page: title and @ references come ready
+  const prefill = (useLocation().state as { prefill?: { title: string; refs: RefHit[] } } | null)?.prefill
 
   const existing = useQuery({
     queryKey: ['entry', entryId],
@@ -117,7 +120,7 @@ export default function EntryEditor() {
     enabled: entryId !== null,
   })
 
-  const [title, setTitle] = useState('')
+  const [title, setTitle] = useState(entryId === null ? prefill?.title ?? '' : '')
   const [body, setBody] = useState('')
   const [tags, setTags] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
@@ -154,7 +157,11 @@ export default function EntryEditor() {
   const project = projects.data?.find((p) => p.id === projectId)
 
   const pick = (tpl: Template | null) => {
-    setInitialBlocks(tpl ? JSON.stringify(tpl.blocks) : '')
+    const cites = entryId === null && prefill?.refs.length
+      ? [{ type: 'paragraph', content: prefill.refs.flatMap((r) => [{ type: 'ref', props: { kind: r.kind, id: r.id, label: r.label } }, ' ']) }]
+      : []
+    const blocks = [...cites, ...(tpl ? tpl.blocks : [])]
+    setInitialBlocks(blocks.length ? JSON.stringify(blocks) : '')
     if (tpl) setTags((old) => [...new Set([...old, ...tpl.tags.map((x) => x.toLowerCase())])])
     setMode('blocks')
   }

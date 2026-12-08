@@ -17,6 +17,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api'
 import { KATEX_MACROS } from '../../latex'
 import DataChart from '../DataChart'
+import { RefChip, RefIcon, refUrl, searchRefs } from '../links'
 
 function Tex({ latex, display }: { latex: string; display: boolean }) {
   const ref = useRef<HTMLSpanElement>(null)
@@ -81,6 +82,20 @@ const MathInline = createReactInlineContentSpec(
   },
 )
 
+// ---------------------------------------------------------------- @ reference to a sample, equipment, dataset, booking or entry
+
+const RefInline = createReactInlineContentSpec(
+  { type: 'ref', propSchema: { kind: { default: 'item' }, id: { default: 0 }, label: { default: '' } }, content: 'none' },
+  {
+    render: ({ inlineContent, editor }) => {
+      const { kind, id, label } = inlineContent.props
+      return <RefChip kind={kind} id={id} label={label} link={!editor.isEditable} />
+    },
+    // the Markdown copy is a plain link to the page: the server reads the references back from it (notebook/refs.py)
+    toExternalHTML: ({ inlineContent }) => <a href={refUrl(inlineContent.props.kind, inlineContent.props.id)}>{`@${inlineContent.props.label}`}</a>,
+  },
+)
+
 // ---------------------------------------------------------------- chart of a dataset
 
 interface Col { name: string; unit: string }
@@ -138,7 +153,7 @@ const ChartBlock = createReactBlockSpec(
 
 export const schema = BlockNoteSchema.create({
   blockSpecs: { ...defaultBlockSpecs, math: MathBlock(), chart: ChartBlock() },
-  inlineContentSpecs: { ...defaultInlineContentSpecs, mathInline: MathInline },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, mathInline: MathInline, ref: RefInline },
 })
 export type Blocks = PartialBlock<typeof schema.blockSchema, typeof schema.inlineContentSchema, typeof schema.styleSchema>[]
 
@@ -229,6 +244,13 @@ export default function BlockEditor({ initial, markdown, editable = true, onRead
   return (
     <BlockNoteView editor={editor} editable={editable} theme={scheme} slashMenu={false} onChange={() => onChange?.()} className="quanta-blocks">
       <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), ...extra], query)} />
+      <SuggestionMenuController triggerCharacter="@" getItems={async (query) => (await searchRefs(query).catch(() => [])).map((h) => ({
+        title: h.label,
+        subtext: [h.item_kind ? t(`inventory.kinds.${h.item_kind}`) : h.data_kind ? t(`data.kinds.${h.data_kind}`) : '', h.sub].filter(Boolean).join(' · '),
+        group: t(`links.kinds.${h.kind}`),
+        icon: <RefIcon kind={h.kind} size={18} />,
+        onItemClick: () => editor.insertInlineContent([{ type: 'ref', props: { kind: h.kind, id: h.id, label: h.label } }, ' ']),
+      }))} />
     </BlockNoteView>
   )
 }

@@ -28,6 +28,7 @@ from .schemas import (
     TemplateOut,
     VerifyOut,
 )
+from .refs import set_entry_refs
 from .search import index_entry, search_entries
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
@@ -86,6 +87,7 @@ def _append_revision(db: Session, entry: Entry, title: str, body: str, user: Use
     db.add(rev)
     entry.updated_at = now
     index_entry(db, entry.id, title, body)
+    set_entry_refs(db, entry.id, body)
     return rev
 
 

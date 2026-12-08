@@ -38,6 +38,7 @@ import { useLabs } from '../../components/common'
 import DataChart, { type Marker, type Series, SERIES_VARS, SideProfile } from '../../components/DataChart'
 import { fmtNum } from '../../components/SensorChart'
 import { fmtSize } from '../../i18n'
+import { Backlinks, RefSelect, type RefHit } from '../../components/links'
 
 interface Col { name: string; unit: string; n: number }
 interface Dataset {
@@ -59,6 +60,32 @@ interface Dataset {
   created_at: string
   can_edit: boolean
   data?: (number | null)[][]
+  links?: Partial<Record<'item' | 'equipment' | 'booking' | 'entry', RefHit>>
+}
+
+/** Sample, equipment, booking and notebook entry of a dataset, plus the entries that cite it. */
+function DataLinks({ d, onChange }: { d: Dataset; onChange: (patch: Record<string, number | null>) => void }) {
+  const { t } = useTranslation()
+  const L = d.links ?? {}
+  const field = (kind: 'item' | 'equipment' | 'booking' | 'entry', label: string) => (
+    <RefSelect kind={kind} label={label} disabled={!d.can_edit} value={L[kind] ? { ...L[kind]!, kind } : null}
+      onChange={(v) => onChange({ [`${kind}_id`]: v?.id ?? null })} />
+  )
+  return (
+    <SimpleGrid cols={{ base: 1, md: 2 }}>
+      <Paper withBorder p="md">
+        <Text fw={600}>{t('links.linksOf')}</Text>
+        <Text size="xs" c="dimmed" mb="xs">{t('links.linksHelp')}</Text>
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+          {field('item', t('links.sample'))}
+          {field('equipment', t('links.equipment'))}
+          {field('booking', t('links.booking'))}
+          {field('entry', t('links.entry'))}
+        </SimpleGrid>
+      </Paper>
+      <Backlinks kind="dataset" id={d.id} showData={false} />
+    </SimpleGrid>
+  )
 }
 const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', phonons: 'lime', phonon_dos: 'green', optics: 'red', fermi_surface: 'blue', image: 'dark', electrochem: 'teal', density: 'orange', montecarlo: 'grape', isotherm: 'cyan', table: 'gray' }
 const label = (c?: Col) => (c ? (c.unit ? `${c.name} (${c.unit})` : c.name) : '')
@@ -381,6 +408,7 @@ export function DatasetPage() {
           </Tabs>
         </Paper>
       </SimpleGrid>
+      <DataLinks d={d} onChange={async (patch) => { await save(patch as never); qc.invalidateQueries({ queryKey: ['backlinks'] }) }} />
     </Stack>
   )
 }

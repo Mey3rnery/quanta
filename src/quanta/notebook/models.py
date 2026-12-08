@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Column, ForeignKey, Integer, String, Table, Text, UniqueConstraint
+from sqlalchemy import Column, ForeignKey, Index, Integer, String, Table, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.models import User
@@ -134,3 +134,15 @@ class NotebookFile(Base):
     media_type: Mapped[str] = mapped_column(String(100))
     uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class EntryRef(Base):
+    """Something the entry's current text cites: a sample or other inventory item, equipment, dataset, booking or
+    another entry. Rebuilt from the Markdown of every new revision (notebook/refs.py), so it powers "cited in"."""
+
+    __tablename__ = "entry_refs"
+    __table_args__ = (Index("ix_entry_refs_target", "kind", "target_id"),)
+
+    entry_id: Mapped[int] = mapped_column(ForeignKey("entries.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12), primary_key=True)  # item | equipment | dataset | booking | entry
+    target_id: Mapped[int] = mapped_column(Integer, primary_key=True)

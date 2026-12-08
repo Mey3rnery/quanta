@@ -55,12 +55,14 @@ import QRCode from 'qrcode'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Backlinks, NewEntryButton } from '../../components/links'
 import { api, qs } from '../../api'
 import { useLabs } from '../../components/common'
 import i18n, { fmtSize } from '../../i18n'
 
 export interface InvItem {
   id: number
+  project_id: number | null
   lab_id: number
   lab_code: string
   code: string
@@ -515,6 +517,12 @@ export function ItemPage() {
               </Table.Tbody>
             </Table>
           </Paper>
+          <Stack mt="md" gap="xs">
+            <Backlinks kind="item" id={i.id} />
+          </Stack>
+          <Group mt="xs" justify="flex-end">
+            <NewEntryButton refs={[{ kind: 'item', id: i.id, label: i.name }]} title={i.name} projectId={i.project_id} />
+          </Group>
         </Grid.Col>
       </Grid>
       <MoveModal item={i} action={action} onClose={() => setAction(null)} onDone={refresh} />

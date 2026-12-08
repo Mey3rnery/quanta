@@ -53,12 +53,43 @@ def _out(d: Dataset, user: User, with_data: bool = False) -> dict:
         "owner": {"id": d.owner.id, "name": d.owner.display_name} if d.owner else None,
         "columns": [{"name": c["name"], "unit": c["unit"], "n": len(c["values"])} for c in d.columns],
         "meta": d.meta, "plot": d.plot, "error": d.error, "notes": d.notes, "tags": d.tags,
-        "item_id": d.item_id, "equipment_id": d.equipment_id, "entry_id": d.entry_id,
+        "item_id": d.item_id, "equipment_id": d.equipment_id, "entry_id": d.entry_id, "booking_id": d.booking_id,
         "measured_at": d.measured_at, "created_at": d.created_at, "can_edit": can_edit(d, user),
     }
     if with_data:
         out["data"] = [c["values"] for c in d.columns]
+        out["links"] = _links(d)
     return out
+
+
+def _links(d: Dataset) -> dict:
+    """Names of what the dataset is tied to, so the page can show them without more requests."""
+    from sqlalchemy.orm import object_session
+
+    from ..equipment.models import Booking
+    from ..notebook.models import Entry
+
+    db = object_session(d)
+    out: dict = {}
+    if d.item_id and (it := db.get(Item, d.item_id)):
+        out["item"] = {"id": it.id, "label": it.name, "sub": it.code}
+    if d.equipment_id and (eq := db.get(Equipment, d.equipment_id)):
+        out["equipment"] = {"id": eq.id, "label": eq.name, "sub": eq.lab.code if eq.lab else ""}
+    if d.booking_id and (b := db.get(Booking, d.booking_id)):
+        out["booking"] = {"id": b.id, "label": f"{b.equipment.name} · {b.start:%d/%m/%Y %H:%M}", "sub": b.user.display_name}
+    if d.entry_id and (e := db.get(Entry, d.entry_id)):
+        out["entry"] = {"id": e.id, "label": e.head.title, "sub": e.created_by.username}
+    return out
+
+
+def _check_links(db: Session, item_id=None, equipment_id=None, booking_id=None, entry_id=None):
+    from ..equipment.models import Booking
+    from ..notebook.models import Entry
+
+    for v, model, what in ((item_id, Item, "amostra"), (equipment_id, Equipment, "equipamento"),
+                           (booking_id, Booking, "reserva"), (entry_id, Entry, "entrada do caderno")):
+        if v and db.get(model, v) is None:
+            raise HTTPException(422, f"{what} não encontrada" if what != "equipamento" else "equipamento não encontrado")
 
 
 # ---------------------------------------------------------------- upload / list
@@ -132,17 +163,17 @@ def _batch_structure(files: list[tuple[str, bytes]]):
 
 @router.post("", status_code=201)
 def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | None = None, equipment_id: int | None = None,
-           entry_id: int | None = None, user: User = Depends(current_user), db: Session = Depends(get_db),
+           entry_id: int | None = None, booking_id: int | None = None, user: User = Depends(current_user), db: Session = Depends(get_db),
            settings: Settings = Depends(get_settings)):
     """One or many files. Unknown formats are still stored (and downloadable), just without a chart."""
     if lab_id:
         lab = db.get(Lab, lab_id)
         if lab is None or not (user.can("admin") or lab_role(lab, user)):
             raise HTTPException(403, "only members of the lab can add data to it")
-    if item_id and db.get(Item, item_id) is None:
-        raise HTTPException(422, "sample not found")
-    if equipment_id and db.get(Equipment, equipment_id) is None:
-        raise HTTPException(422, "equipment not found")
+    _check_links(db, item_id, equipment_id, booking_id, entry_id)
+    if booking_id and not equipment_id:  # data measured in a booking: on that booking's equipment
+        from ..equipment.models import Booking
+        equipment_id = db.get(Booking, booking_id).equipment_id
     if len(files) > 50:
         raise HTTPException(413, "at most 50 files at once")
     limit = settings.max_upload_mb * 1024 * 1024
@@ -152,13 +183,15 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
         if len(raw) > limit:
             raise HTTPException(413, f"{f.filename}: file too large")
         batch.append(((f.filename or "dados").replace("\\", "/").rsplit("/", 1)[-1][:255], raw))
-    out = ingest(db, user, settings, batch, lab_id=lab_id, item_id=item_id, equipment_id=equipment_id, entry_id=entry_id)
+    out = ingest(db, user, settings, batch, lab_id=lab_id, item_id=item_id, equipment_id=equipment_id, entry_id=entry_id,
+                 booking_id=booking_id)
     db.commit()
     return [_out(d, user) for d in out]
 
 
 def ingest(db: Session, user: User, settings: Settings, batch: list[tuple[str, bytes]], lab_id: int | None = None,
-           item_id: int | None = None, equipment_id: int | None = None, entry_id: int | None = None) -> list[Dataset]:
+           item_id: int | None = None, equipment_id: int | None = None, entry_id: int | None = None,
+           booking_id: int | None = None) -> list[Dataset]:
     """Files → datasets, grouping the ones that belong together (PDOS, optics, fat bands, RASPA isotherms).
     Used by the upload and by calculations run on this server. The caller commits."""
     limit = settings.max_upload_mb * 1024 * 1024
@@ -177,7 +210,8 @@ def ingest(db: Session, user: User, settings: Settings, batch: list[tuple[str, b
         stem = name.rsplit(".", 1)[0][:300] or name
         for p in ps:
             d = Dataset(owner_id=user.id, lab_id=lab_id, title=stem, filename=name, sha256=sha,
-                        size=size, item_id=item_id, equipment_id=equipment_id, entry_id=entry_id)
+                        size=size, item_id=item_id, equipment_id=equipment_id, entry_id=entry_id,
+                        booking_id=booking_id)
             try:
                 if p is None:
                     raise ValueError(error)
@@ -320,6 +354,8 @@ class PatchIn(BaseModel):
     lab_id: int | None = None
     item_id: int | None = None
     equipment_id: int | None = None
+    booking_id: int | None = None
+    entry_id: int | None = None
     e_ref_eV: float | None = Field(None, ge=-1e4, le=1e4)  # band structures: energy zero (E_F or VBM)
 
 
@@ -356,9 +392,13 @@ def patch(did: int, data: PatchIn, user: User = Depends(current_user), db: Sessi
         else:
             meta["e_ref_eV"] = data.e_ref_eV
         d.meta = meta
-    for k in ("item_id", "equipment_id"):
-        if k in fields:
-            setattr(d, k, getattr(data, k))
+    links = {k: getattr(data, k) for k in ("item_id", "equipment_id", "booking_id", "entry_id") if k in fields}
+    _check_links(db, **links)
+    for k, v in links.items():
+        setattr(d, k, v)
+    if links.get("booking_id") and "equipment_id" not in links:
+        from ..equipment.models import Booking
+        d.equipment_id = db.get(Booking, links["booking_id"]).equipment_id
     db.commit()
     return _out(d, user, with_data=True)
 

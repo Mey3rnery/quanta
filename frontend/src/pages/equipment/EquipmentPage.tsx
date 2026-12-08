@@ -24,6 +24,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Backlinks, NewEntryButton } from '../../components/links'
 import { api, qs, type Booking, type Equipment, type UsageRow } from '../../api'
 import { useAuth } from '../../auth'
 import BookingModal from '../../components/BookingModal'
@@ -281,6 +282,8 @@ export default function EquipmentPage() {
                 </Table>
               )}
             </Paper>
+            <Backlinks kind="equipment" id={e.id} />
+            <NewEntryButton refs={[{ kind: 'equipment', id: e.id, label: e.name }]} title={e.name} />
           </Stack>
         </Grid.Col>
       </Grid>
