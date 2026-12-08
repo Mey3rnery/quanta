@@ -155,17 +155,29 @@ bandas + DOS lado a lado (`SideProfile` em `DataChart.tsx`) e equação de estad
 efetiva (`electronic.effective_masses`), convergência (`tools/convergence.py`, aba `/tools/convergence`) e relaxação
 (`electronic.read_qe_relax`, tipo `relax`, estrutura final em `meta.final_structure`).
 
+Seção 9 concluída em 08/12/2026:
+- fat bands (`electronic.attach_projections`, juntadas no upload por `_is_bands` + `is_projection`);
+- fônons (`read_matdyn_freq`/`read_phonopy_band`; a estrutura vem do scf/ph.x do mesmo envio, `_batch_structure`);
+- momentos por sítio (`meta.site_moments`, leitor de OUTCAR) e ópticas (`merge_epsilon`, `optics_parsed`);
+- visualizador 3D e zona de Brillouin (`tools/view.py`, `components/Viewer3D.tsx`);
+- superfície de Fermi (`data/fermi.py`, endpoint `/api/data/{id}/fermi-surface`, calculada do original sob demanda);
+- série de convergência + Slurm (`tools/api.py: _series, _slurm`, `/api/tools/generate/zip`);
+- Monte Carlo no navegador (`pages/tools/mc.worker.ts`, Web Worker).
+- `_labels` casa pontos k também pela estrela de simetria (caminhos escritos à mão), mas prefere o próprio ponto
+  da convenção (K e U são equivalentes no fcc e o caminho os chama de nomes diferentes).
+- O phonopy não foi instalado (bloqueado pela permissão automática): o teste do `band.yaml` é sintético.
+
 - **Pedido dele (08/12/2026):** o usuário só joga os arquivos como os programas geram, e o gráfico já sai pronto.
   Nada de editar arquivo, renomear ou digitar valor que esteja em outra saída. Escalas automáticas, nada cortado.
   - O E_F vem da saída do **scf** enviada no mesmo envio (`_batch_fermi`), nunca de bands/nscf.
 - Avisos dos leitores (`Parsed.notes`) ficam em `meta.read_notes` e aparecem num alerta na página do dado.
 - A PDOS real do QE tem pequenos valores negativos (alargamento Marzari-Vanderbilt): não é erro.
 - Saídas reais para testes: `tests/data/pdos_si`, `pdos_fe` (spin, bandas de metal), `eos_si` (7 volumes),
-  `conv_si` (ecut e malha k), `relax_si` (relax e vc-relax), `si_fine.bands.out` (200 pontos, massa efetiva).
+  `conv_si` (ecut e malha k), `relax_si` (relax e vc-relax), `si_fine.bands.out` (200 pontos, massa efetiva) + `si_fine.projwfc.out`,
+  `phonon_si` (ph.x 3×3×3, matdyn), `optics_si` (epsilon.x), `fe_afm.scf.out` (AFM), `pb_fs.bxsf` (fs.x).
 
 ## Pendências gerais (fora as do ROADMAP)
 
-- Monte Carlo (Ising/Heisenberg); ajuste não linear; conversão de unidades.
 - Leitores de dados: Bruker .raw/.brml, VAMAS (XPS), .spc/.wdf/OPUS, HDF5/NeXus, PROCAR, microscopia,
   FITS.
 - Ligar os dados a amostras, reservas e entradas do caderno pela interface; gráficos dentro do

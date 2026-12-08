@@ -189,7 +189,7 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
 - ✅ Já existiam: CSV de inventário, computação e dados; iCal; etiquetas QR
 - ⬜ Relatório de equipamento (uso, manutenção) em PDF; importar `.eln` de outros cadernos
 
-## 9. Ferramentas científicas 🔜 (começou)
+## 9. Ferramentas científicas ✅
 
 - ✅ Assistente de input DFT: lê CIF (expande as operações de simetria), POSCAR/CONTCAR (escala,
   volume, cartesiano/direto) e XYZ (molécula em caixa); gera `pw.x` do Quantum ESPRESSO (scf, relax,
@@ -201,8 +201,6 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
   em 70 estruturas. Gera `K_POINTS crystal_b` (QE) e `KPOINTS` em modo de linha (VASP), opção de célula
   primitiva padrão, `nbnd`, nscf com tetraedros + entrada do `dos.x`
 - ✅ Validado rodando o `pw.x` 7.2: Si scf → bandas (gap indireto 0,57 eV, PBE) → nscf → `dos.x`
-- ⬜ Convergência automática de corte e pontos k, enviar o cálculo ao cluster e acompanhar a fila,
-  bandas projetadas (PROCAR/projwfc), desenho da zona de Brillouin
 - ✅ **PDOS** do `projwfc.x`: arrastar todos os `.pdos_*` juntos (ou um .zip) vira um conjunto só, com total,
   soma por elemento e por elemento + orbital (s, p, d, f), spin ↑/↓; E_F tirado da saída do pw.x enviada junto
 - ✅ **Bandas e DOS/PDOS lado a lado**, no mesmo eixo e com o mesmo zero de energia
@@ -218,13 +216,20 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
   ΔE por átomo e ΔP, valor recomendado; a malha k do QE é deduzida dos pontos irredutíveis
 - ✅ **Relaxação** (relax/vc-relax): energia, força, pressão e volume a cada passo; estrutura final em
   POSCAR/CIF/XYZ ou direto no assistente DFT ("Usar no próximo cálculo")
-- ⬜ Pós-processamento: jogar a saída do programa e receber o gráfico/número pronto
-  - PROCAR (VASP) e "fat bands" (peso do orbital na banda)
-  - Fônons: dispersão (`matdyn.x`, phonopy) com os mesmos rótulos Γ, X…, DOS de fônons, alerta de
-    frequências imaginárias
-  - Momentos magnéticos por sítio e magnetização total ao longo do scf
-  - Propriedades ópticas (`epsilon.x`, VASP LOPTICS): ε₁, ε₂, absorção
-  - Visualizador 3D da estrutura e da zona de Brillouin com o caminho; densidade de carga (.cube)
-  - Superfície de Fermi (malha nscf → isosuperfície)
-- ⬜ Monte Carlo (Ising/Heisenberg) e outras ferramentas (ajuste de curvas não linear, conversão de unidades)
+- ✅ **Fat bands**: saída de bandas do pw.x + saída do `projwfc.x` (ou vasprun.xml + PROCAR) no mesmo envio;
+  peso de cada elemento/orbital como bolinhas sobre as bandas; projeções de outro cálculo são recusadas
+- ✅ **Fônons**: dispersão do `matdyn.x` (rótulos Γ, X… pela saída do scf/ph.x enviada junto) e `band.yaml` do
+  phonopy; DOS de fônons ao lado; cm⁻¹/THz/meV; alerta de frequências imaginárias
+- ✅ **Momentos magnéticos** por átomo (pw.x e OUTCAR, este também por orbital) e magnetização total/absoluta a
+  cada iteração do scf; ordem FM/AFM/ferri
+- ✅ **Propriedades ópticas** (`epsilon.x`, VASP LOPTICS): ε₁, ε₂, n, κ, absorção, refletividade, EELS
+- ✅ **Visualizador 3D** da célula (átomos e ligações) e da zona de Brillouin com o caminho k (SVG, sem biblioteca)
+- ✅ **Superfície de Fermi** a partir do `.bxsf` (fs.x): marching tetrahedra em Python puro, dobrada na 1ª zona
+- ✅ **Série de convergência** pronta para rodar (corte ou malha k) e **script do Slurm** (`job.sh`), tudo num .zip
+- ✅ **Monte Carlo** Ising/Heisenberg (2D/3D, FM/AFM, campo): M, χ, C, E × T e T_c estimada, no navegador;
+  validado contra Onsager (Ising 2D) e T_c da literatura (Ising 3D, Heisenberg 3D)
+- ✅ **Ajuste não linear** (Gaussiana, Lorentziana, Voigt, Curie-Weiss, Arrhenius, Bloch, fórmula livre) e
+  **conversor de unidades**
+- ⬜ Densidade de carga (.cube) no visualizador; acompanhar a fila do cluster direto (hoje via importação do sacct);
+  Monte Carlo com algoritmo de cluster (Wolff) e redes triangular/fcc/bcc
 
