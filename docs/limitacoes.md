@@ -92,3 +92,21 @@ química, estatística). Falta:
 - `/opt/qe/qe-7.2/bin/pw.x` na máquina do usuário depende de links do MKL criados à mão (precisa de sudo).
 - App desktop (Tauri), Google Drive/OneDrive, OAuth da Microsoft para e-mail, federação de seminários e
   inventário: ainda não começados (ver CLAUDE.md e ROADMAP).
+
+## Caderno: editor de blocos (BlockNote)
+
+- O Markdown guardado junto (para busca, exportação e hash legível) é gerado pelo BlockNote e é "com perdas":
+  cores, alinhamento e colunas somem nele; o documento completo fica no JSON dos blocos (também no hash).
+- O gráfico dentro da entrada mostra o dado **como ele está agora** (se o dado mudar de eixo, o gráfico da
+  entrada muda junto); falta "congelar" uma cópia no momento da assinatura. Dados privados de outra pessoa
+  aparecem como "sem acesso".
+- Imagens e arquivos colados no editor vão para `notebook_files`; a verificação da cadeia ainda não confere se esses
+  arquivos continuam íntegros (só os anexos clássicos são conferidos).
+- Fórmula no texto: só pelo menu "/" (digitar `$x$` direto não vira fórmula ainda).
+- Converter uma entrada antiga em Markdown para blocos: fórmulas, tabelas e listas passam; HTML cru e notas de
+  rodapé não.
+- Modelos: dá para criar, compartilhar e excluir; para **editar** um modelo hoje se cria uma entrada a partir dele,
+  muda e salva como modelo de novo (fica um novo; o antigo se exclui no seletor).
+- Na leitura, listas vazias do modelo mostram o texto de exemplo "Lista" em cinza.
+- Sem edição simultânea por duas pessoas (o BlockNote suporta via Yjs; fica para a sincronização do app desktop).
+- Menções `@amostra-12` / `#equip-xrd` dentro do texto ainda não existem.

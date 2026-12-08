@@ -66,6 +66,9 @@ class Revision(Base):
     number: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(300))
     body: Mapped[str] = mapped_column(Text, default="")
+    # block editor document (BlockNote JSON, kept exactly as sent); "" for Markdown-only entries.
+    # `body` then holds the Markdown version of the blocks, for search, export and old clients.
+    blocks: Mapped[str] = mapped_column(Text, default="")
     # username at the time of writing (part of the hash, so it must never change)
     author: Mapped[str] = mapped_column(String(64))
     author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
@@ -98,3 +101,36 @@ class Attachment(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     entry: Mapped[Entry] = relationship(back_populates="attachments")
+
+
+class EntryTemplate(Base):
+    """A reusable starting point for entries (blocks), personal or shared with everyone on the server."""
+
+    __tablename__ = "entry_templates"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(String(300), default="")
+    icon: Mapped[str] = mapped_column(String(8), default="")  # an emoji
+    blocks: Mapped[str] = mapped_column(Text)
+    tags: Mapped[str] = mapped_column(String(300), default="")  # comma-separated, given to new entries
+    shared: Mapped[bool] = mapped_column(default=False)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    created_by: Mapped[User | None] = relationship()
+
+
+class NotebookFile(Base):
+    """Image or file put into an entry by the block editor (content-addressed, like attachments)."""
+
+    __tablename__ = "notebook_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    size: Mapped[int] = mapped_column(Integer)
+    media_type: Mapped[str] = mapped_column(String(100))
+    uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

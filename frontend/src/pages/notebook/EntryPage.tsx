@@ -8,6 +8,7 @@ import {
   FileButton,
   Grid,
   Group,
+  Loader,
   Paper,
   Stack,
   Text,
@@ -25,7 +26,7 @@ import {
   IconUpload,
 } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import ExportMenu from '../../components/ExportMenu'
@@ -33,6 +34,7 @@ import { api, type Attachment, type Entry, type Revision, type RevisionDetail, t
 import { useAuth } from '../../auth'
 import Markdown from '../../components/Markdown'
 import { fmtDate, fmtSize } from '../../i18n'
+import { BlockEditor } from './EntryEditor'
 import { useProjects } from './EntryList'
 
 function mdLink(a: Attachment) {
@@ -125,9 +127,17 @@ export default function EntryPage() {
 
       <Grid gap="xl">
         <Grid.Col span={{ base: 12, md: 8.5 }}>
-          <Paper withBorder p="lg" radius="md">
-            <Markdown html={viewingOld ? oldRev.data!.html : e.html} />
-          </Paper>
+          {(viewingOld ? oldRev.data!.blocks : e.blocks) ? (
+            <Paper withBorder py="lg" px={0} radius="md">
+              <Suspense fallback={<Loader m="lg" />}>
+                <BlockEditor key={viewingOld ? `r${revNumber}` : `h${e.revision}`} initial={viewingOld ? oldRev.data!.blocks : e.blocks} editable={false} />
+              </Suspense>
+            </Paper>
+          ) : (
+            <Paper withBorder p="lg" radius="md">
+              <Markdown html={viewingOld ? oldRev.data!.html : e.html} />
+            </Paper>
+          )}
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, md: 3.5 }}>

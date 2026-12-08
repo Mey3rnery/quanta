@@ -124,3 +124,50 @@ def test_attachments_are_content_addressed(admin, project):
 def test_missing_things_404(admin, project):
     assert admin.get("/api/entries/999").status_code == 404
     assert admin.post("/api/entries", json={"project_id": 999, "title": "x"}).status_code == 404
+
+
+BLOCKS = '[{"type":"heading","props":{"level":2},"content":[{"type":"text","text":"Amostra"}]},' \
+         '{"type":"table","content":{"type":"tableContent","rows":[{"cells":[["T (K)"],["R (Ω)"]]}]}}]'
+
+
+def test_block_entry_is_hashed_and_tamper_evident(admin, project, app):
+    e = make_entry(admin, project, body="## Amostra\n\n| T (K) | R (Ω) |", blocks=BLOCKS)
+    assert e["blocks"] == BLOCKS and "<h2>Amostra</h2>" in e["html"]
+    assert admin.get(f"/api/entries/{e['id']}/verify").json()["ok"]
+    # same body, new blocks: still a new revision
+    e2 = admin.put(f"/api/entries/{e['id']}", json={"title": "Medida 1", "body": e["body"], "blocks": "[]"}).json()
+    assert e2["revision"] == 2 and admin.get(f"/api/entries/{e['id']}/revisions/1").json()["blocks"] == BLOCKS
+    with app.state.sessionmaker() as db:
+        db.execute(text("UPDATE revisions SET blocks = '[]' WHERE number = 1"))
+        db.commit()
+    v = admin.get(f"/api/entries/{e['id']}/verify").json()
+    assert not v["ok"] and any("hash" in p for p in v["problems"])
+    assert admin.post("/api/entries", json={"project_id": project["id"], "title": "x", "blocks": "{"}).status_code == 422
+
+
+def test_markdown_entries_keep_their_old_hash(admin, project):
+    from quanta.notebook.integrity import revision_hash
+    from datetime import datetime, UTC
+    kw = dict(entry_id=1, number=1, title="t", body="b", author="a", created_at=datetime(2026, 1, 1, tzinfo=UTC), prev_hash="0" * 64)
+    assert revision_hash(**kw) == revision_hash(**kw, blocks="")
+    assert revision_hash(**kw) != revision_hash(**kw, blocks="[]")
+
+
+def test_entry_templates_personal_and_shared(admin, member, guest):
+    t = member.post("/api/entry-templates", json={"name": "Medida de transporte", "icon": "🌡️", "blocks": BLOCKS,
+                                                  "tags": ["Transporte"]}).json()
+    assert t["mine"] and t["tags"] == ["transporte"] and not t["shared"]
+    assert admin.get("/api/entry-templates").json() == []  # personal: only the author sees it
+    assert guest.post("/api/entry-templates", json={"name": "x", "blocks": "[]"}).status_code == 403
+    member.put(f"/api/entry-templates/{t['id']}", json={**{k: t[k] for k in ("name", "icon", "blocks", "tags")}, "shared": True})
+    shared = admin.get("/api/entry-templates").json()
+    assert [x["name"] for x in shared] == ["Medida de transporte"] and not shared[0]["mine"]
+    assert admin.delete(f"/api/entry-templates/{t['id']}").status_code == 204  # admins can remove shared ones
+
+
+def test_notebook_files(member, guest):
+    r = member.post("/api/notebook-files", files={"file": ("foto amostra.png", b"\x89PNG fake", "image/png")}).json()
+    assert r["url"].endswith("/foto%20amostra.png")
+    got = guest.get(r["url"])
+    assert got.status_code == 200 and got.content == b"\x89PNG fake" and got.headers["content-type"] == "image/png"
+    assert guest.get(r["url"].replace(r["sha256"][:16], "0" * 16)).status_code == 404

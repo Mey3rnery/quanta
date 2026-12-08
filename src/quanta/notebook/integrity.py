@@ -29,17 +29,21 @@ def revision_hash(
     author: str,
     created_at: datetime,
     prev_hash: str,
+    blocks: str = "",
 ) -> str:
+    fields = {
+        "entry_id": entry_id,
+        "number": number,
+        "title": title,
+        "body": body,
+        "author": author,
+        "created_at": timestamp(created_at),
+        "prev_hash": prev_hash,
+    }
+    if blocks:  # only block-editor revisions carry it, so the hashes of older revisions don't change
+        fields["blocks"] = blocks
     payload = json.dumps(
-        {
-            "entry_id": entry_id,
-            "number": number,
-            "title": title,
-            "body": body,
-            "author": author,
-            "created_at": timestamp(created_at),
-            "prev_hash": prev_hash,
-        },
+        fields,
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
@@ -56,6 +60,7 @@ def hash_of(rev: Revision) -> str:
         author=rev.author,
         created_at=rev.created_at,
         prev_hash=rev.prev_hash,
+        blocks=rev.blocks or "",
     )
 
 

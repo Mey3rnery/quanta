@@ -47,6 +47,8 @@ export interface Attachment {
 
 export interface Entry extends EntrySummary {
   body: string
+  /** block editor document (JSON); empty for Markdown-only entries */
+  blocks: string
   html: string
   attachments: Attachment[]
 }
@@ -62,6 +64,7 @@ export interface Revision {
 
 export interface RevisionDetail extends Revision {
   body: string
+  blocks: string
   html: string
 }
 

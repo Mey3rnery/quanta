@@ -1,7 +1,9 @@
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..config import Settings
@@ -10,7 +12,7 @@ from ..core.models import User
 from ..db import utcnow
 from . import storage
 from .integrity import GENESIS, revision_hash, verify_chain
-from .models import Attachment, Entry, Project, Revision, Tag, entry_tags
+from .models import Attachment, Entry, EntryTemplate, NotebookFile, Project, Revision, Tag, entry_tags
 from .render import render_markdown
 from .schemas import (
     AttachmentOut,
@@ -22,6 +24,8 @@ from .schemas import (
     ProjectOut,
     RevisionDetail,
     RevisionOut,
+    TemplateIn,
+    TemplateOut,
     VerifyOut,
 )
 from .search import index_entry, search_entries
@@ -53,7 +57,7 @@ def _tags(db: Session, names: list[str]) -> list[Tag]:
     return [existing.get(n) or Tag(name=n) for n in names]
 
 
-def _append_revision(db: Session, entry: Entry, title: str, body: str, user: User) -> Revision:
+def _append_revision(db: Session, entry: Entry, title: str, body: str, user: User, blocks: str = "") -> Revision:
     prev = entry.revisions[-1] if entry.revisions else None
     now = utcnow()
     number = prev.number + 1 if prev else 1
@@ -63,6 +67,7 @@ def _append_revision(db: Session, entry: Entry, title: str, body: str, user: Use
         number=number,
         title=title,
         body=body,
+        blocks=blocks,
         author=user.username,
         author_id=user.id,
         created_at=now,
@@ -75,6 +80,7 @@ def _append_revision(db: Session, entry: Entry, title: str, body: str, user: Use
             author=user.username,
             created_at=now,
             prev_hash=prev_hash,
+            blocks=blocks,
         ),
     )
     db.add(rev)
@@ -104,6 +110,7 @@ def _full(entry: Entry) -> EntryOut:
     return EntryOut(
         **_summary(entry).model_dump(),
         body=head.body,
+        blocks=head.blocks or "",
         html=render_markdown(head.body),
         attachments=[AttachmentOut.model_validate(a) for a in entry.attachments],
     )
@@ -189,7 +196,7 @@ def create_entry(data: EntryCreate, user: User = Depends(writer), db: Session = 
     entry.tags = _tags(db, data.tags)
     db.add(entry)
     db.flush()  # assigns entry.id, needed in the revision hash
-    _append_revision(db, entry, data.title, data.body, user)
+    _append_revision(db, entry, data.title, data.body, user, data.blocks)
     audit(db, user, "entry.create", entry)
     db.commit()
     db.refresh(entry)
@@ -210,8 +217,8 @@ def update_entry(
     _check_can_edit(entry, user)
     head = entry.head
     entry.tags = _tags(db, data.tags)
-    if (data.title, data.body) != (head.title, head.body):
-        rev = _append_revision(db, entry, data.title, data.body, user)
+    if (data.title, data.body, data.blocks) != (head.title, head.body, head.blocks or ""):
+        rev = _append_revision(db, entry, data.title, data.body, user, data.blocks)
         audit(db, user, "entry.revise", entry, revision=rev.number)
     db.commit()
     db.refresh(entry)
@@ -233,6 +240,7 @@ def get_revision(entry_id: int, number: int, db: Session = Depends(get_db)):
     return RevisionDetail(
         **RevisionOut.model_validate(rev).model_dump(),
         body=rev.body,
+        blocks=rev.blocks or "",
         html=render_markdown(rev.body),
     )
 
@@ -291,6 +299,96 @@ def download_attachment(
     if not path.exists():
         raise HTTPException(410, "attachment file is missing from storage")
     return FileResponse(path, media_type=att.media_type, filename=att.filename)
+
+
+# ---------------------------------------------------------------- templates
+
+
+def _template_out(t: EntryTemplate, user: User) -> TemplateOut:
+    return TemplateOut(id=t.id, name=t.name, description=t.description, icon=t.icon, blocks=t.blocks,
+                       tags=[x for x in t.tags.split(",") if x], shared=t.shared,
+                       author=t.created_by.display_name if t.created_by else None, mine=t.created_by_id == user.id,
+                       updated_at=t.updated_at)
+
+
+def _template(db: Session, tid: int, user: User, edit: bool = False) -> EntryTemplate:
+    t = db.get(EntryTemplate, tid)
+    if t is None or not (t.shared or t.created_by_id == user.id):
+        raise HTTPException(404, "modelo não encontrado")
+    if edit and t.created_by_id != user.id and not user.can("admin"):
+        raise HTTPException(403, "só quem criou o modelo (ou um admin) pode mudá-lo")
+    return t
+
+
+@router.get("/entry-templates", response_model=list[TemplateOut])
+def list_templates(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Your own templates and the ones shared with everybody (the built-in ones live in the interface)."""
+    rows = db.scalars(select(EntryTemplate).where(or_(EntryTemplate.shared, EntryTemplate.created_by_id == user.id))
+                      .order_by(EntryTemplate.name))
+    return [_template_out(t, user) for t in rows]
+
+
+@router.post("/entry-templates", response_model=TemplateOut, status_code=201)
+def create_template(data: TemplateIn, user: User = Depends(writer), db: Session = Depends(get_db)):
+    t = EntryTemplate(name=data.name.strip(), description=data.description, icon=data.icon, blocks=data.blocks,
+                      tags=",".join(sorted({x.strip().lower() for x in data.tags if x.strip()})), shared=data.shared,
+                      created_by_id=user.id)
+    db.add(t)
+    db.flush()
+    audit(db, user, "entry_template.create", t)
+    db.commit()
+    db.refresh(t)
+    return _template_out(t, user)
+
+
+@router.put("/entry-templates/{tid}", response_model=TemplateOut)
+def update_template(tid: int, data: TemplateIn, user: User = Depends(writer), db: Session = Depends(get_db)):
+    t = _template(db, tid, user, edit=True)
+    t.name, t.description, t.icon, t.blocks, t.shared = data.name.strip(), data.description, data.icon, data.blocks, data.shared
+    t.tags = ",".join(sorted({x.strip().lower() for x in data.tags if x.strip()}))
+    t.updated_at = utcnow()
+    audit(db, user, "entry_template.update", t)
+    db.commit()
+    db.refresh(t)
+    return _template_out(t, user)
+
+
+@router.delete("/entry-templates/{tid}", status_code=204)
+def delete_template(tid: int, user: User = Depends(writer), db: Session = Depends(get_db)):
+    t = _template(db, tid, user, edit=True)
+    audit(db, user, "entry_template.delete", t)
+    db.delete(t)
+    db.commit()
+
+
+# ---------------------------------------------------------------- files put into entries by the block editor
+
+
+@router.post("/notebook-files", status_code=201)
+def upload_notebook_file(file: UploadFile, user: User = Depends(writer), db: Session = Depends(get_db),
+                         settings: Settings = Depends(get_settings)):
+    sha, size = storage.store(settings.attachments_dir, file.file)
+    name = (file.filename or "arquivo").replace("\\", "/").rsplit("/", 1)[-1][:255]
+    f = NotebookFile(filename=name, sha256=sha, size=size, media_type=file.content_type or "application/octet-stream",
+                     uploaded_by_id=user.id)
+    db.add(f)
+    db.commit()
+    # the hash in the address ties the entry (and its revision hash) to the exact file content
+    return {"id": f.id, "url": f"/api/notebook-files/{f.id}/{sha[:16]}/{quote(name)}", "sha256": sha, "size": size}
+
+
+@router.get("/notebook-files/{fid}/{short}/{name}")
+def get_notebook_file(fid: int, short: str, name: str, db: Session = Depends(get_db),
+                      settings: Settings = Depends(get_settings)):
+    f = db.get(NotebookFile, fid)
+    if f is None or not f.sha256.startswith(short):
+        raise HTTPException(404, "arquivo não encontrado")
+    path = storage.path_for(settings.attachments_dir, f.sha256)
+    if not path.exists():
+        raise HTTPException(410, "o arquivo sumiu do armazenamento")
+    inline = f.media_type.startswith(("image/", "video/", "audio/")) or f.media_type == "application/pdf"
+    return FileResponse(path, media_type=f.media_type, filename=f.filename,
+                        content_disposition_type="inline" if inline else "attachment")
 
 
 # ---------------------------------------------------------------- tags & misc

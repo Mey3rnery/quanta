@@ -28,7 +28,8 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ Projetos (experimental / computacional / misto), entradas Markdown + LaTeX
 - ✅ Revisões imutáveis com cadeia SHA-256 e verificação
 - ✅ Anexos endereçados por conteúdo, tags, busca full-text
-- ⬜ Templates de entrada: medida, simulação, síntese, reunião, procedimento (SOP)
+- ✅ Editor de blocos estilo Notion (BlockNote): tabelas, listas de tarefas, imagens, fórmulas LaTeX e gráficos de
+  dados dentro da entrada; modelos prontos (medida, simulação, síntese, reunião, POP) e modelos do laboratório
 - ⬜ Assinatura de entradas e "testemunha" (co-assinatura de outro membro)
 - ⬜ Carimbo de tempo confiável (RFC 3161 / OpenTimestamps)
 - ⬜ Ligação entre entradas, amostras, equipamentos e reagentes (`@amostra-12`, `#equip-xrd`)

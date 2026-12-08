@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from typing import Literal
 
@@ -22,10 +23,30 @@ class ProjectOut(BaseModel):
     entry_count: int = 0
 
 
+MAX_BLOCKS = 5_000_000  # characters of block JSON
+
+
+def _check_blocks(v: str) -> str:
+    if not v:
+        return ""
+    if len(v) > MAX_BLOCKS:
+        raise ValueError("entrada grande demais")
+    try:
+        doc = json.loads(v)
+    except ValueError:
+        raise ValueError("blocos inválidos (JSON)") from None
+    if not isinstance(doc, list):
+        raise ValueError("blocos inválidos: esperava uma lista")
+    return v
+
+
 class EntryIn(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     body: str = ""
+    blocks: str = ""  # BlockNote document as JSON text; body is then its Markdown version
     tags: list[str] = []
+
+    _blocks = field_validator("blocks")(classmethod(lambda cls, v: _check_blocks(v)))
 
     @field_validator("tags")
     @classmethod
@@ -52,6 +73,7 @@ class RevisionOut(BaseModel):
 
 class RevisionDetail(RevisionOut):
     body: str
+    blocks: str = ""
     html: str
 
 
@@ -80,6 +102,7 @@ class EntrySummary(BaseModel):
 
 class EntryOut(EntrySummary):
     body: str
+    blocks: str = ""
     html: str
     attachments: list[AttachmentOut]
 
@@ -89,3 +112,27 @@ class VerifyOut(BaseModel):
     ok: bool
     revisions: int
     problems: list[str]
+
+
+class TemplateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field("", max_length=300)
+    icon: str = Field("", max_length=8)
+    blocks: str
+    tags: list[str] = []
+    shared: bool = False
+
+    _blocks = field_validator("blocks")(classmethod(lambda cls, v: _check_blocks(v)))
+
+
+class TemplateOut(BaseModel):
+    id: int
+    name: str
+    description: str
+    icon: str
+    blocks: str
+    tags: list[str]
+    shared: bool
+    author: str | None
+    mine: bool
+    updated_at: datetime

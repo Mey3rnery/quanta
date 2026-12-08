@@ -69,6 +69,10 @@ uv run python -m quanta.cli serve | create-user ...
     foi validado e fica; troque por biblioteca só se ela trouxer algo que falta.
 - Entradas do caderno são **revisões só de acréscimo**, encadeadas por hash SHA-256. Nunca edite nem
   apague uma revisão.
+- **Editor do caderno:** BlockNote (`components/blocks/`). A revisão guarda o JSON dos blocos em `blocks` (entra no
+  hash só quando não está vazio, para não mudar o hash das revisões antigas) e o Markdown gerado em `body`.
+  Não importe `@blocknote/mantine/style.css`: ele recarrega o CSS do Mantine e estraga o tema do app (use
+  `blocknoteStyles.css` + `blocks.css`).
 - Os gráficos usam um único componente, `frontend/src/components/DataChart.tsx` (SVG próprio, sem
   biblioteca). Ele tem rótulos de eixo k, linhas de referência e cor por série.
 
