@@ -29,7 +29,7 @@ import { IconChartLine, IconDownload, IconFileUpload, IconSearch, IconTrash, Ico
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useEffect, useRef, useState } from 'react'
-import { FERMI_COLORS, FermiViewer, type FermiData } from '../../components/Viewer3D'
+import { DensityViewer, FERMI_COLORS, FermiViewer, type DensityMeta, type FermiData } from '../../components/Viewer3D'
 import ImageView, { type ImageMeta } from '../../components/ImageView'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -46,7 +46,7 @@ interface Dataset {
   filename: string
   size: number
   reader: string
-  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'phonons' | 'phonon_dos' | 'optics' | 'fermi_surface' | 'image' | 'electrochem' | 'table'
+  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'phonons' | 'phonon_dos' | 'optics' | 'fermi_surface' | 'image' | 'electrochem' | 'density' | 'table'
   lab_id: number | null
   lab_code: string | null
   owner: { id: number; name: string } | null
@@ -60,7 +60,7 @@ interface Dataset {
   can_edit: boolean
   data?: (number | null)[][]
 }
-const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', phonons: 'lime', phonon_dos: 'green', optics: 'red', fermi_surface: 'blue', image: 'dark', electrochem: 'teal', table: 'gray' }
+const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', phonons: 'lime', phonon_dos: 'green', optics: 'red', fermi_surface: 'blue', image: 'dark', electrochem: 'teal', density: 'orange', table: 'gray' }
 const label = (c?: Col) => (c ? (c.unit ? `${c.name} (${c.unit})` : c.name) : '')
 
 // ================================================================ list + upload
@@ -267,6 +267,12 @@ export function DatasetPage() {
         <BandsView d={d} onRef={(v) => save({ e_ref_eV: v } as Partial<Dataset>)} canEdit={d.can_edit} />
       ) : (
         <>
+          {d.kind === 'density' && (
+            <Paper withBorder p="md">
+              <DensityViewer id={d.id} meta={d.meta as unknown as DensityMeta} />
+              <Text size="xs" c="dimmed" ta="center" mt={4}>{t('tools.viewHelp')} {t('data.densityHelp')}</Text>
+            </Paper>
+          )}
           <Paper withBorder p="md">
             <Group mb="sm" gap="sm" align="flex-end">
               <Select label={t('data.xAxis')} data={colOpts} value={String(plot.x)} onChange={(v) => { setRange(null); setFit(null); setPeaks(null); setMarkers([]); save({ plot: { ...plot, x: Number(v), y: plot.y.filter((i) => i !== Number(v)).length ? plot.y.filter((i) => i !== Number(v)) : [Number(v) === 0 ? 1 : 0] } }) }} allowDeselect={false} w={220} />

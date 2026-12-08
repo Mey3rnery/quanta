@@ -483,6 +483,20 @@ def image_pixels(did: int, frame: int = 0, max_side: int = Query(1024, ge=16, le
                              "Access-Control-Expose-Headers": "X-Width, X-Height, X-Scale, X-Channels"})
 
 
+@router.get("/{did}/volume")
+def volume(did: int, user: User = Depends(current_user), db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+    """Charge density / potential as one normalised .cube (grid reduced) for the 3D view in the browser."""
+    from fastapi.responses import PlainTextResponse
+
+    from . import density
+
+    d = _get(db, did, user)
+    if d.kind != "density":
+        raise HTTPException(422, "só para densidades e potenciais (.cube, CHGCAR, LOCPOT…)")
+    v = density.load(storage.path_for(settings.attachments_dir, d.sha256).read_bytes(), d.filename)
+    return PlainTextResponse(density.to_cube(v))
+
+
 @router.get("/{did}/fermi-surface")
 def fermi_surface(did: int, level: float | None = None, user: User = Depends(current_user), db: Session = Depends(get_db),
                   settings: Settings = Depends(get_settings)):

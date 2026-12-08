@@ -181,7 +181,10 @@ Seção 9 concluída em 08/12/2026:
 - fat bands (`electronic.attach_projections`, juntadas no upload por `_is_bands` + `is_projection`);
 - fônons (`read_matdyn_freq`/`read_phonopy_band`; a estrutura vem do scf/ph.x do mesmo envio, `_batch_structure`);
 - momentos por sítio (`meta.site_moments`, leitor de OUTCAR) e ópticas (`merge_epsilon`, `optics_parsed`);
-- visualizador 3D e zona de Brillouin (`tools/view.py`, `components/Viewer3D.tsx`);
+- visualizador 3D e zona de Brillouin (`tools/view.py`, `components/Viewer3D.tsx`: 3Dmol.js e Three.js, carregados
+  só quando o 3D abre);
+- densidade de carga/potencial (`data/density.py`, tipo `density`; `/api/data/{id}/volume` devolve um .cube
+  normalizado e reduzido, que o 3Dmol desenha);
 - superfície de Fermi (`data/fermi.py`, endpoint `/api/data/{id}/fermi-surface`, calculada do original sob demanda);
 - série de convergência + Slurm (`tools/api.py: _series, _slurm`, `/api/tools/generate/zip`);
 - Monte Carlo no navegador (`pages/tools/mc.worker.ts`, Web Worker).
@@ -196,7 +199,8 @@ Seção 9 concluída em 08/12/2026:
 - A PDOS real do QE tem pequenos valores negativos (alargamento Marzari-Vanderbilt): não é erro.
 - Saídas reais para testes: `tests/data/pdos_si`, `pdos_fe` (spin, bandas de metal), `eos_si` (7 volumes),
   `conv_si` (ecut e malha k), `relax_si` (relax e vc-relax), `si_fine.bands.out` (200 pontos, massa efetiva) + `si_fine.projwfc.out`,
-  `phonon_si` (ph.x 3×3×3, matdyn), `optics_si` (epsilon.x), `fe_afm.scf.out` (AFM), `pb_fs.bxsf` (fs.x).
+  `phonon_si` (ph.x 3×3×3, matdyn), `optics_si` (epsilon.x), `fe_afm.scf.out` (AFM), `pb_fs.bxsf` (fs.x),
+  `si.rho.cube` (pp.x).
 
 ## Pendências gerais (fora as do ROADMAP)
 

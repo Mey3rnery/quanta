@@ -43,8 +43,15 @@ química, estatística). Falta:
 - **Superfície de Fermi:** só `.bxsf`; grade com no máximo ~24 pontos por lado (decimada); triângulos que cruzam a
   borda da zona são dobrados pelo centro (bordas um pouco serrilhadas); sem cor por velocidade de Fermi nem
   por caráter orbital; spin ↑/↓ (dois arquivos do fs.x) não testado.
-- **Visualizador 3D:** só a célula do arquivo (sem supercélula, poliedros de coordenação, densidade de carga
-  .cube, momentos magnéticos como setas); raios covalentes fixos definem ligações.
+- **Visualizador 3D** (3Dmol.js para cristal e densidade, Three.js para zona de Brillouin e superfície de Fermi,
+  desde 08/12/2026): só a célula do arquivo (sem supercélula, poliedros de coordenação, momentos magnéticos como
+  setas); raios covalentes fixos definem ligações. Os rótulos dos pontos k aparecem mesmo atrás da superfície.
+- **Densidade de carga / potencial** (.cube do pp.x, CHGCAR, PARCHG, AECCAR, ELFCAR, LOCPOT):
+  - testado com .cube real do QE 7.2 (Si, integra 8,00 elétrons); os arquivos do VASP só com um CHGCAR montado à
+    mão (sem VASP na máquina). CHGCAR com spin: só a primeira grade (total) é lida; a magnetização não.
+  - no 3D a grade é reduzida para no máximo 80 pontos por eixo; a isosuperfície é cortada nas faces da célula
+    (não repete a célula vizinha). Falta: corte 2D num plano, diferença de densidades (ρ_AB − ρ_A − ρ_B) entre
+    dois arquivos, função trabalho tirada do LOCPOT, cubes de vários orbitais (só o primeiro).
 - **Momentos magnéticos:** QE só colinear (não colinear / SOC: vetores não lidos); OUTCAR pega a última tabela.
 - **Slurm:** o servidor não envia nem acompanha o job (só gera `job.sh`); PBS/SGE/LSF não suportados.
 - **Massa efetiva:** só sem spin e com gap; massa só ao longo do caminho (não o tensor completo).

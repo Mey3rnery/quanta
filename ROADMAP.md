@@ -152,6 +152,8 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ Ajuste linear com incertezas e R²; Curie-Weiss (θ, C) e Arrhenius (Eₐ); picos com FWHM,
   distância interplanar e tamanho de cristalito (Scherrer)
 - ✅ Exportar as colunas lidas em CSV; baixar o original; compartilhar com o laboratório
+- ⬜ **Plotares** (programa de gráficos de um colega): os gráficos do Quanta ficam no básico, para ver se o dado está
+  bom; para editar, exportar, eixos personalizados e análise séria, botão "Abrir no Plotares" (falta saber o formato)
 - ✅ Estrutura de bandas e DOS: saída do `pw.x` (bands/nscf, com spin), `dos.x`/`projwfc.x`, `vasprun.xml`
   e `DOSCAR` do VASP; rótulos Γ, X, L… achados sozinhos pela estrutura do próprio arquivo; gap direto/indireto;
   zero em E_F ou no topo da valência (ajustável e salvo)
@@ -234,7 +236,10 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
 - ✅ **Momentos magnéticos** por átomo (pw.x e OUTCAR, este também por orbital) e magnetização total/absoluta a
   cada iteração do scf; ordem FM/AFM/ferri
 - ✅ **Propriedades ópticas** (`epsilon.x`, VASP LOPTICS): ε₁, ε₂, n, κ, absorção, refletividade, EELS
-- ✅ **Visualizador 3D** da célula (átomos e ligações) e da zona de Brillouin com o caminho k (SVG, sem biblioteca)
+- ✅ **Visualizador 3D** da célula (3Dmol.js) e da zona de Brillouin com o caminho k (Three.js)
+- ✅ **Densidade de carga e potencial** (.cube do pp.x, CHGCAR/PARCHG/ELFCAR/LOCPOT): isosuperfície 3D (±) com
+  os átomos e média planar ao longo de c
+- ⬜ Corte 2D da densidade, diferença de densidades, função trabalho a partir do LOCPOT
 - ✅ **Superfície de Fermi** a partir do `.bxsf` (fs.x): marching tetrahedra em Python puro, dobrada na 1ª zona
 - ✅ **Série de convergência** pronta para rodar (corte ou malha k) e **script do Slurm** (`job.sh`), tudo num .zip
 - ✅ **Monte Carlo** Ising/Heisenberg (2D/3D, FM/AFM, campo): M, χ, C, E × T e T_c estimada, no navegador;

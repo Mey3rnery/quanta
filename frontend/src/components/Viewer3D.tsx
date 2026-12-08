@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
+import { Group, Slider, Stack, Switch, Text } from '@mantine/core'
+import { useTranslation } from 'react-i18next'
 
-// 3D views drawn in plain SVG (orthographic projection, drag to rotate, wheel to zoom): no 3D library.
+// 3D views with libraries, loaded only when a view is opened:
+// - 3Dmol.js (BSD-3) for crystals and isosurfaces of charge densities;
+// - Three.js (MIT) for the Brillouin zone and the Fermi surface (our own geometry, drawn by WebGL).
+// Drag to rotate, wheel to zoom, right button (or two fingers) to pan.
 
 type V3 = number[]
 export interface CrystalView { cell: V3[]; atoms: { el: string; xyz: V3 }[]; bonds: [number, number][] }
 export interface BzView { vertices: V3[]; faces: number[][]; rec: V3[]; points: Record<string, V3>; path: string[][] }
+export interface FermiData { level: number; bz: { vertices: V3[]; faces: number[][]; points: Record<string, V3> }; surfaces: Record<string, V3[][]> }
+export const FERMI_COLORS = ['#3b82f6', '#f97316', '#10b981', '#a855f7', '#ef4444', '#eab308']
 
 const COLORS: Record<string, string> = {
   H: '#e8e8e8', C: '#555555', N: '#3050f8', O: '#ff0d0d', F: '#90e050', Na: '#ab5cf2', Mg: '#8aff00', Al: '#bfa6a6',
@@ -16,163 +23,287 @@ const COLORS: Record<string, string> = {
 }
 const color = (el: string) => COLORS[el] ?? '#9aa5b1'
 
-function useRotation() {
-  const [rot, setRot] = useState({ yaw: -0.6, pitch: 0.35, zoom: 1 })
-  const drag = useRef<{ x: number; y: number } | null>(null)
-  const handlers = {
-    onPointerDown: (e: React.PointerEvent) => { drag.current = { x: e.clientX, y: e.clientY }; (e.target as Element).setPointerCapture?.(e.pointerId) },
-    onPointerMove: (e: React.PointerEvent) => {
-      if (!drag.current) return
-      const dx = e.clientX - drag.current.x
-      const dy = e.clientY - drag.current.y
-      drag.current = { x: e.clientX, y: e.clientY }
-      setRot((r) => ({ ...r, yaw: r.yaw + dx * 0.01, pitch: Math.max(-1.55, Math.min(1.55, r.pitch + dy * 0.01)) }))
-    },
-    onPointerUp: () => { drag.current = null },
-    onWheel: (e: React.WheelEvent) => setRot((r) => ({ ...r, zoom: Math.max(0.3, Math.min(5, r.zoom * (e.deltaY > 0 ? 0.9 : 1.1))) })),
-  }
-  return { rot, handlers }
+/** A theme colour (CSS variable, possibly light-dark()) resolved to rgb(), which WebGL libraries understand. */
+function cssColor(el: Element, name: string, fallback: string) {
+  const s = document.createElement('span')
+  s.style.color = `var(${name}, ${fallback})`
+  el.appendChild(s)
+  const c = getComputedStyle(s).color
+  s.remove()
+  return c || fallback
 }
 
-/** Projector: centre, rotate (yaw about z, then pitch), scale to the box. Returns [x, y, depth]. */
-function projector(points: V3[], rot: { yaw: number; pitch: number; zoom: number }, size: number) {
-  const c = [0, 1, 2].map((j) => points.reduce((a, p) => a + p[j], 0) / Math.max(points.length, 1))
-  const r = Math.max(...points.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2])), 1e-9)
-  const s = (size * 0.42 * rot.zoom) / r
-  const [cy, sy, cp, sp] = [Math.cos(rot.yaw), Math.sin(rot.yaw), Math.cos(rot.pitch), Math.sin(rot.pitch)]
-  return (p: V3): [number, number, number] => {
-    const x = p[0] - c[0], y = p[1] - c[1], z = p[2] - c[2]
-    const x1 = cy * x - sy * y, y1 = sy * x + cy * y // about z
-    const y2 = cp * y1 - sp * z, z2 = sp * y1 + cp * z // tilt
-    return [size / 2 + s * x1, size / 2 - s * z2, s * y2]
-  }
-}
+const box = (size: number): React.CSSProperties => ({ width: '100%', maxWidth: size, aspectRatio: '1', position: 'relative', touchAction: 'none', cursor: 'grab' })
 
-const SIZE = 360
-
-export function CrystalViewer({ v }: { v: CrystalView }) {
-  const { rot, handlers } = useRotation()
-  const a = v.cell
-  const corners = [0, 1].flatMap((i) => [0, 1].flatMap((j) => [0, 1].map((k) => [0, 1, 2].map((d) => i * a[0][d] + j * a[1][d] + k * a[2][d]))))
-  const P = projector(corners, rot, SIZE)
-  const edges: [number, number][] = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]]
-  const pa = v.atoms.map((at) => P(at.xyz))
-  const scale = Math.hypot(P([1, 0, 0])[0] - P([0, 0, 0])[0], P([1, 0, 0])[1] - P([0, 0, 0])[1], P([1, 0, 0])[2] - P([0, 0, 0])[2])
-  const order = pa.map((_, i) => i).sort((i, j) => pa[i][2] - pa[j][2])
-  const els = [...new Set(v.atoms.map((x) => x.el))]
+function Legend({ els }: { els: string[] }) {
   return (
-    <svg viewBox={`0 0 ${SIZE} ${SIZE}`} style={{ width: '100%', maxWidth: SIZE, touchAction: 'none', cursor: 'grab', userSelect: 'none' }} {...handlers}>
-      <defs>
-        {els.map((el) => (
-          <radialGradient key={el} id={`atom-${el}`} cx="35%" cy="35%" r="65%">
-            <stop offset="0%" stopColor="#fff" stopOpacity={0.9} /><stop offset="35%" stopColor={color(el)} /><stop offset="100%" stopColor={color(el)} stopOpacity={0.75} />
-          </radialGradient>
-        ))}
-      </defs>
-      {edges.map(([i, j]) => { const p = P(corners[i]), q = P(corners[j]); return <line key={`${i}${j}`} x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke="var(--chart-axis)" strokeWidth={1} /> })}
-      {v.bonds.map(([i, j]) => <line key={`b${i}-${j}`} x1={pa[i][0]} y1={pa[i][1]} x2={pa[j][0]} y2={pa[j][1]} stroke="var(--mantine-color-dimmed)" strokeWidth={3} strokeLinecap="round" />)}
-      {order.map((i) => <circle key={i} cx={pa[i][0]} cy={pa[i][1]} r={Math.max(3, 0.45 * scale)} fill={`url(#atom-${v.atoms[i].el})`} stroke="rgba(0,0,0,0.35)" strokeWidth={0.6} />)}
-      {[0, 1, 2].map((d) => { const o = P([0, 0, 0]), q = P(a[d]); return <text key={d} x={q[0] + (q[0] - o[0]) * 0.06} y={q[1] + (q[1] - o[1]) * 0.06} fontSize={12} fill="var(--chart-axis)" textAnchor="middle">{'abc'[d]}</text> })}
-      <g fontSize={14}>{els.map((el, i) => <g key={el} transform={`translate(${8 + i * 52}, ${SIZE - 10})`}><circle r={6} cx={6} cy={-5} fill={color(el)} /><text x={16} y={0} fill="var(--chart-axis)">{el}</text></g>)}</g>
-    </svg>
+    <Group gap="sm" justify="center">
+      {els.map((el) => <Group key={el} gap={4}><span style={{ width: 11, height: 11, borderRadius: 6, background: color(el), display: 'inline-block' }} /><Text size="sm">{el}</Text></Group>)}
+    </Group>
   )
 }
 
-export function BzViewer({ v }: { v: BzView }) {
-  const { rot, handlers } = useRotation()
-  const P = projector(v.vertices, rot, SIZE)
-  const pv = v.vertices.map(P)
-  const faces = v.faces.map((f) => ({ f, z: f.reduce((a, i) => a + pv[i][2], 0) / f.length })).sort((a, b) => a.z - b.z)
-  const pts = Object.fromEntries(Object.entries(v.points).map(([k, p]) => [k, P(p)]))
-  const o = P([0, 0, 0])
+// ---------------------------------------------------------------- 3Dmol.js
+
+type Mol = typeof import('3dmol')
+type MolViewer = ReturnType<Mol['createViewer']>
+type Pt = { x: number; y: number; z: number }
+const pt = (p: V3): Pt => ({ x: p[0], y: p[1], z: p[2] })
+
+function useMol(ref: React.RefObject<HTMLDivElement | null>, draw: (m: Mol, v: MolViewer, axis: string, text: string) => void | Promise<void>, deps: unknown[]) {
+  useEffect(() => {
+    let v: MolViewer | null = null
+    let live = true
+    import('3dmol').then(async (m) => {
+      const el = ref.current
+      if (!live || !el) return
+      v = m.createViewer(el, { backgroundAlpha: 0, backgroundColor: 'white' } as never)
+      await draw(m, v, cssColor(el, '--chart-axis', '#888888'), cssColor(el, '--mantine-color-text', '#222222'))
+      if (!live) return
+      v.zoomTo()
+      v.render()
+    })
+    return () => { live = false; v?.clear(); if (ref.current) ref.current.innerHTML = '' }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+}
+
+function cellEdges(v: MolViewer, a: V3[], o: V3, c: string, text: string) {
+  const corner = (i: number, j: number, k: number) => [0, 1, 2].map((d) => o[d] + i * a[0][d] + j * a[1][d] + k * a[2][d])
+  const pairs: [number[], number[]][] = [
+    [[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [0, 1, 0]], [[0, 0, 0], [0, 0, 1]], [[1, 0, 0], [1, 1, 0]], [[1, 0, 0], [1, 0, 1]],
+    [[0, 1, 0], [1, 1, 0]], [[0, 1, 0], [0, 1, 1]], [[0, 0, 1], [1, 0, 1]], [[0, 0, 1], [0, 1, 1]], [[1, 1, 0], [1, 1, 1]],
+    [[1, 0, 1], [1, 1, 1]], [[0, 1, 1], [1, 1, 1]],
+  ]
+  for (const [p, q] of pairs) v.addLine({ start: pt(corner(p[0], p[1], p[2])), end: pt(corner(q[0], q[1], q[2])), color: c } as never)
+  ;['a', 'b', 'c'].forEach((n, d) => {
+    const e = [0, 1, 2].map((i) => (i === d ? 1.06 : 0))
+    v.addLabel(n, { position: pt(corner(e[0], e[1], e[2])), fontColor: text, backgroundOpacity: 0, fontSize: 13, inFront: true } as never)
+  })
+}
+
+export function CrystalViewer({ v, size = 360 }: { v: CrystalView; size?: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useMol(ref, (_m, w, axis, text) => {
+    cellEdges(w, v.cell, [0, 0, 0], axis, text)
+    for (const [i, j] of v.bonds) w.addCylinder({ start: pt(v.atoms[i].xyz), end: pt(v.atoms[j].xyz), radius: 0.12, color: '#9aa0a6', fromCap: 1, toCap: 1 } as never)
+    for (const a of v.atoms) w.addSphere({ center: pt(a.xyz), radius: 0.45, color: color(a.el) } as never)
+  }, [v])
   return (
-    <svg viewBox={`0 0 ${SIZE} ${SIZE}`} style={{ width: '100%', maxWidth: SIZE, touchAction: 'none', cursor: 'grab', userSelect: 'none' }} {...handlers}>
-      {faces.map(({ f }, i) => (
-        <polygon key={i} points={f.map((j) => `${pv[j][0]},${pv[j][1]}`).join(' ')} fill="var(--series-1)" fillOpacity={0.07} stroke="var(--chart-axis)" strokeOpacity={0.7} strokeWidth={1} strokeLinejoin="round" />
-      ))}
-      {v.rec.map((b, d) => { const q = P(b.map((x) => x * 0.5)); return (
-        <g key={d}><line x1={o[0]} y1={o[1]} x2={q[0]} y2={q[1]} stroke="var(--mantine-color-dimmed)" strokeDasharray="3 3" /><text x={q[0]} y={q[1] - 4} fontSize={11} fill="var(--mantine-color-dimmed)">b{d + 1}</text></g>
-      ) })}
-      {v.path.map((seg, si) => (
-        <polyline key={si} points={seg.filter((l) => pts[l]).map((l) => `${pts[l][0]},${pts[l][1]}`).join(' ')} fill="none" stroke="var(--series-2)" strokeWidth={2.5} strokeLinejoin="round" />
-      ))}
-      {Object.entries(pts).map(([k, p]) => (
-        <g key={k}><circle cx={p[0]} cy={p[1]} r={3.5} fill="var(--series-2)" /><text x={p[0] + 6} y={p[1] - 6} fontSize={13} fontWeight={600} fill="var(--mantine-color-text)">{k}</text></g>
-      ))}
-    </svg>
+    <Stack gap={4} align="center" w="100%">
+      <div ref={ref} style={box(size)} />
+      <Legend els={[...new Set(v.atoms.map((a) => a.el))]} />
+    </Stack>
   )
 }
 
-// ---------------------------------------------------------------- Fermi surface (canvas: thousands of triangles)
+const ELEMENTS = 'X H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr'.split(' ')
 
-export interface FermiData { level: number; bz: { vertices: V3[]; faces: number[][]; points: Record<string, V3> }; surfaces: Record<string, V3[][]> }
-export const FERMI_COLORS = ['#3b82f6', '#f97316', '#10b981', '#a855f7', '#ef4444', '#eab308']
+export interface DensityMeta { min: number; max: number; unit_rho?: string; potential?: boolean; cell?: V3[]; origin?: V3 }
+
+/** Isosurface of a charge density (or potential) with the atoms; level picked on a log slider. */
+export function DensityViewer({ id, meta, size = 520 }: { id: number; meta: DensityMeta; size?: number }) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDivElement>(null)
+  const [cube, setCube] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  const top = Math.max(Math.abs(meta.max), Math.abs(meta.min)) || 1
+  const signed = meta.min < 0 && meta.max > 0 && !meta.potential
+  // slider 0..100 → 0.1 %…100 % of the largest value
+  const [pos, setPos] = useState(80) // ≈ 25 % of the maximum
+  const [atoms, setAtoms] = useState(true)
+  const iso = top * 10 ** (-3 + (3 * pos) / 100)
+  useEffect(() => {
+    let live = true
+    fetch(`/api/data/${id}/volume`, { credentials: 'same-origin' })
+      .then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText); return r.text() })
+      .then((s) => live && setCube(s))
+      .catch((e) => live && setErr(String(e.message ?? e)))
+    return () => { live = false }
+  }, [id])
+  const els = cube ? [...new Set(cube.split('\n').slice(6, 6 + Math.abs(parseInt(cube.split('\n')[2]))).map((l) => ELEMENTS[parseInt(l)] ?? 'X'))] : []
+  useMol(ref, (m, w, axis, text) => {
+    if (!cube) return
+    const vol = new m.VolumeData(cube, 'cube')
+    if (atoms) {
+      const mol = w.addModel(cube, 'cube')
+      const colorfunc = (a: { elem: string }) => color(a.elem)
+      mol.setStyle({}, { sphere: { scale: 0.22, colorfunc }, stick: { radius: 0.1, colorfunc } } as never)
+    }
+    w.addIsosurface(vol, { isoval: iso, color: '#3b82f6', opacity: 0.8, smoothness: 2 } as never)
+    if (signed) w.addIsosurface(vol, { isoval: -iso, color: '#ef4444', opacity: 0.8, smoothness: 2 } as never)
+    if (meta.cell) cellEdges(w, meta.cell, meta.origin ?? [0, 0, 0], axis, text)
+  }, [cube, iso, atoms])
+  if (err) return <Text c="orange" size="sm">{err}</Text>
+  return (
+    <Stack gap="xs" align="center" w="100%">
+      <Group gap="lg" w="100%" maw={size} align="flex-end">
+        <Stack gap={2} style={{ flex: 1 }}>
+          <Text size="sm">{t('data.isoLevel')}: <b>{iso.toPrecision(3)}</b> {meta.unit_rho ?? ''}{signed ? ` (± — ${t('data.isoSigned')})` : ''}</Text>
+          <Slider value={pos} onChange={setPos} min={0} max={100} label={null} />
+        </Stack>
+        <Switch label={t('data.showAtoms')} checked={atoms} onChange={(e) => setAtoms(e.currentTarget.checked)} />
+      </Group>
+      <div ref={ref} style={box(size)} />
+      {atoms && <Legend els={els} />}
+    </Stack>
+  )
+}
+
+// ---------------------------------------------------------------- Three.js
+
+type Three = typeof import('three')
+type Ctx = { T: Three; scene: import('three').Scene; label: (s: string, p: V3, bold?: boolean) => void; axis: string; text: string; accent: string; path: string }
+
+function useThree(ref: React.RefObject<HTMLDivElement | null>, build: (c: Ctx) => V3[], deps: unknown[]) {
+  useEffect(() => {
+    let live = true
+    let cleanup = () => {}
+    ;(async () => {
+      const T = await import('three')
+      const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
+      const { CSS2DRenderer, CSS2DObject } = await import('three/examples/jsm/renderers/CSS2DRenderer.js')
+      const el = ref.current
+      if (!live || !el) return
+      const w = el.clientWidth || 360
+      const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
+      renderer.setPixelRatio(window.devicePixelRatio || 1)
+      renderer.setSize(w, w)
+      el.appendChild(renderer.domElement)
+      const labels = new CSS2DRenderer()
+      labels.setSize(w, w)
+      Object.assign(labels.domElement.style, { position: 'absolute', top: '0', left: '0', pointerEvents: 'none' })
+      el.appendChild(labels.domElement)
+      const scene = new T.Scene()
+      const text = cssColor(el, '--mantine-color-text', '#222222')
+      const ctx: Ctx = {
+        T, scene, text,
+        axis: cssColor(el, '--chart-axis', '#888888'),
+        accent: cssColor(el, '--series-1', '#3b82f6'),
+        path: cssColor(el, '--series-2', '#f97316'),
+        label: (s, p, bold) => {
+          // CSS2DRenderer owns the outer element's transform: the offset goes on an inner one
+          const d = document.createElement('div')
+          const inner = document.createElement('div')
+          inner.textContent = s
+          Object.assign(inner.style, { color: text, fontSize: '13px', fontWeight: bold ? '600' : '400', transform: 'translate(10px, -10px)', fontFamily: 'sans-serif' })
+          d.appendChild(inner)
+          const o = new CSS2DObject(d)
+          o.position.set(p[0], p[1], p[2])
+          scene.add(o)
+        },
+      }
+      const pts = build(ctx)
+      const r = Math.max(...pts.map((p) => Math.hypot(p[0], p[1], p[2])), 1e-6) * 1.15
+      const cam = new T.OrthographicCamera(-r, r, r, -r, -100 * r, 100 * r)
+      cam.up.set(0, 0, 1)
+      cam.position.set(Math.cos(-0.6) * 3 * r, Math.sin(-0.6) * 3 * r, 1.2 * r)
+      cam.lookAt(0, 0, 0)
+      scene.add(cam)
+      scene.add(new T.AmbientLight(0xffffff, 0.55))
+      const sun = new T.DirectionalLight(0xffffff, 1.6)
+      sun.position.set(1, 1, 3)
+      cam.add(sun)
+      const controls = new OrbitControls(cam, renderer.domElement)
+      const draw = () => { renderer.render(scene, cam); labels.render(scene, cam) }
+      controls.addEventListener('change', draw)
+      const ro = new ResizeObserver(() => { const s = el.clientWidth; if (s) { renderer.setSize(s, s); labels.setSize(s, s); draw() } })
+      ro.observe(el)
+      draw()
+      cleanup = () => {
+        ro.disconnect()
+        controls.dispose()
+        scene.traverse((o) => {
+          const m = o as import('three').Mesh
+          m.geometry?.dispose()
+          ;(Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach((x) => x.dispose())
+        })
+        renderer.dispose()
+        el.innerHTML = ''
+      }
+    })()
+    return () => { live = false; cleanup() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+}
+
+function zone(c: Ctx, vertices: V3[], faces: number[][], fill: boolean) {
+  const { T, scene } = c
+  const seen = new Set<string>()
+  const seg: number[] = []
+  for (const f of faces) f.forEach((i, n) => {
+    const j = f[(n + 1) % f.length]
+    const k = i < j ? `${i}-${j}` : `${j}-${i}`
+    if (!seen.has(k)) { seen.add(k); seg.push(...vertices[i], ...vertices[j]) }
+  })
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(seg, 3))
+  scene.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: c.axis })))
+  if (fill) {
+    const tri: number[] = []
+    for (const f of faces) for (let n = 1; n + 1 < f.length; n++) tri.push(...vertices[f[0]], ...vertices[f[n]], ...vertices[f[n + 1]])
+    const fg = new T.BufferGeometry()
+    fg.setAttribute('position', new T.Float32BufferAttribute(tri, 3))
+    scene.add(new T.Mesh(fg, new T.MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.08, side: T.DoubleSide, depthWrite: false })))
+  }
+}
+
+function dot(c: Ctx, p: V3, r: number, col: string) {
+  const m = new c.T.Mesh(new c.T.SphereGeometry(r, 16, 12), new c.T.MeshBasicMaterial({ color: col }))
+  m.position.set(p[0], p[1], p[2])
+  c.scene.add(m)
+}
+
+function tube(c: Ctx, a: V3, b: V3, r: number, col: string) {
+  const { T } = c
+  const A = new T.Vector3(...a), B = new T.Vector3(...b)
+  const len = A.distanceTo(B)
+  if (len < 1e-9) return
+  const m = new T.Mesh(new T.CylinderGeometry(r, r, len, 10), new T.MeshBasicMaterial({ color: col }))
+  m.position.copy(A).add(B).multiplyScalar(0.5)
+  m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), B.clone().sub(A).normalize())
+  c.scene.add(m)
+}
+
+export function BzViewer({ v, size = 360 }: { v: BzView; size?: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useThree(ref, (c) => {
+    zone(c, v.vertices, v.faces, true)
+    const r = Math.max(...v.vertices.map((p) => Math.hypot(p[0], p[1], p[2])))
+    v.rec.forEach((b, d) => {
+      const e = b.map((x) => x * 0.5)
+      const g = new c.T.BufferGeometry().setFromPoints([new c.T.Vector3(0, 0, 0), new c.T.Vector3(e[0], e[1], e[2])])
+      const line = new c.T.Line(g, new c.T.LineDashedMaterial({ color: c.axis, dashSize: r * 0.04, gapSize: r * 0.03 }))
+      line.computeLineDistances()
+      c.scene.add(line)
+      c.label(`b${d + 1}`, e)
+    })
+    for (const seg of v.path) for (let i = 0; i + 1 < seg.length; i++) {
+      const a = v.points[seg[i]], b = v.points[seg[i + 1]]
+      if (a && b) tube(c, a, b, r * 0.012, c.path)
+    }
+    for (const [k, p] of Object.entries(v.points)) { dot(c, p, r * 0.025, c.path); c.label(k, p, true) }
+    return v.vertices
+  }, [v])
+  return <div ref={ref} style={box(size)} />
+}
 
 export function FermiViewer({ data, shown, size = 520 }: { data: FermiData; shown: string[]; size?: number }) {
-  const { rot, handlers } = useRotation()
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const cv = ref.current
-    if (!cv) return
-    const dpr = window.devicePixelRatio || 1
-    cv.width = size * dpr
-    cv.height = size * dpr
-    const g = cv.getContext('2d')!
-    g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    g.clearRect(0, 0, size, size)
-    const P = projector(data.bz.vertices, rot, size)
-    const css = getComputedStyle(cv)
-    const axis = css.getPropertyValue('--chart-axis').trim() || '#888'
-    const text = css.getPropertyValue('--mantine-color-text').trim() || '#222'
-    const pv = data.bz.vertices.map(P)
-    const edges = (f: number[]) => { g.beginPath(); f.forEach((j, n) => (n ? g.lineTo(pv[j][0], pv[j][1]) : g.moveTo(pv[j][0], pv[j][1]))); g.closePath() }
-    // back faces of the zone first, faint
-    g.strokeStyle = axis
-    g.globalAlpha = 0.25
-    data.bz.faces.forEach((f) => { edges(f); g.stroke() })
-    const tris: { p: [number, number, number][]; z: number; c: string }[] = []
+  const ref = useRef<HTMLDivElement>(null)
+  useThree(ref, (c) => {
+    zone(c, data.bz.vertices, data.bz.faces, false)
+    const r = Math.max(...data.bz.vertices.map((p) => Math.hypot(p[0], p[1], p[2])))
     Object.keys(data.surfaces).forEach((b, bi) => {
       if (!shown.includes(b)) return
-      const c = FERMI_COLORS[bi % FERMI_COLORS.length]
-      for (const t of data.surfaces[b]) {
-        const p = t.map(P)
-        tris.push({ p, z: (p[0][2] + p[1][2] + p[2][2]) / 3, c })
-      }
+      const pos = new Float32Array(data.surfaces[b].length * 9)
+      data.surfaces[b].forEach((t, i) => t.forEach((p, j) => pos.set(p, i * 9 + j * 3)))
+      const g = new c.T.BufferGeometry()
+      g.setAttribute('position', new c.T.BufferAttribute(pos, 3))
+      g.computeVertexNormals()
+      c.scene.add(new c.T.Mesh(g, new c.T.MeshPhongMaterial({ color: FERMI_COLORS[bi % FERMI_COLORS.length], side: c.T.DoubleSide, shininess: 40 })))
     })
-    tris.sort((a, b) => a.z - b.z)
-    g.globalAlpha = 1
-    for (const { p, c } of tris) {
-      const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]]
-      const v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]]
-      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
-      const len = Math.hypot(n[0], n[1], n[2]) || 1
-      // light from the viewer: brightness from how much the triangle faces the screen
-      const light = 0.35 + 0.65 * Math.abs(n[2]) / len
-      g.fillStyle = shade(c, light)
-      g.beginPath(); g.moveTo(p[0][0], p[0][1]); g.lineTo(p[1][0], p[1][1]); g.lineTo(p[2][0], p[2][1]); g.closePath()
-      g.fill()
-      g.strokeStyle = g.fillStyle
-      g.lineWidth = 0.6
-      g.stroke()
-    }
-    g.lineWidth = 1
-    g.strokeStyle = axis
-    g.globalAlpha = 0.8
-    data.bz.faces.forEach((f) => { edges(f); g.stroke() })
-    g.globalAlpha = 1
-    g.font = '600 13px sans-serif'
-    g.fillStyle = text
-    for (const [k, p] of Object.entries(data.bz.points)) {
-      const q = P(p)
-      g.beginPath(); g.arc(q[0], q[1], 2.5, 0, 2 * Math.PI); g.fill()
-      g.fillText(k, q[0] + 5, q[1] - 5)
-    }
-  }, [data, shown, rot, size])
-  return <canvas ref={ref} style={{ width: '100%', maxWidth: size, aspectRatio: '1', touchAction: 'none', cursor: 'grab' }} {...handlers} />
-}
-
-function shade(hex: string, f: number) {
-  const n = parseInt(hex.slice(1), 16)
-  const ch = (s: number) => Math.round(((n >> s) & 255) * f)
-  return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`
+    for (const [k, p] of Object.entries(data.bz.points)) { dot(c, p, r * 0.015, c.text); c.label(k, p, true) }
+    return data.bz.vertices
+  }, [data, shown.join(',')])
+  return <div ref={ref} style={box(size)} />
 }

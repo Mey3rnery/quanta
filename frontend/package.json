@@ -21,6 +21,8 @@
     "@mantine/notifications": "^9.9.0",
     "@tabler/icons-react": "^3.55.0",
     "@tanstack/react-query": "^5.108.6",
+    "@types/three": "^0.187.0",
+    "3dmol": "^3.0.0",
     "dayjs": "^1.11.23",
     "highlight.js": "^11.12.0",
     "i18next": "^27.2.11",
@@ -30,7 +32,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/katex": "^0.16.8",
