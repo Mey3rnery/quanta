@@ -167,3 +167,41 @@ def test_brillouin_zone_shapes_and_view(admin):
                                                    "filename": "POSCAR"}).json()
     c = out["view"]["crystal"]
     assert len(c["atoms"]) == 9 and len(c["bonds"]) == 4  # 8 corners + 1 inside, the 4 tetrahedral bonds
+
+
+SI_POSCAR = "Si\n5.43\n0 0.5 0.5\n0.5 0 0.5\n0.5 0.5 0\nSi\n2\nDirect\n0 0 0\n0.25 0.25 0.25\n"
+
+
+def test_convergence_series_and_slurm(admin):
+    base = {"text": SI_POSCAR, "filename": "POSCAR", "prefix": "si"}
+    r = admin.post("/api/tools/generate", json={**base, "series": "ecut", "series_values": [20, 30, 40],
+                                                "slurm": {"partition": "cpu", "ntasks_per_node": 32, "time": "2:00:00",
+                                                          "modules": "quantum-espresso/7.2\nsource /opt/intel/setvars.sh"}}).json()
+    names = sorted(r["files"])
+    assert names == ["job.sh", "si.ecut20.in", "si.ecut30.in", "si.ecut40.in"]
+    assert "ecutwfc = 30" in r["files"]["si.ecut30.in"].replace("30.0", "30") and "prefix = 'si_ecut30'" in r["files"]["si.ecut30.in"]
+    job = r["files"]["job.sh"]
+    assert "#SBATCH --partition=cpu" in job and "#SBATCH --ntasks-per-node=32" in job
+    assert "module load quantum-espresso/7.2" in job and "\nsource /opt/intel/setvars.sh" in job
+    assert 'srun pw.x -in "$f"' in job and r["run"] == "sbatch job.sh"
+    k = admin.post("/api/tools/generate", json={**base, "series": "kpoints"}).json()
+    meshes = [n for n in k["files"] if n.startswith("si.k")]
+    assert len(meshes) >= 4
+    assert len(set(k["files"][n].split("K_POINTS")[1] for n in meshes)) == len(meshes)  # no duplicated mesh
+    v = admin.post("/api/tools/generate", json={**base, "code": "vasp", "series": "ecut", "series_values": [400, 500]}).json()
+    assert v["files"]["ecut500/INCAR"].count("ENCUT = 500") == 1 and "ecut400/POSCAR" in v["files"]
+    assert admin.post("/api/tools/generate", json={**base, "calculation": "bands", "series": "ecut"}).status_code == 422
+    bad = admin.post("/api/tools/generate", json={**base, "slurm": {"partition": "cpu; rm -rf /"}})
+    assert bad.status_code == 422
+
+
+def test_generate_zip(admin):
+    import io
+    import zipfile
+
+    r = admin.post("/api/tools/generate/zip", json={"text": SI_POSCAR, "filename": "POSCAR", "prefix": "si", "code": "vasp",
+                                                    "series": "kpoints", "series_values": [0.4, 0.2],
+                                                    "slurm": {"modules": "vasp/6.4"}})
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+    assert "si/job.sh" in names and "si/LEIA-ME.txt" in names and sum(n.endswith("/INCAR") for n in names) == 2

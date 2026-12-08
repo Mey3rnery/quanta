@@ -103,6 +103,10 @@ export default function DftInput() {
     pseudo: {} as Record<string, string>, vdw: 'none', soc: false, primitive: true, nbnd: '' as number | '', path_points: 100,
   })
   const [out, setOut] = useState<Generated | null>(null)
+  const [series, setSeries] = useState<'none' | 'ecut' | 'kpoints'>('none')
+  const [seriesText, setSeriesText] = useState('')
+  const [useSlurm, setUseSlurm] = useState(false)
+  const [slurm, setSlurm] = useState({ partition: '', account: '', nodes: 1, ntasks_per_node: 16, time: '24:00:00', modules: '', binary: '' })
   const input = useRef<HTMLInputElement>(null)
   const set = (k: keyof typeof o, v: unknown) => setO((x) => ({ ...x, [k]: v }))
 
@@ -123,9 +127,22 @@ export default function DftInput() {
     return () => clearTimeout(h)
   }, [text, filename])
 
+  const body = () => ({
+    text, filename, ...o, ecutwfc: o.ecutwfc || 50, nbnd: o.nbnd === '' ? null : o.nbnd,
+    series: o.calculation === 'scf' ? series : 'none',
+    series_values: seriesText.split(/[\s;]+/).map((v) => Number(v.replace(',', '.'))).filter((v) => v > 0),
+    slurm: useSlurm ? slurm : null,
+  })
+  const zip = async () => {
+    const r = await fetch('/api/tools/generate/zip', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body()) })
+    if (!r.ok) { notifications.show({ color: 'red', message: (await r.json().catch(() => ({}))).detail ?? r.statusText }); return }
+    const url = URL.createObjectURL(await r.blob())
+    Object.assign(document.createElement('a'), { href: url, download: `${o.prefix}.zip` }).click()
+    URL.revokeObjectURL(url)
+  }
   const generate = async () => {
     try {
-      setOut(await api<Generated>('/tools/generate', { json: { text, filename, ...o, ecutwfc: o.ecutwfc || 50, nbnd: o.nbnd === '' ? null : o.nbnd } }))
+      setOut(await api<Generated>('/tools/generate', { json: body() }))
     } catch (e) {
       notifications.show({ color: 'red', message: (e as Error).message })
     }
@@ -244,7 +261,34 @@ export default function DftInput() {
                   <TextInput label="pseudo_dir" value={o.pseudo_dir} onChange={(e) => set('pseudo_dir', e.currentTarget.value)} />
                 </SimpleGrid>
               )}
-              <Button leftSection={<IconAtom size={16} />} onClick={generate} disabled={!st}>{t('tools.generate')}</Button>
+              {o.calculation === 'scf' && (
+                <Stack gap={4}>
+                  <SegmentedControl size="xs" value={series} onChange={(v) => { setSeries(v as typeof series); setSeriesText('') }} data={[
+                    { value: 'none', label: t('tools.seriesNone') }, { value: 'ecut', label: t('tools.seriesEcut') }, { value: 'kpoints', label: t('tools.seriesK') }]} />
+                  {series !== 'none' && (
+                    <TextInput size="xs" label={series === 'ecut' ? t('tools.seriesEcutValues', { unit: o.code === 'qe' ? 'Ry' : 'eV' }) : t('tools.seriesKValues')}
+                      placeholder={series === 'ecut' ? (o.code === 'qe' ? '25 30 35 40 50 60 70 80' : '300 350 400 450 500 550 600 700') : '0.5 0.4 0.3 0.25 0.2 0.15 0.12'}
+                      description={t('tools.seriesHelp')} value={seriesText} onChange={(e) => setSeriesText(e.currentTarget.value)} />
+                  )}
+                </Stack>
+              )}
+              <Switch label={t('tools.slurm')} description={t('tools.slurmHelp')} checked={useSlurm} onChange={(e) => setUseSlurm(e.currentTarget.checked)} />
+              {useSlurm && (
+                <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs">
+                  <TextInput size="xs" label={t('tools.partition')} placeholder="cpu" value={slurm.partition} onChange={(e) => setSlurm({ ...slurm, partition: e.currentTarget.value.replace(/[^A-Za-z0-9_,.-]/g, '') })} />
+                  <TextInput size="xs" label={t('tools.account')} value={slurm.account} onChange={(e) => setSlurm({ ...slurm, account: e.currentTarget.value.replace(/[^A-Za-z0-9_.-]/g, '') })} />
+                  <TextInput size="xs" label={t('tools.walltime')} value={slurm.time} onChange={(e) => setSlurm({ ...slurm, time: e.currentTarget.value })} />
+                  <NumberInput size="xs" label={t('tools.nodes')} value={slurm.nodes} min={1} max={1000} onChange={(v) => setSlurm({ ...slurm, nodes: Number(v) || 1 })} />
+                  <NumberInput size="xs" label={t('tools.tasks')} value={slurm.ntasks_per_node} min={1} max={1024} onChange={(v) => setSlurm({ ...slurm, ntasks_per_node: Number(v) || 1 })} />
+                  <TextInput size="xs" label={t('tools.binary')} placeholder={o.code === 'qe' ? 'pw.x' : 'vasp_std'} value={slurm.binary} onChange={(e) => setSlurm({ ...slurm, binary: e.currentTarget.value })} />
+                  <Textarea size="xs" label={t('tools.modules')} placeholder={'quantum-espresso/7.2\nsource /opt/intel/oneapi/setvars.sh'} autosize minRows={2} style={{ gridColumn: '1 / -1' }}
+                    value={slurm.modules} onChange={(e) => setSlurm({ ...slurm, modules: e.currentTarget.value })} />
+                </SimpleGrid>
+              )}
+              <Group grow>
+                <Button leftSection={<IconAtom size={16} />} onClick={generate} disabled={!st}>{t('tools.generate')}</Button>
+                <Button variant="light" leftSection={<IconDownload size={16} />} onClick={zip} disabled={!st}>{t('tools.downloadZip')}</Button>
+              </Group>
             </Stack>
           </Paper>
         </Stack>
