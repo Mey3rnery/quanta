@@ -48,6 +48,9 @@ materiais, química, estatística). Falta:
 - **Visualizador 3D** (3Dmol.js para cristal e densidade, Three.js para zona de Brillouin e superfície de Fermi,
   desde 08/12/2026): só a célula do arquivo (sem supercélula, poliedros de coordenação, momentos magnéticos como
   setas); raios covalentes fixos definem ligações. Os rótulos dos pontos k aparecem mesmo atrás da superfície.
+  - O botão de tela cheia foi conferido só simulando o layout no Chromium sem janela (que não entra em tela cheia de
+    verdade); falta testar num navegador real. O fundo do 3D agora é a cor da página (antes transparente, branco
+    em algumas placas de vídeo).
 - **Densidade de carga / potencial** (.cube do pp.x, CHGCAR, PARCHG, AECCAR, ELFCAR, LOCPOT):
   - testado com .cube real do QE 7.2 (Si, integra 8,00 elétrons); os arquivos do VASP só com um CHGCAR montado à
     mão (sem VASP na máquina). CHGCAR com spin: só a primeira grade (total) é lida; a magnetização não.
