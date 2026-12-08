@@ -948,6 +948,13 @@ const en: Messages = {
       returned: "Returned",
       note: "Note",
     },
+    company: "Company",
+    companyHint: "Air Liquide, Linde, Air Products…",
+    orderNumber: "Order number",
+    orderNo: "order",
+    optional: "if any",
+    openOrder: "Open order",
+    openOrderHelp: "When it arrives, log \"Delivered\": the company and order number are filled in for you.",
     eventHelp: {
       exchange: "The empty one was swapped for a full one (note the new serial number if it changed).",
       refill: "Dewar or tank was filled.",

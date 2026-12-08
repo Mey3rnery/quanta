@@ -946,6 +946,13 @@ const ptBR = {
       returned: "Devolvido",
       note: "Anotação",
     },
+    company: "Empresa",
+    companyHint: "White Martins, Air Liquide, Linde…",
+    orderNumber: "Nº do pedido",
+    orderNo: "pedido",
+    optional: "se tiver",
+    openOrder: "Pedido em aberto",
+    openOrderHelp: "Quando chegar, registre \"Recebido do fornecedor\": a empresa e o número do pedido já vêm preenchidos.",
     eventHelp: {
       exchange: "O vazio foi trocado por um cheio (anote o nº de série novo na observação, se mudou).",
       refill: "Dewar ou tanque recebeu líquido.",

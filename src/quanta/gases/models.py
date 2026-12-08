@@ -56,6 +56,8 @@ class GasEvent(Base):
     unit: Mapped[str] = mapped_column(String(12), default="")
     cost: Mapped[float | None] = mapped_column(Float)
     note: Mapped[str] = mapped_column(String(500), default="")
+    supplier: Mapped[str] = mapped_column(String(120), default="")  # company the gas was ordered from / came from
+    order_number: Mapped[str] = mapped_column(String(80), default="")  # purchase order / invoice, when there is one
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
 

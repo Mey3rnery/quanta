@@ -60,9 +60,13 @@ uv run python -m quanta.cli serve | create-user ...
 - Mensagens de erro e avisos (`notes`) do backend saem em **português**.
 - Commits são escritos em **português**: título curto e lista com "- ". Terminam com
   `Co-Authored-By: Claude …`.
-- **Python puro nos leitores e ferramentas científicas.** Nada de numpy, scipy, spglib ou h5py. O
-  motivo é o app desktop futuro, que precisa instalar em qualquer lugar. Por isso existem a álgebra
-  linear de `tools/symmetry.py` e os leitores de `data/readers.py` feitos à mão.
+- **Bibliotecas prontas são bem-vindas** (decisão dele, 08/12/2026, substitui a antiga regra "Python puro"). Para
+  trabalho pesado (Monte Carlo, leitura de formatos complicados, álgebra numérica, editor de texto) use bibliotecas
+  maduras em vez de escrever do zero, desde que:
+  - a licença seja compatível com AGPL (MIT, BSD, Apache-2.0, MPL-2.0, LGPL, GPL; nada de "só uso não comercial");
+  - tenham pacote pronto para Linux, Windows e macOS (o app desktop vai embutir tudo num instalador só).
+  - O código feito à mão que já existe (`tools/symmetry.py`, `data/readers.py`, `data/vendors.py`, `data/images.py`)
+    foi validado e fica; troque por biblioteca só se ela trouxer algo que falta.
 - Entradas do caderno são **revisões só de acréscimo**, encadeadas por hash SHA-256. Nunca edite nem
   apague uma revisão.
 - Os gráficos usam um único componente, `frontend/src/components/DataChart.tsx` (SVG próprio, sem
@@ -185,7 +189,6 @@ Seção 9 concluída em 08/12/2026:
 
 ## Pendências gerais (fora as do ROADMAP)
 
-- Leitores de dados: Bruker .raw/.brml, VAMAS (XPS), .spc/.wdf/OPUS, HDF5/NeXus, PROCAR, microscopia,
-  FITS.
+- Leitores de dados: Bruker .brml, HDF5/NeXus e mais microscopia (veja `docs/limitacoes.md`).
 - Ligar os dados a amostras, reservas e entradas do caderno pela interface; gráficos dentro do
   caderno.

@@ -95,8 +95,17 @@ def _out(db: Session, c: GasContainer, detail: bool = False) -> dict:
     }
     if detail:
         events = db.scalars(select(GasEvent).where(GasEvent.container_id == c.id).order_by(GasEvent.at.desc()).limit(200))
+        events = list(events)
         out["events"] = [{"id": e.id, "kind": e.kind, "amount": e.amount, "unit": e.unit, "cost": e.cost, "note": e.note,
+                          "supplier": e.supplier, "order_number": e.order_number,
                           "user": e.user.display_name if e.user else None, "at": e.at} for e in events]
+        # an order still waiting for delivery: the delivery form fills in the same company and order number
+        for e in events:
+            if e.kind in ("delivered", "refill", "exchange"):
+                break
+            if e.kind == "ordered":
+                out["open_order"] = {"supplier": e.supplier, "order_number": e.order_number, "at": e.at}
+                break
     return out
 
 
@@ -135,6 +144,8 @@ class EventIn(BaseModel):
     unit: str = Field("", max_length=12)
     cost: float | None = Field(None, ge=0)
     note: str = Field("", max_length=500)
+    supplier: str = Field("", max_length=120)
+    order_number: str = Field("", max_length=80)
     at: datetime | None = None
 
 
@@ -244,8 +255,13 @@ def add_event(cid: int, data: EventIn, user: User = Depends(current_user), db: S
     at = data.at or utcnow()
     if at.tzinfo is None:
         raise HTTPException(422, "`at` must include a time zone")
+    supplier = data.supplier.strip()
+    if not supplier and data.kind in ("ordered", "delivered", "refill", "exchange"):
+        supplier = c.supplier
     db.add(GasEvent(container_id=c.id, kind=data.kind, amount=data.amount, unit=data.unit, cost=data.cost,
-                    note=data.note, user_id=user.id, at=at))
+                    note=data.note, supplier=supplier, order_number=data.order_number.strip(), user_id=user.id, at=at))
+    if data.supplier.strip() and not c.supplier:
+        c.supplier = data.supplier.strip()
     if data.kind in EVENT_STATUS:
         c.status = EVENT_STATUS[data.kind]
     if data.kind in ("exchange", "returned"):

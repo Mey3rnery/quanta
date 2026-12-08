@@ -61,7 +61,8 @@ interface Container {
   notes: string
   channels: Sensor[]
   alerts: string[]
-  events?: { id: number; kind: string; amount: number | null; unit: string; cost: number | null; note: string; user: string | null; at: string }[]
+  events?: { id: number; kind: string; amount: number | null; unit: string; cost: number | null; note: string; supplier: string; order_number: string; user: string | null; at: string }[]
+  open_order?: { supplier: string; order_number: string; at: string }
 }
 interface CryoReq {
   id: number
@@ -262,6 +263,12 @@ export function GasPage() {
         </Group>
       </Group>
 
+      {c.open_order && (
+        <Alert color="violet" variant="light" title={t('gases.openOrder')}>
+          {c.open_order.supplier || '—'}{c.open_order.order_number && ` · ${t('gases.orderNo')} ${c.open_order.order_number}`} · {dayjs(c.open_order.at).format('DD/MM/YYYY')}
+          <Text size="xs" c="dimmed">{t('gases.openOrderHelp')}</Text>
+        </Alert>
+      )}
       <Paper withBorder p="lg">
         <SimpleGrid cols={{ base: 2, sm: 4 }}>
           <Field label={t('equipment.lab')} value={c.lab_code} />
@@ -299,7 +306,12 @@ export function GasPage() {
                 <Table.Td ta="right" style={{ fontVariantNumeric: 'tabular-nums' }}>{e.amount !== null && `${fmtNum(e.amount)} ${e.unit}`}</Table.Td>
                 <Table.Td ta="right">{e.cost !== null && `R$ ${e.cost.toFixed(2)}`}</Table.Td>
                 <Table.Td>{e.user}</Table.Td>
-                <Table.Td c="dimmed">{e.note}</Table.Td>
+                <Table.Td c="dimmed">
+                  {(e.supplier || e.order_number) && (
+                    <Text span size="sm" c="dark" mr={6}>{e.supplier}{e.order_number && ` · ${t('gases.orderNo')} ${e.order_number}`}</Text>
+                  )}
+                  {e.note}
+                </Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
@@ -320,10 +332,19 @@ function EventModal({ c, kind, onClose, onDone }: { c: Container; kind: string |
   const [cost, setCost] = useState<number | ''>('')
   const [note, setNote] = useState('')
   const [at, setAt] = useState<string | null>(null)
-  useEffect(() => { setAmount(''); setCost(''); setNote(''); setAt(null); setUnit(c.capacity_unit) }, [kind, c.capacity_unit])
+  const [supplier, setSupplier] = useState('')
+  const [orderNo, setOrderNo] = useState('')
+  const withOrder = kind === 'ordered' || kind === 'delivered' || kind === 'refill' || kind === 'exchange'
+  useEffect(() => {
+    setAmount(''); setCost(''); setNote(''); setAt(null); setUnit(c.capacity_unit)
+    // delivery of an open order: same company and order number, so nobody has to type them again
+    const open = kind !== 'ordered' ? c.open_order : undefined
+    setSupplier(open?.supplier || c.supplier)
+    setOrderNo(open?.order_number ?? '')
+  }, [kind, c.capacity_unit, c.supplier, c.open_order])
   const save = async () => {
     try {
-      await api(`/gases/containers/${c.id}/events`, { json: { kind, amount: amount === '' ? null : amount, unit, cost: cost === '' ? null : cost, note, at: at ? dayjs(at).toISOString() : null } })
+      await api(`/gases/containers/${c.id}/events`, { json: { kind, amount: amount === '' ? null : amount, unit, cost: cost === '' ? null : cost, note, supplier: withOrder ? supplier : '', order_number: withOrder ? orderNo : '', at: at ? dayjs(at).toISOString() : null } })
       onDone()
       onClose()
     } catch (e) {
@@ -334,6 +355,12 @@ function EventModal({ c, kind, onClose, onDone }: { c: Container; kind: string |
     <Modal opened={!!kind} onClose={onClose} title={kind ? `${t(`gases.events.${kind}`)} · ${c.code}` : ''}>
       <Stack>
         {kind && <Text size="sm" c="dimmed">{t(`gases.eventHelp.${kind}`)}</Text>}
+        {withOrder && (
+          <Group grow>
+            <TextInput label={t('gases.company')} placeholder={t('gases.companyHint')} value={supplier} onChange={(e) => setSupplier(e.currentTarget.value)} />
+            <TextInput label={t('gases.orderNumber')} placeholder={t('gases.optional')} value={orderNo} onChange={(e) => setOrderNo(e.currentTarget.value)} />
+          </Group>
+        )}
         {kind !== 'note' && (
           <Group grow>
             <NumberInput label={t('inventory.amount')} value={amount} onChange={(v) => setAmount(v === '' ? '' : Number(v))} min={0} decimalScale={3} />

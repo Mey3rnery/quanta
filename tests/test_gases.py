@@ -121,3 +121,17 @@ def test_liquid_nitrogen_requests(app, lab):
     assert tec.post(f"/api/gases/requests/{r['id']}/cancel").status_code == 409
     r2 = aluno.post("/api/gases/requests", json={"lab_id": lid, "amount": 2}).json()
     assert aluno.post(f"/api/gases/requests/{r2['id']}/cancel").json()["status"] == "cancelled"
+
+
+def test_gas_order_keeps_company_and_order_number(app, lab):
+    tec = lab["tec"]
+    c = tec.post("/api/gases/containers", json={"lab_id": lab["lab"]["id"], "gas": "He", "supplier": "White Martins",
+                                                 "status": "empty"}).json()
+    c = tec.post(f"/api/gases/containers/{c['id']}/events", json={"kind": "ordered", "order_number": "PO-4471"}).json()
+    assert c["status"] == "ordered"
+    assert c["open_order"]["supplier"] == "White Martins" and c["open_order"]["order_number"] == "PO-4471"
+    c = tec.post(f"/api/gases/containers/{c['id']}/events",
+                 json={"kind": "delivered", "supplier": "White Martins", "order_number": "PO-4471", "cost": 850}).json()
+    assert "open_order" not in c
+    assert [(e["kind"], e["supplier"], e["order_number"]) for e in c["events"][:2]] == [
+        ("delivered", "White Martins", "PO-4471"), ("ordered", "White Martins", "PO-4471")]
