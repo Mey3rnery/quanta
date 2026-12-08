@@ -87,6 +87,11 @@ uv run python -m quanta.cli serve | create-user ...
   `pending`). `sig_hash` cobre o hash da revisão + quem + papel + significado + hora; a verificação da cadeia confere.
   Carimbo de tempo RFC 3161 opcional (`QUANTA_TSA_URL`, `notebook/timestamp.py` com asn1crypto). O freetsa.org recusava
   pedidos em 08/12/2026; DigiCert e Sectigo funcionaram.
+- **Inventário (08/12/2026):** `inventory/storage.py` (classes de armazenamento e pares incompatíveis),
+  `inventory/importer.py` (planilha .xlsx/.csv; `api_utils.cas_valid` fica fora do `api.py` para evitar import
+  circular), `inventory/orders.py` (pedidos, cotações, recebimento, `/inventory/costs`). O GHS do PubChem vem do
+  PUG-View (`ghs_from_pubchem`); o teste usa o registro real da acetona em `tests/data/pubchem_ghs_acetone.json`.
+  Preço por unidade em `Item.unit_price` (vem do pedido recebido ou da coluna "Preço" da planilha).
 - **Editor do caderno:** BlockNote (`components/blocks/`). A revisão guarda o JSON dos blocos em `blocks` (entra no
   hash só quando não está vazio, para não mudar o hash das revisões antigas) e o Markdown gerado em `body`.
   Não importe `@blocknote/mantine/style.css`: ele recarrega o CSS do Mantine e estraga o tema do app (use

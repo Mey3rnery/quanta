@@ -16,6 +16,8 @@ import Backups from './pages/admin/Backups'
 import Chat from './pages/chat/Chat'
 import PdfAnnotator from './pages/chat/PdfAnnotator'
 import Inventory, { ByCode, ItemForm, ItemPage } from './pages/inventory/Inventory'
+import Orders from './pages/inventory/Orders'
+import CostsPage from './pages/inventory/Costs'
 import Gases, { GasPage } from './pages/gases/Gases'
 import Compute, { ResourcePage } from './pages/compute/Compute'
 import Seminars, { SeminarPage } from './pages/seminars/Seminars'
@@ -120,6 +122,8 @@ function AuthedRoutes() {
         <Route path="gases/:containerId" element={<GasPage />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="inventory/new" element={<ItemForm />} />
+        <Route path="inventory/orders" element={<Orders />} />
+        <Route path="inventory/costs" element={<CostsPage />} />
         <Route path="inventory/code/:code" element={<ByCode />} />
         <Route path="inventory/:itemId" element={<ItemPage />} />
         <Route path="inventory/:itemId/edit" element={<ItemForm key="edit" />} />

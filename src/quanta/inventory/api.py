@@ -101,7 +101,7 @@ def _out(it: Item) -> dict:
         "hazards": it.hazards or [], "hazard_statements": it.hazard_statements, "controlled": it.controlled,
         "parent": {"id": it.parent.id, "code": it.parent.code, "name": it.parent.name} if it.parent else None,
         "project_id": it.project_id, "notes": it.notes, "status": it.status, "alerts": alert_of(it),
-        "extra": it.extra or {}, "activity": current_activity(it.extra or {}) if it.kind == "radioactive" else None,
+        "unit_price": it.unit_price, "extra": it.extra or {}, "activity": current_activity(it.extra or {}) if it.kind == "radioactive" else None,
         "files": [{"id": f.id, "kind": f.kind, "filename": f.filename, "size": f.size} for f in it.files],
         "created_at": it.created_at, "updated_at": it.updated_at,
     }
@@ -143,6 +143,7 @@ class ItemIn(BaseModel):
     project_id: int | None = None
     notes: str = ""
     extra: dict = {}
+    unit_price: float | None = Field(None, ge=0)
 
     @field_validator("cas")
     @classmethod

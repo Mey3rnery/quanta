@@ -14,7 +14,7 @@ from .api_utils import cas_valid
 from .models import GHS
 
 FIELDS = ["name", "cas", "formula", "quantity", "unit", "min_quantity", "supplier", "catalog_number", "lot", "purity",
-          "expiry_date", "opened_on", "location", "hazards", "hazard_statements", "controlled", "kind", "notes", "molar_mass"]
+          "expiry_date", "opened_on", "location", "hazards", "hazard_statements", "controlled", "kind", "notes", "molar_mass", "price"]
 
 _SYN = {
     "name": ["nome", "reagente", "produto", "substancia", "item", "descricao", "material", "name", "chemical", "product",
@@ -39,11 +39,14 @@ _SYN = {
     "controlled": ["controlado", "controlada", "policia federal", "pf", "exercito", "controlled", "controlled substance"],
     "kind": ["tipo", "categoria", "kind", "type", "category"],
     "notes": ["observacoes", "observacao", "obs", "notas", "comentarios", "notes", "comments", "remarks"],
+    "price": ["preco", "valor", "custo", "preco pago", "valor pago", "price", "cost", "unit price"],
     "molar_mass": ["massa molar", "peso molecular", "mm", "pm", "molar mass", "molecular weight", "mw"],
 }
-_KINDS = {"chemical": ["reagente", "quimico", "chemical", "reagent"], "material": ["material", "amostra comprada"],
-          "sample": ["amostra", "sample"], "consumable": ["consumivel", "consumable"],
-          "gas": ["gas", "cilindro"], "radioactive": ["radioativo", "fonte", "radioactive", "source"]}
+_KINDS = {"chemical": ["reagente", "quimico", "chemical", "reagent", "solvente", "gas"],
+          "material": ["material", "alvo", "target", "substrato", "substrate"],
+          "sample": ["amostra", "sample"], "consumable": ["consumivel", "consumable", "vidraria", "glassware"],
+          "part": ["peca", "part", "componente", "component"], "software": ["software", "licenca", "license"],
+          "radioactive": ["radioativo", "fonte radioativa", "radioactive", "source"]}
 _UNITS = ["mL", "L", "µL", "uL", "g", "kg", "mg", "µg", "un", "pc", "m", "cm", "mm", "m3", "bar", "atm", "mol", "mmol"]
 
 
@@ -188,6 +191,10 @@ def parse_row(values: dict) -> tuple[dict, list[str]]:
         m = _num(values["molar_mass"])
         if m and m > 0:
             out["molar_mass"] = m
+    if values.get("price") not in (None, "") and out.get("quantity"):  # price of the bottle → price per unit
+        p = _num(str(values["price"]).replace("R$", "").replace("US$", "").replace("$", ""))
+        if p and p > 0:
+            out["unit_price"] = p / out["quantity"]
     for f in ("expiry_date", "opened_on"):
         out[f] = _date(values.get(f))
     if values.get("hazards") not in (None, ""):

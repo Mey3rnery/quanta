@@ -33,6 +33,7 @@ from .tools.api import router as tools_router
 from .seminars.api import router as seminars_router
 from .inventory.api import router as inventory_router
 from .inventory.api import start_inventory_worker
+from .inventory.orders import router as orders_router
 from .maintenance.api import ingest_router
 from .maintenance.api import router as maintenance_router
 from .maintenance.service import start_maintenance_worker
@@ -95,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(mail_router)
     app.include_router(stickers_router)
     app.include_router(calsync_router)
+    app.include_router(orders_router)
     app.include_router(inventory_router)
     app.include_router(gases_router)
     app.include_router(compute_router)

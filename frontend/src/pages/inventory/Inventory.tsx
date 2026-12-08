@@ -28,6 +28,7 @@ import { DateInput } from '@mantine/dates'
 import { useDebouncedValue, useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import {
+  IconShoppingCart,
   IconFileSpreadsheet,
   IconAlertTriangle,
   IconBomb,
@@ -221,6 +222,7 @@ export default function Inventory() {
             </Menu.Dropdown>
           </Menu>
           {canManage && <Button variant="default" onClick={locs.open}>{t('inventory.locations')}</Button>}
+          <Button variant="default" leftSection={<IconShoppingCart size={16} />} component={Link} to="/inventory/orders">{t('orders.title')}</Button>
           {canManage && <Button variant="default" leftSection={<IconFileSpreadsheet size={16} />} onClick={() => setImporting(true)}>{t('inventory.import.button')}</Button>}
           {canManage && <Button component={Link} to="/inventory/new" leftSection={<IconPlus size={16} />}>{t('inventory.new')}</Button>}
         </Group>
@@ -449,6 +451,7 @@ export function ItemPage() {
           <Text c="dimmed" size="sm" ff="monospace">{[i.code, i.cas && `CAS ${i.cas}`].filter(Boolean).join(' · ')}{i.formula && <> · <Formula f={i.formula} /></>}{i.molar_mass && ` · ${num(i.molar_mass)} g/mol`}</Text>
         </div>
         <Group>
+          <Button variant="default" leftSection={<IconShoppingCart size={16} />} component={Link} to={`/inventory/orders?new=${i.id}`}>{t('orders.buyMoreShort')}</Button>
           <Button variant="default" leftSection={<IconPrinter size={16} />} onClick={label.open}>{t('inventory.label')}</Button>
           <Button variant="default" leftSection={<IconPencil size={16} />} component={Link} to={`/inventory/${i.id}/edit`}>{t('common.edit')}</Button>
         </Group>

@@ -102,11 +102,14 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ Estoque mínimo e validade: alerta uma vez para técnico e responsável (sino + e-mail)
 - ✅ Etiqueta com QR para imprimir; leitura pela câmera (ou o app de câmera do celular abre o link)
 - ✅ CSV do inventário e relatório de produtos controlados (Polícia Federal / Exército) por período
-- ⬜ Pedidos de compra e cotação; compatibilidade de armazenamento (ácido × base, oxidante × inflamável)
+- ✅ Pedidos de compra com cotações (PDF do orçamento), aprovação pelo técnico, compra e recebimento direto no estoque
+- ✅ Compatibilidade de armazenamento: aviso de produtos incompatíveis no mesmo armário (ácido × base, oxidante ×
+  inflamável, ácido × cianeto, reage com água)
+- ✅ Custos: gasto por mês, fornecedor e projeto; consumo do estoque pelo preço pago; planilha de pedidos
 - ✅ Física: fontes radioativas (isótopo, atividade de hoje pelo decaimento, licença CNEN, teste de
   fuga, relatório), materiais (terras raras, alvos de sputtering, monocristais, substratos) e
   licenças de software (VASP, Mathematica… com assentos e validade)
-- ⬜ Importar planilha existente do laboratório; GHS automático do PubChem
+- ✅ Importar a planilha que o laboratório já usa (.xlsx/.csv, com prévia); GHS automático do PubChem
 - ✅ Amostras e reagentes citados no caderno aparecem na página do item, com os dados medidos nelas
 - ⬜ Baixa automática de estoque ao citar um reagente com quantidade
 

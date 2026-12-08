@@ -72,6 +72,7 @@ class Item(Base):
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
     notes: Mapped[str] = mapped_column(Text, default="")
     extra: Mapped[dict] = mapped_column(JSON, default=dict)  # kind-specific: isotope/activity, composition/form, seats…
+    unit_price: Mapped[float | None] = mapped_column(Float)  # paid per unit (BRL/g, BRL/mL…): usage cost reports
     status: Mapped[str] = mapped_column(String(12), default="active")
     alert_state: Mapped[str] = mapped_column(String(40), default="")  # what we already notified about
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -112,4 +113,62 @@ class ItemFile(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     size: Mapped[int] = mapped_column(Integer)
     media_type: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+ORDER_STATUSES = ("requested", "approved", "ordered", "received", "cancelled")
+
+
+class PurchaseOrder(Base):
+    """A purchase request: someone asks, the technician/head approves (choosing a quote), buys and receives it.
+    Receiving puts it in the inventory (a new item, or more stock of item_id)."""
+
+    __tablename__ = "inventory_orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    lab_id: Mapped[int] = mapped_column(ForeignKey("labs.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_items.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(16), default="chemical")
+    name: Mapped[str] = mapped_column(String(300))
+    cas: Mapped[str] = mapped_column(String(20), default="")
+    quantity: Mapped[float] = mapped_column(Float, default=1)
+    unit: Mapped[str] = mapped_column(String(12), default="g")
+    packages: Mapped[int] = mapped_column(Integer, default=1)  # how many bottles of `quantity` each
+    supplier: Mapped[str] = mapped_column(String(120), default="")
+    catalog_number: Mapped[str] = mapped_column(String(80), default="")
+    price: Mapped[float | None] = mapped_column(Float)  # total
+    currency: Mapped[str] = mapped_column(String(3), default="BRL")
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
+    reason: Mapped[str] = mapped_column(Text, default="")
+    reference: Mapped[str] = mapped_column(String(120), default="")  # purchase order / invoice number
+    status: Mapped[str] = mapped_column(String(12), default="requested", index=True)
+    status_note: Mapped[str] = mapped_column(Text, default="")
+    requested_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    approved_at: Mapped[datetime | None] = mapped_column()
+    ordered_at: Mapped[datetime | None] = mapped_column()
+    received_at: Mapped[datetime | None] = mapped_column()
+
+    lab: Mapped[Lab] = relationship()
+    item: Mapped[Item | None] = relationship()
+    requested_by: Mapped[User | None] = relationship(foreign_keys=[requested_by_id])
+    decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])
+    quotes: Mapped[list["OrderQuote"]] = relationship(cascade="all, delete-orphan", order_by="OrderQuote.id")
+
+
+class OrderQuote(Base):
+    """A supplier's quote for an order (price + optional PDF). Many funding agencies ask for three."""
+
+    __tablename__ = "inventory_order_quotes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("inventory_orders.id", ondelete="CASCADE"), index=True)
+    supplier: Mapped[str] = mapped_column(String(120))
+    price: Mapped[float] = mapped_column(Float)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    chosen: Mapped[bool] = mapped_column(default=False)
+    filename: Mapped[str] = mapped_column(String(255), default="")
+    sha256: Mapped[str] = mapped_column(String(64), default="")
+    media_type: Mapped[str] = mapped_column(String(100), default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

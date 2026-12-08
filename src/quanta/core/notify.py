@@ -150,6 +150,14 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
             "[{lab}] Vencido: {item}",
             "{item} ({code}) venceu em {expiry}. Verifique o descarte.",
         ),
+        "inventory.order_requested": (
+            "[{lab}] Pedido de compra: {item}",
+            "{user} pediu a compra de {item}. Veja as cotações e aprove ou recuse no Quanta.",
+        ),
+        "inventory.order_status": (
+            "[{lab}] Pedido {status_pt}: {item}",
+            "Seu pedido de compra de {item} foi marcado como {status_pt} por {by}.",
+        ),
     },
     "en": {
         "booking.requested": (
@@ -275,6 +283,14 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
         "inventory.expired": (
             "[{lab}] Expired: {item}",
             "{item} ({code}) expired on {expiry}. Check disposal.",
+        ),
+        "inventory.order_requested": (
+            "[{lab}] Purchase request: {item}",
+            "{user} asked to buy {item}. Check the quotes and approve or decline it in Quanta.",
+        ),
+        "inventory.order_status": (
+            "[{lab}] Order {status_en}: {item}",
+            "Your purchase request for {item} was marked as {status_en} by {by}.",
         ),
     },
 }

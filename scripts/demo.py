@@ -255,6 +255,31 @@ def seed() -> None:
                                           "quantity": 1, "unit": "un", "location_id": loc["Dessecador"],
                                           "parent_id": made["Nitrato de ferro(III) nonaidratado"]["id"],
                                           "notes": "Sol-gel, 3 camadas, recozido 400 °C / 2 h em Ar. XRD agendado."}))
+    # a common storage mistake, so the incompatibility warning shows up
+    ok(marcos.post("/inventory/items", json={"lab_id": lmm["id"], "kind": "chemical", "name": "Hidróxido de sódio (lentilhas)",
+                                            "cas": "1310-73-2", "formula": "NaOH", "quantity": 500, "unit": "g",
+                                            "location_id": loc["Armário de ácidos"], "hazards": ["GHS05"],
+                                            "hazard_statements": "H290 H314", "supplier": "Synth"}))
+    # purchase orders: one received (gives the acetone a price), one bought, one waiting for approval
+    o = ok(joao.post("/inventory/orders", json={"lab_id": lmm["id"], "item_id": made["Acetona P.A."]["id"], "name": "Acetona P.A.",
+                                               "cas": "67-64-1", "quantity": 1000, "unit": "mL", "packages": 2,
+                                               "reason": "limpeza de substratos e síntese"}))
+    for sup, price in [("Synth", 96.0), ("Dinâmica", 88.5), ("Sigma-Aldrich", 310.0)]:
+        o = ok(joao.post(f"/inventory/orders/{o['id']}/quotes", data={"supplier": sup, "price": str(price)}))
+    ok(marcos.post(f"/inventory/orders/{o['id']}/step", json={"action": "approve", "quote_id": o["quotes"][1]["id"]}))
+    ok(marcos.post(f"/inventory/orders/{o['id']}/step", json={"action": "ordered", "reference": "NF 20931"}))
+    ok(marcos.post(f"/inventory/orders/{o['id']}/step", json={"action": "receive", "lot": "D7731",
+                                                             "expiry_date": str(today + timedelta(days=700))}))
+    ok(joao.post(f"/inventory/items/{made['Acetona P.A.']['id']}/movements", json={"kind": "use", "amount": 400, "note": "limpeza de substratos"}))
+    o = ok(marcos.post("/inventory/orders", json={"lab_id": lmm["id"], "item_id": made["Etanol absoluto"]["id"], "name": "Etanol absoluto",
+                                                 "cas": "64-17-5", "quantity": 1000, "unit": "mL", "supplier": "Synth", "price": 72.0,
+                                                 "reason": "estoque abaixo do mínimo"}))
+    ok(marcos.post(f"/inventory/orders/{o['id']}/step", json={"action": "ordered", "reference": "empenho 2026NE000412"}))
+    o = ok(joao.post("/inventory/orders", json={"lab_id": lmm["id"], "name": "Óxido de gálio 99,99%", "cas": "12024-21-4",
+                                               "kind": "chemical", "quantity": 25, "unit": "g", "price": 1450.0,
+                                               "reason": "substrato para filmes de Ga2O3 (projeto de óxidos)"}))
+    for sup, price in [("Sigma-Aldrich", 1480.0), ("Alfa Aesar", 1390.0)]:
+        ok(joao.post(f"/inventory/orders/{o['id']}/quotes", data={"supplier": sup, "price": str(price), "notes": "prazo 45 dias" if "Alfa" in sup else ""}))
 
     cofre = ok(marcos.post("/inventory/locations", json={"lab_id": lmm["id"], "name": "Cofre de fontes (blindado)", "kind": "safe",
                                                         "parent_id": sala["id"]}))["id"]

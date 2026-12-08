@@ -106,6 +106,17 @@ materiais, química, estatística). Falta:
 
 ## Geral / infraestrutura
 
+- **Inventário: GHS do PubChem** (08/12/2026): usa a primeira fonte com pictogramas (em geral o regulamento CLP
+  europeu). Produtos sem classificação no PubChem (misturas, soluções diluídas) voltam sem GHS; o rótulo do frasco
+  continua valendo mais. Se o item já tem GHS, a busca não sobrescreve.
+- **Compatibilidade de armazenamento**: classes tiradas do GHS e, para ácido/base/cianeto, do **nome e fórmula** (palavras
+  como "ácido", "hidróxido"). Não cobre todos os pares das tabelas completas (peróxidos orgânicos, pirofóricos à parte,
+  gases comprimidos) e só compara itens no **mesmo local** (não olha armários vizinhos nem a prateleira de cima).
+- **Importação de planilha**: só a primeira aba do .xlsx; .xls antigo e .ods não (salvar como .xlsx). Itens repetidos
+  não são detectados (importar duas vezes duplica). Quantidade sem unidade vira "g" com aviso.
+- **Pedidos e custos**: uma moeda só (R$); o consumo é valorizado pelo preço **atual** do item (o da última compra),
+  inclusive usos anteriores à compra. Sem integração com sistemas de compras da universidade (SIPAC, SAP…); o nº do
+  empenho/nota é só texto. O relatório não sai em PDF (só tela e CSV).
 - **App no celular (PWA)** (08/12/2026): instalar exige HTTPS (ou localhost); num servidor de laboratório acessado por
   `http://192.168…` o navegador não oferece instalar. Sem internet o app abre, mas sem dados (nada é guardado para uso
   offline) e não há notificações push no celular (só o sino dentro do app e o e-mail). Testado só no Chromium sem
