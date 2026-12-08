@@ -1,7 +1,6 @@
 import csv
 import io
 import re
-import sys
 import zipfile
 from typing import Literal
 
@@ -469,17 +468,19 @@ def image_pixels(did: int, frame: int = 0, max_side: int = Query(1024, ge=16, le
     if d.kind != "image":
         raise HTTPException(422, "só para imagens")
     raw = storage.path_for(settings.attachments_dir, d.sha256).read_bytes()
-    img = images.open_image(raw, d.filename) or (images.read_fits_image(raw, d.filename) if raw[:9] == b"SIMPLE  =" else None)
+    meta = d.meta or {}
+    img = images.open_image(raw, d.filename, n=int(meta.get("image_source", 0) or 0), key=d.sha256,
+                            own=meta.get("image_reader") == "own")
     if img is None:
         raise HTTPException(422, "não consegui abrir a imagem de novo")
     if not 0 <= frame < img.frames:
         raise HTTPException(422, f"quadro {frame} fora da pilha (0–{img.frames - 1})")
     w, h, px = images.downsample(img, frame, max_side)
-    if sys.byteorder != "little":
-        px.byteswap()
-    return Response(px.tobytes(), media_type="application/octet-stream",
+    body = px.astype("<f4").tobytes() if not img.rgb else px.tobytes()
+    return Response(body, media_type="application/octet-stream",
                     headers={"X-Width": str(w), "X-Height": str(h), "X-Scale": str(img.width / w),
-                             "Access-Control-Expose-Headers": "X-Width, X-Height, X-Scale"})
+                             "X-Channels": "3" if img.rgb else "1",
+                             "Access-Control-Expose-Headers": "X-Width, X-Height, X-Scale, X-Channels"})
 
 
 @router.get("/{did}/fermi-surface")

@@ -1299,6 +1299,7 @@ const ptBR = {
       optics: "Propriedades ópticas",
       fermi_surface: "Superfície de Fermi",
       image: "Imagem",
+      electrochem: "Eletroquímica",
       relax: "Relaxação",
       dos: "Densidade de estados",
       table: "Tabela",

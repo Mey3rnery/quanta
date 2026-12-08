@@ -37,7 +37,7 @@ export interface ImageMeta { width: number; height: number; frames: number; pixe
 export default function ImageView({ id, meta }: { id: number; meta: ImageMeta }) {
   const { t } = useTranslation()
   const [frame, setFrame] = useState(0)
-  const [img, setImg] = useState<{ w: number; h: number; scale: number; px: Float32Array } | null>(null)
+  const [img, setImg] = useState<{ w: number; h: number; scale: number; px: Float32Array; rgb: Uint8Array | null } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [cmap, setCmap] = useState('gray')
   const [range, setRange] = useState<[number, number] | null>(null)
@@ -52,8 +52,15 @@ export default function ImageView({ id, meta }: { id: number; meta: ImageMeta })
     fetch(`/api/data/${id}/image?frame=${frame}&max_side=1024`, { credentials: 'include' }).then(async (r) => {
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? r.statusText)
       const w = Number(r.headers.get('X-Width')), h = Number(r.headers.get('X-Height')), scale = Number(r.headers.get('X-Scale') || 1)
-      const px = new Float32Array(await r.arrayBuffer())
-      if (live) setImg({ w, h, scale, px })
+      const buf = await r.arrayBuffer()
+      let px: Float32Array, rgb: Uint8Array | null = null
+      if (r.headers.get('X-Channels') === '3') {
+        // colour picture: shown as it is; the luminance is what the cursor and the profile read
+        rgb = new Uint8Array(buf)
+        px = new Float32Array(w * h)
+        for (let i = 0; i < w * h; i++) px[i] = 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2]
+      } else px = new Float32Array(buf)
+      if (live) setImg({ w, h, scale, px, rgb })
     }).catch((e) => live && setErr(String(e.message ?? e)))
     return () => { live = false }
   }, [id, frame])
@@ -80,6 +87,13 @@ export default function ImageView({ id, meta }: { id: number; meta: ImageMeta })
     const L = lut(cmap)
     const [lo, hi] = range
     const k = 255 / ((hi - lo) || 1)
+    if (img.rgb) {
+      for (let i = 0; i < img.w * img.h; i++) {
+        data.data[i * 4] = img.rgb[i * 3]; data.data[i * 4 + 1] = img.rgb[i * 3 + 1]; data.data[i * 4 + 2] = img.rgb[i * 3 + 2]; data.data[i * 4 + 3] = 255
+      }
+      g.putImageData(data, 0, 0)
+      return
+    }
     for (let i = 0; i < img.px.length; i++) {
       const v = img.px[i]
       const j = Number.isFinite(v) ? Math.max(0, Math.min(255, Math.round((v - lo) * k))) : 0
@@ -114,7 +128,7 @@ export default function ImageView({ id, meta }: { id: number; meta: ImageMeta })
 
   return (
     <Paper withBorder p="md">
-      <Group mb="sm" gap="md" align="flex-end">
+      <Group mb="sm" gap="md" align="flex-end" display={img?.rgb ? 'none' : undefined}>
         <SegmentedControl size="xs" value={cmap} onChange={setCmap} data={[{ value: 'gray', label: t('data.imgGray') }, { value: 'viridis', label: 'viridis' }, { value: 'inferno', label: 'inferno' }, { value: 'hot', label: t('data.imgHot') }]} />
         {stats && range && (
           <Stack gap={0} style={{ flex: 1, minWidth: 220 }}>

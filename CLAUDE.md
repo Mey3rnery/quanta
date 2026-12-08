@@ -69,6 +69,11 @@ uv run python -m quanta.cli serve | create-user ...
     especializadas, mesmo que não sejam Python (via módulo de ponte: binding, programa externo ou JS/WASM no
     navegador). A parte de **DFT fica como está** (`tools/dft.py`, `tools/symmetry.py`, `data/electronic.py`):
     ele achou as bibliotecas existentes piores do que o que foi feito aqui.
+  - Leitores: `data/bridge.py` liga cada formato à biblioteca (RosettaSciIO, astropy, fabio, gwyfile, galvani,
+    brukeropus, h5py, Pillow) e vem **antes** dos leitores próprios em `readers.READERS`; se a biblioteca recusa,
+    o leitor próprio tenta. Antes de adotar uma biblioteca, confira: licença, instalador para Linux/Windows/Mac no
+    Python atual, se ainda é mantida (a nanonispy quebrava com numpy 2; o xylib-py não tem wheel) e se não puxa
+    dependências pesadas (SpectroChemPy, pySPM).
 - Entradas do caderno são **revisões só de acréscimo**, encadeadas por hash SHA-256. Nunca edite nem
   apague uma revisão.
 - **Editor do caderno:** BlockNote (`components/blocks/`). A revisão guarda o JSON dos blocos em `blocks` (entra no

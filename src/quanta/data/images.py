@@ -11,6 +11,8 @@ import zlib
 from array import array
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from .readers import Column, NotMine, Parsed
 
 MAX_PIXELS = 64_000_000  # per frame; larger files are refused with a clear message
@@ -27,6 +29,7 @@ class Image:
     meta: dict = field(default_factory=dict)
     frame_step: float | None = None
     frame_unit: str = ""
+    rgb: bool = False  # colour picture: frames are (h, w, 3) uint8
 
 
 # ---------------------------------------------------------------- TIFF
@@ -496,9 +499,10 @@ def read_fits_image(raw: bytes, name: str) -> Image:
 READERS = [(read_tiff, (".tif", ".tiff")), (read_dm, (".dm3", ".dm4")), (read_fits_image, (".fits", ".fit", ".fts"))]
 
 
-def open_image(raw: bytes, name: str) -> Image | None:
+def own_image(raw: bytes, name: str) -> Image | None:
+    """Our own TIFF/DM/FITS readers: the fallback when the libraries refuse a file."""
     low = name.lower()
-    for fn, ext in sorted(READERS, key=lambda r: not low.endswith(r[1])):
+    for fn, ext in READERS:
         if not low.endswith(ext):
             continue
         try:
@@ -508,49 +512,77 @@ def open_image(raw: bytes, name: str) -> Image | None:
     return None
 
 
+def library_images(raw: bytes, name: str) -> list[Image]:
+    from . import bridge
+
+    try:
+        return bridge.read_any(raw, name).images
+    except (NotMine, ValueError):
+        return []
+
+
+_CACHE: dict = {}
+
+
+def open_image(raw: bytes, name: str, n: int = 0, key: str | None = None, own: bool = False) -> Image | None:
+    """The n-th image of a file (libraries first, our readers as fallback). `key` (the file hash) caches the result."""
+    if key and (key, n, own) in _CACHE:
+        return _CACHE[(key, n, own)]
+    imgs = [] if own else library_images(raw, name)
+    img = imgs[n] if n < len(imgs) else (own_image(raw, name) if n == 0 else None)
+    if key and img is not None:
+        if len(_CACHE) > 6:
+            _CACHE.pop(next(iter(_CACHE)))
+        _CACHE[(key, n, own)] = img
+    return img
+
+
+def frame(img: Image, i: int) -> np.ndarray:
+    """A frame as an array: (h, w) floats, or (h, w, 3) uint8 for colour."""
+    px = img.load(i)
+    a = np.asarray(px)
+    if img.rgb:
+        return a.reshape(img.height, img.width, 3)
+    return a.astype(float).reshape(img.height, img.width)
+
+
 # ---------------------------------------------------------------- what the app does with an image
 
-def stats(px) -> dict:
-    vals = [v for v in px if v == v]
-    n = len(vals)
-    if not n:
-        return {}
-    mean = sum(vals) / n
-    sd = math.sqrt(sum((v - mean) ** 2 for v in vals) / n)
-    return {"min": min(vals), "max": max(vals), "mean": mean, "std": sd}
+
+def _gray(a: np.ndarray) -> np.ndarray:
+    return a @ np.array([0.299, 0.587, 0.114]) if a.ndim == 3 else a
 
 
-def parsed(img: Image) -> Parsed:
+def parsed(img: Image, source: int = 0, reader: str = "image") -> Parsed:
     """Dataset for an image: histogram as columns, size, pixel size and instrument data as metadata."""
-    px = img.load(0)
-    st = stats(px)
-    lo, hi = st.get("min", 0), st.get("max", 1)
+    a = _gray(frame(img, 0).astype(float))
+    ok = a[np.isfinite(a)]
+    lo, hi = (float(ok.min()), float(ok.max())) if ok.size else (0.0, 1.0)
     nb = 256
-    width = (hi - lo) / nb or 1
-    counts = [0] * nb
-    for v in px:
-        if v == v:
-            counts[min(nb - 1, int((v - lo) / width))] += 1
-    meta = dict(img.meta)
-    meta.update({"width": img.width, "height": img.height, "frames": img.frames,
-                 "min": round(st.get("min", 0), 6), "max": round(st.get("max", 0), 6), "mean": round(st.get("mean", 0), 6)})
+    counts, edges = np.histogram(ok, bins=nb, range=(lo, hi if hi > lo else lo + 1))
+    meta = {k: v for k, v in img.meta.items() if k != "title" or v}
+    meta.update({"width": img.width, "height": img.height, "frames": img.frames, "image_source": source,
+                 "min": round(lo, 6), "max": round(hi, 6), "mean": round(float(ok.mean()) if ok.size else 0, 6)})
+    if img.rgb:
+        meta["colour"] = True
     if img.pixel_size:
         size, unit = nice_length(img.pixel_size, img.unit)
         meta["pixel_size"] = size
         meta["pixel_unit"] = unit
         meta["field_of_view"] = f"{fmt(size * img.width)} × {fmt(size * img.height)} {unit}"
     if img.frame_step:
-        meta["frame_step"] = img.frame_step
+        meta["frame_step"] = float(img.frame_step)
         meta["frame_unit"] = img.frame_unit
     notes = []
-    if not img.pixel_size:
+    if not img.pixel_size and not img.meta.get("colour"):
         notes.append("o arquivo não traz o tamanho do pixel: a escala fica em pixels")
     if img.frames > 1:
         notes.append(f"{img.frames} quadros (pilha); escolha o quadro no visualizador")
     if img.meta.get("databar_rows"):
         notes.append(f"a barra de dados do microscópio ({img.meta['databar_rows']} linhas) foi cortada da imagem")
-    cols = [Column("Valor", "", [round(lo + (k + 0.5) * width, 6) for k in range(nb)]), Column("Pixels", "", counts)]
-    return Parsed("image", "image", cols, meta, 0, [1], notes=notes)
+    centers = (edges[:-1] + edges[1:]) / 2
+    cols = [Column("Valor", "", [round(float(v), 6) for v in centers]), Column("Pixels", "", [int(c) for c in counts])]
+    return Parsed(reader, "image", cols, meta, 0, [1], notes=notes)
 
 
 LENGTH_M = {"m": 1, "cm": 1e-2, "mm": 1e-3, "µm": 1e-6, "nm": 1e-9, "Å": 1e-10, "pm": 1e-12}
@@ -559,33 +591,24 @@ LENGTH_M = {"m": 1, "cm": 1e-2, "mm": 1e-3, "µm": 1e-6, "nm": 1e-9, "Å": 1e-10
 def nice_length(v: float, unit: str) -> tuple[float, str]:
     """Pixel size in a readable unit (2.39e-11 m → 23.9 pm; 3.4e-6 m → 3.4 µm)."""
     if unit not in LENGTH_M:
-        return v, unit
+        return float(v), unit
     m = v * LENGTH_M[unit]
     for u in ("m", "mm", "µm", "nm", "pm"):
         if m >= LENGTH_M[u] * 0.1 or u == "pm":
             return float(f"{m / LENGTH_M[u]:.6g}"), u
-    return v, unit
+    return float(v), unit
 
 
 def fmt(x: float) -> str:
     return f"{x:.4g}"
 
 
-def downsample(img: Image, frame: int, max_side: int) -> tuple[int, int, array]:
-    """Block-average to at most max_side pixels on the longest side (float32, row-major)."""
-    px = img.load(frame)
-    w, h = img.width, img.height
+def downsample(img: Image, i: int, max_side: int) -> tuple[int, int, np.ndarray]:
+    """Block-average to at most max_side pixels on the longest side: float32 (h, w), or uint8 (h, w, 3) for colour."""
+    a = frame(img, i)
+    h, w = a.shape[:2]
     f = max(1, math.ceil(max(w, h) / max_side))
-    if f == 1:
-        return w, h, array("f", px)
-    nw, nh = w // f, h // f
-    out = array("f", bytes(4 * nw * nh))
-    inv = 1 / (f * f)
-    for y in range(nh):
-        for x in range(nw):
-            s = 0.0
-            for dy in range(f):
-                base = (y * f + dy) * w + x * f
-                s += sum(px[base:base + f])
-            out[y * nw + x] = s * inv
-    return nw, nh, out
+    if f > 1:
+        nh, nw = h // f, w // f
+        a = a[: nh * f, : nw * f].reshape(nh, f, nw, f, *a.shape[2:]).astype(float).mean(axis=(1, 3))
+    return a.shape[1], a.shape[0], (a.round().clip(0, 255).astype(np.uint8) if img.rgb else a.astype(np.float32))

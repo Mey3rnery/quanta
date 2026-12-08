@@ -162,8 +162,11 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
   usa o comprimento de onda do arquivo
 - ✅ Imagens: TIFF (ImageJ, FEI/Thermo, Zeiss, DM; LZW/Deflate/PackBits; pilhas), Gatan DM3/DM4, FITS 2D, com
   visualizador (mapas de cor, contraste automático, barra de escala, valor sob o cursor, perfil de linha, quadros)
-- ⬜ Mais imagens: .emd (Velox), .ser/.emi, Nanonis .sxm, Gwyddion/AFM, mapas Raman; FFT e medidas na imagem
-- ⬜ Próximos leitores: Bruker .brml e .raw v1/v2/v4, HDF5/NeXus, BioLogic .mpr, Horiba/Jobin Yvon, OMNIC .spa
+- ✅ Leitores por bibliotecas especializadas (RosettaSciIO, astropy, fabio, gwyfile, galvani, brukeropus, h5py,
+  Pillow): Velox .emd, TIA .ser, Bruker .bcf/.spx, JEOL, EDAX, MRC, mapas Raman com imagem de intensidade e foto,
+  Horiba, Nanonis, Gwyddion, detectores de raios X (CBF/EDF), BioLogic .mpr, NeXus/HDF5, fotos em cores
+- ⬜ FFT e medidas na imagem; clicar no mapa para ver o espectro do ponto
+- ⬜ Próximos leitores: Bruker .brml e .raw v1/v2/v4, OMNIC .spa
 - ⬜ Ligar dados a amostras, reservas e entradas do caderno pela interface; gráficos dentro do caderno
 
 ### Formatos planejados (referência)

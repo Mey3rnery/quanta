@@ -1301,6 +1301,7 @@ const en: Messages = {
       optics: "Optical properties",
       fermi_surface: "Fermi surface",
       image: "Image",
+      electrochem: "Electrochemistry",
       relax: "Relaxation",
       dos: "Density of states",
       table: "Table",

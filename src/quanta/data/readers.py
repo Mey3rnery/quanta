@@ -26,7 +26,7 @@ class Column:
 @dataclass
 class Parsed:
     reader: str  # e.g. "xrdml"
-    kind: str  # xrd | magnetometry | transport | spectrum | dft | bands | dos | relax | phonons | phonon_dos | optics | fermi_surface | image | table
+    kind: str  # xrd | magnetometry | transport | spectrum | dft | bands | dos | relax | phonons | phonon_dos | optics | fermi_surface | image | electrochem | table
     columns: list[Column]
     meta: dict = field(default_factory=dict)
     x: int = 0  # default x column
@@ -558,14 +558,46 @@ read_fits = _vendor("read_fits")
 
 
 def read_image(raw: bytes, name: str) -> Parsed:
+    """Our own TIFF/DM reader, used when the libraries refuse the file."""
     from . import images
 
     if not name.lower().endswith((".tif", ".tiff", ".dm3", ".dm4")):
         raise NotMine
-    im = images.open_image(raw, name)
+    im = images.open_image(raw, name, own=True)
     if im is None:
         raise NotMine
-    return images.parsed(im)
+    p = images.parsed(im)
+    p.meta["image_reader"] = "own"
+    return p
+
+
+# extensions the libraries of bridge.py take (RosettaSciIO's list without the generic ones, plus the others)
+LIBRARY_EXT = (
+    ".dm3", ".dm4", ".emd", ".de5", ".ser", ".emi", ".bcf", ".spx", ".msa", ".ems", ".mas", ".emsa", ".tif", ".tiff",
+    ".prz", ".tvips", ".asw", ".map", ".pts", ".eds", ".unf", ".blo", ".sur", ".pro", ".elid", ".tvf", ".app5", ".spd",
+    ".lsd", ".zspy", ".rpl", ".wdf", ".mib", ".hspy", ".mrc", ".mrcz", ".ali", ".dens", ".xpoints", ".sac", ".sbc",
+    ".png", ".bmp", ".gif", ".jpeg", ".jpg", ".webp", ".pgm", ".ppm", ".xml", ".spc",
+    ".fits", ".fit", ".fts", ".fz", ".cbf", ".edf", ".gfrm", ".sfrm", ".mccd", ".mar2300", ".mar3450", ".mar2560",
+    ".mar3600", ".kcd", ".esperanto", ".sxm", ".dat", ".gwy", ".mpr", ".nxs", ".h5", ".hdf5", ".hdf", ".nx5",
+    ".0", ".1", ".2", ".3", ".4", ".5", ".6", ".7", ".8", ".9",
+)
+
+
+def read_library(raw: bytes, name: str) -> list[Parsed]:
+    """Specialised libraries first (bridge.py): curves and images of the file, in order."""
+    from . import bridge, images
+
+    found = bridge.read_any(raw, name)
+    out = list(found.curves)
+    for k, img in enumerate(found.images):
+        p = images.parsed(img, source=k, reader=(img.meta.get("format") or "image").lower().split()[0])
+        if len(found.images) > 1 and not p.meta.get("title"):
+            p.meta["title"] = f"imagem {k + 1}"
+        out.append(p)
+    if len(out) > 1:
+        for k, p in enumerate(out):
+            p.meta.setdefault("title", f"parte {k + 1}")
+    return out
 
 
 def read_matdyn_freq(raw: bytes, name: str) -> Parsed:
@@ -595,6 +627,7 @@ def read_doscar(raw: bytes, name: str) -> Parsed:
 # ---------------------------------------------------------------- registry
 
 READERS = [
+    (read_library, LIBRARY_EXT, "Bibliotecas especializadas: microscopia, Raman Renishaw/Horiba, EDS, FITS, detectores de raios X, Nanonis, Gwyddion, BioLogic, OPUS, NeXus/HDF5"),
     # (reader, extensions it's tried first for, description)
     (read_xrdml, (".xrdml",), "PANalytical XRDML (difração de raios X)"),
     (read_rigaku_ras, (".ras",), "Rigaku RAS (difração)"),

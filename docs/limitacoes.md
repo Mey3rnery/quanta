@@ -56,27 +56,33 @@ química, estatística). Falta:
 
 - Leitores que faltam: Bruker .brml (sem arquivo de exemplo) e .raw v1/v2/v4 (só a v3 "RAW1.01" é lida),
   HDF5/NeXus e os outros da tabela do ROADMAP (seção 7).
-- **Imagens (TIFF, DM3/DM4, FITS 2D):**
-  - Não lidos: TIFF com JPEG (ex.: Olympus SIS do exemplo), BigTIFF, 1/4/12 bits, paleta de cores; DM com imagem
-    complexa (FFT) ou RGB; .emd (Velox, é HDF5), .ser/.emi (TIA), Nanonis .sxm, Gwyddion .gwy, Bruker/Park AFM,
-    mapas Raman do .wdf.
-  - Cor (RGB) vira luminância: o visualizador mostra em tons/mapas de cor, não as cores originais.
-  - Tamanho do pixel: ImageJ, FEI/Thermo ([Scan] PixelWidth), Zeiss (tag 34118), DM e TIFF salvo pelo DM. O
-    Zeiss AxioVision (óptico) do exemplo não traz escala que eu saiba ler; Olympus SIS tem código, não testado.
-  - Os exemplos FEI da RosettaSciIO têm a imagem zerada (só a barra de dados): a leitura da escala foi conferida
+- **Leitores por bibliotecas** (`data/bridge.py`, desde 08/12/2026): RosettaSciIO, astropy, fabio, gwyfile, galvani,
+  brukeropus, h5py e Pillow. Os leitores feitos à mão ficaram como reserva quando a biblioteca recusa o arquivo.
+  - Continuam com leitor próprio, por falta de biblioteca boa e instalável em todo lugar: DRX Bruker .raw/.uxd
+    (o xylib não tem instalador para Python 3.13 nem para Mac), XPS VAMAS/SPECS (a conversão para energia de
+    ligação é nossa), Galactic .spc, Nanonis .sxm/.dat (a nanonispy está abandonada e quebra com o numpy 2).
+  - Testados com arquivos reais: DM3/DM4, TIFF (FEI, ImageJ, DM), Velox .emd, Renishaw (espectro, linha, mapa),
+    BioLogic .mpr (voltametria), FITS. Testados só com arquivos gerados pelas próprias bibliotecas: Nanonis,
+    Gwyddion, EDF/CBF (fabio), NeXus. Sem teste nenhum ainda: Bruker .bcf/.spx, JEOL, EDAX, TIA .ser, MRC, Horiba
+    .xml, TriVista, DigitalSurf (a biblioteca lê; falta conferir como aparece aqui).
+  - TIA: o .ser é lido sozinho; os metadados do .emi que vem junto não.
+  - Mapas (Raman, EDS): aparecem a média, 8 espectros e a imagem de intensidade total; falta clicar num ponto do
+    mapa para ver o espectro dele e mapear a área de um pico escolhido.
+  - BioLogic: arquivos longos guardam 1 a cada n pontos no gráfico (limite de 400 mil números por dado).
+  - OMNIC .spa e Bruker .brml: ainda sem leitor (só o SpectroChemPy lê .spa, e ele traz dependências demais).
+- **Imagens:**
+  - Fotos e imagens coloridas aparecem em cores; o cursor e o perfil de linha usam a luminância.
+  - Os exemplos FEI da RosettaSciIO têm a imagem zerada (só a barra de dados): a escala foi conferida
     (512 px × 3,3724 µm = 1,73 mm, igual ao HFW impresso na barra), mas não uma imagem de MEV real com conteúdo.
-  - Pixels são relidos do original a cada visualização (Python puro): imagens muito grandes (>16 Mpx) ficam
-    lentas; limite de 64 Mpx por quadro.
   - Falta: FFT/difratograma e medida de distâncias interplanares, calibração manual da escala (quando o arquivo não
-    tem), medir distância/ângulo/área, histograma interativo, filtros (mediana, fundo), anotações, contagem de
-    partículas, ver duas imagens lado a lado, exportar PNG com barra de escala, STM/AFM com nivelamento de plano.
+    tem), medir distância/ângulo/área, filtros (mediana, fundo), anotações, contagem de partículas, duas imagens lado
+    a lado, exportar PNG com barra de escala, nivelamento de plano em STM/AFM, imagens 3D (tomografia).
 - **XPS:** energia de ligação = hν − KE conferida em Kratos (VAMAS) e SPECS com picos conhecidos; outros fabricantes
   (Thermo, PHI) não conferidos. VAMAS com lista de inclusão de parâmetros ou eixo irregular não é lido. Falta o
   essencial da análise de XPS: fundo Shirley/Tougaard, ajuste de vários picos com vínculos (dubletos, razão de
   áreas), fatores de sensibilidade e quantificação atômica, correção de carregamento (C 1s em 284,8 eV).
 - **SPC:** formato antigo (0x4D) e big-endian não lidos; arquivos com muitos espectros de eixos próprios (XYXY):
   só os 10 primeiros.
-- **WDF:** mapas e linhas viram média + até 8 espectros; posições (ORGN/WMAP), imagem branca e mapas não lidos.
 - **OPUS:** só o espectro principal (absorbância/transmitância, ou canal único); interferograma e fase ignorados;
   testado com arquivos reais do spectrochempy mas o teste automático usa arquivo sintético (licença dos exemplos).
 - **FITS:** tabelas só com colunas numéricas escalares; espectro 1D só com WCS linear (CRVAL/CDELT); imagens

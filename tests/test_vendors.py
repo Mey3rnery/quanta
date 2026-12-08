@@ -75,9 +75,11 @@ def test_spc_files():
 
 def test_renishaw_wdf():
     one = parse((TP / "renishaw_test_spectrum.wdf").read_bytes(), "s.wdf")
-    assert one.reader == "wdf" and one.meta["laser_nm"] == 325.0 and len(one.columns) == 2
+    assert one.reader == "renishaw" and one.meta["laser_nm"] == 325.0  # RosettaSciIO
+    assert [c.name for c in one.columns] == ["Comprimento de onda", "Intensidade", "Deslocamento Raman"]
+    assert one.columns[0].values[0] == 326.0163
     line = parse((TP / "renishaw_test_linescan.wdf").read_bytes(), "l.wdf")
-    assert line.meta["spectra"] == 5 and line.columns[1].name == "Média" and len(line.columns) == 7
+    assert line.meta["spectra"] == 5 and line.columns[1].name == "Média" and len(line.columns) == 8
 
 
 def _opus_params(items):
