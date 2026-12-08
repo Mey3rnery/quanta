@@ -43,7 +43,7 @@ export const PAD = { top: 14, right: 16, bottom: 44, left: 72 }
  */
 export default function DataChart({
   series, xLabel, yLabel, logX, logY, markers = [], fit, range, onRange, hidden = [], onToggle,
-  xTicks, rules = [], colors, yDomain, legend = true, dots = [], dashed = [], curve,
+  xTicks, rules = [], colors, yDomain, legend = true, dots = [], dashed = [], curve, fat = [],
 }: {
   series: Series[]
   xLabel: string
@@ -70,6 +70,8 @@ export default function DataChart({
   dashed?: number[]
   /** a fitted curve (any shape), drawn dashed over the data */
   curve?: [number, number][]
+  /** fat bands: per group a colour and, per series, the weight (0–1) of each point, drawn as circles */
+  fat?: { color: string; w: ((number | null)[] | undefined)[] }[]
 }) {
   const { ref, width } = useElementSize()
   const [drag, setDrag] = useState<[number, number] | null>(null)
@@ -230,6 +232,16 @@ export default function DataChart({
               {r.y !== undefined && <line x1={PAD.left} x2={PAD.left + iw} y1={Y(r.y)} y2={Y(r.y)} stroke="var(--mantine-color-text)" strokeWidth={1} strokeDasharray="5 4" opacity={0.6} />}
               {r.x !== undefined && <line x1={X(r.x)} x2={X(r.x)} y1={PAD.top} y2={PAD.top + ih} stroke="var(--mantine-color-text)" strokeWidth={1} strokeDasharray="5 4" opacity={0.6} />}
               {r.label && <text className="chart-tick" x={r.x !== undefined ? X(r.x) + 4 : PAD.left + iw - 4} y={r.y !== undefined ? Y(r.y) - 4 : PAD.top + 12} textAnchor={r.x !== undefined ? 'start' : 'end'}>{r.label}</text>}
+            </g>
+          ))}
+          {fat.map((g, gi) => (
+            <g key={`fat${gi}`} fill={g.color} fillOpacity={0.55}>
+              {series.map((s, i) => hidden.includes(i) || !g.w[i] ? null : s.xs.map((x, j) => {
+                const y = s.ys[j]
+                const w = g.w[i]![j]
+                if (x === null || y === null || w === null || w < 0.03 || (range && (x < range[0] || x > range[1]))) return null
+                return <circle key={`${i}-${j}`} cx={X(x)} cy={Y(y)} r={1 + 6 * w} />
+              }))}
             </g>
           ))}
           {curve && curve.length > 1 && (

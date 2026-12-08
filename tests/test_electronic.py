@@ -311,3 +311,123 @@ def test_outcar_moments_by_ion():
     assert p.reader == "vasp_outcar" and p.meta["final_E0_eV"] == -38.095 and p.meta["fermi_eV"] == 5.1234
     s = p.meta["site_moments"]
     assert [x["label"] for x in s] == ["Fe", "Fe", "O", "O"] and s[1]["moment"] == -3.548 and s[0]["orbitals"]["d"] == 3.512
+
+
+# ---------------------------------------------------------------- fat bands
+
+
+def test_fat_bands_qe_projwfc_sent_with_bands(app, admin):
+    """Real QE 7.2: L–Γ–X bands + projwfc.x run on them. At Γ the lowest band is s, the valence top is p."""
+    files = [("files", ("si.bands.out", (DATA / "si_fine.bands.out").read_bytes())),
+             ("files", ("si.projwfc.out", (DATA / "si_fine.projwfc.out").read_bytes()))]
+    out = admin.post("/api/data", files=files).json()
+    assert len(out) == 1 and out[0]["kind"] == "bands" and out[0]["filename"] == "si.bands.fatbands.zip"
+    d = admin.get(f"/api/data/{out[0]['id']}").json()
+    assert d["meta"]["proj_groups"] == ["Si", "Si s", "Si p"]
+    col = {c["name"]: v for c, v in zip(d["columns"], d["data"])}
+    g = 100  # Γ
+    assert col["peso Si s · Banda 1"][g] > 0.95 and all(col[f"peso Si p · Banda {b}"][g] > 0.9 for b in (2, 3, 4))
+    assert d["meta"]["gap_eV"] > 0.5  # the band analysis is untouched
+    # the projections of another calculation are refused, the bands are not lost
+    wrong = admin.post("/api/data", files=[("files", ("si.bands.out", (DATA / "si.bands.out").read_bytes())),
+                                           ("files", ("si.projwfc.out", (DATA / "si_fine.projwfc.out").read_bytes()))]).json()
+    assert "mesmo cálculo" in wrong[0]["error"]
+    alone = admin.post("/api/data", files=[("files", ("si.projwfc.out", (DATA / "si_fine.projwfc.out").read_bytes()))]).json()
+    assert "envie junto" in alone[0]["error"]
+
+
+def test_fat_bands_vasp_procar(app, admin):
+    nk, nb = 8, 3
+    lines = ["PROCAR lm decomposed", f"# of k-points:  {nk}         # of bands:   {nb}         # of ions:   2", ""]
+    for k in range(nk):
+        lines += [f" k-point {k + 1:5d} :    0.0 0.0 0.0     weight = 0.125", ""]
+        for b in range(nb):
+            s = 0.8 if b == 0 else 0.1  # first band mostly s, the others p
+            lines += [f"band {b + 1:5d} # energy   -1.0 # occ.  1.0", "",
+                      "ion      s     py     pz     px    dxy    dyz    dz2    dxz  x2-y2    tot"]
+            for ion in (1, 2):
+                p = (1 - s) / 3 / 2
+                lines.append(f"    {ion}  {s / 2:.3f}  {p:.3f}  {p:.3f}  {p:.3f}  0.000  0.000  0.000  0.000  0.000  0.500")
+            lines += ["tot    0.8  0.1  0.1  0.1  0  0  0  0  0  1.0", ""]
+    files = [("files", ("vasprun.xml", _vasprun())), ("files", ("PROCAR", "\n".join(lines).encode()))]
+    out = admin.post("/api/data", files=files).json()
+    assert len(out) == 1 and not out[0]["error"]
+    d = admin.get(f"/api/data/{out[0]['id']}").json()
+    col = {c["name"]: v for c, v in zip(d["columns"], d["data"])}
+    assert d["meta"]["proj_groups"] == ["Si", "Si s", "Si p"]
+    assert abs(col["peso Si s · Banda 1"][0] - 0.8) < 1e-6 and abs(col["peso Si p · Banda 2"][3] - 0.9) < 1e-3
+
+
+# ---------------------------------------------------------------- phonons
+
+
+def test_phonons_matdyn_with_structure(app, admin):
+    """Real QE 7.2: Si, ph.x on a 3×3×3 q grid, q2r.x, matdyn.x along Γ–X–W–Γ–L (path written by hand)."""
+    ph = DATA / "phonon_si"
+    out = admin.post("/api/data", files=[("files", ("si.freq", (ph / "si.freq").read_bytes())),
+                                         ("files", ("ph.out", (ph / "ph.out").read_bytes())),
+                                         ("files", ("si.phdos", (ph / "si.phdos").read_bytes()))]).json()
+    kinds = {o["filename"]: o["kind"] for o in out}
+    assert kinds["si.freq"] == "phonons" and kinds["si.phdos"] == "phonon_dos"
+    d = admin.get(f"/api/data/{next(o['id'] for o in out if o['filename'] == 'si.freq')}").json()
+    m = d["meta"]
+    assert [lab for _, lab in m["kpath_labels"]] == ["Γ", "X", "W", "Γ", "L"]
+    assert m["modes"] == 6 and 505 < m["max_freq_cm"] < 525  # optical mode of Si at Γ (exp. 520 cm⁻¹)
+    assert "min_freq_cm" not in m
+    # alone: only Γ can be named, and the user is told what to send
+    alone = parse((ph / "si.freq").read_bytes(), "si.freq")
+    assert any("envie junto" in n for n in alone.notes)
+
+
+BAND_YAML = """nqpoint: 3
+npath: 1
+reciprocal_lattice:
+- [ -0.18416, 0.18416, 0.18416 ] # a*
+- [ 0.18416, -0.18416, 0.18416 ] # b*
+- [ 0.18416, 0.18416, -0.18416 ] # c*
+natom: 2
+lattice:
+- [ 0.0000, 2.7150, 2.7150 ] # a
+- [ 2.7150, 0.0000, 2.7150 ] # b
+- [ 2.7150, 2.7150, 0.0000 ] # c
+points:
+- symbol: Si # 1
+  coordinates: [ 0.00, 0.00, 0.00 ]
+  mass: 28.085500
+- symbol: Si # 2
+  coordinates: [ 0.25, 0.25, 0.25 ]
+  mass: 28.085500
+
+phonon:
+- q-position: [ 0.0000000, 0.0000000, 0.0000000 ]
+  distance: 0.0000000
+  label: '$\\Gamma$'
+  band:
+  - # 1
+    frequency: -0.0100000
+  - # 2
+    frequency: 15.5000000
+- q-position: [ 0.2500000, 0.0000000, 0.2500000 ]
+  distance: 0.05
+  band:
+  - # 1
+    frequency: -1.2000000
+  - # 2
+    frequency: 15.0000000
+- q-position: [ 0.5000000, 0.0000000, 0.5000000 ]
+  distance: 0.1
+  label: 'X'
+  band:
+  - # 1
+    frequency: 4.2000000
+  - # 2
+    frequency: 13.9000000
+"""
+
+
+def test_phonopy_band_yaml_and_imaginary_modes():
+    p = parse(BAND_YAML.encode(), "band.yaml")
+    assert p.reader == "phonopy_band" and p.kind == "phonons"
+    assert [lab for _, lab in p.meta["kpath_labels"]] == ["Γ", "X"]
+    assert abs(p.meta["max_freq_cm"] - 15.5 * 33.3564) < 0.1  # THz → cm⁻¹
+    assert p.meta["min_freq_cm"] < -39 and any("imaginárias" in n for n in p.notes)

@@ -26,7 +26,7 @@ class Column:
 @dataclass
 class Parsed:
     reader: str  # e.g. "xrdml"
-    kind: str  # xrd | magnetometry | transport | spectrum | dft | bands | dos | relax | table
+    kind: str  # xrd | magnetometry | transport | spectrum | dft | bands | dos | relax | phonons | phonon_dos | table
     columns: list[Column]
     meta: dict = field(default_factory=dict)
     x: int = 0  # default x column
@@ -523,6 +523,24 @@ def read_vasprun(raw: bytes, name: str) -> Parsed:
     return f(raw, name)
 
 
+def read_matdyn_freq(raw: bytes, name: str) -> Parsed:
+    from .electronic import read_matdyn_freq as f
+
+    return f(decode(raw))
+
+
+def read_matdyn_dos(raw: bytes, name: str) -> Parsed:
+    from .electronic import read_matdyn_dos as f
+
+    return f(decode(raw))
+
+
+def read_phonopy_band(raw: bytes, name: str) -> Parsed:
+    from .electronic import read_phonopy_band as f
+
+    return f(decode(raw))
+
+
 def read_doscar(raw: bytes, name: str) -> Parsed:
     from .electronic import read_doscar as f
 
@@ -541,6 +559,9 @@ READERS = [
     (read_qe_out, (".out", ".log", ".txt"), "Quantum ESPRESSO pw.x (saída)"),
     (read_qe_dos, (".dos", ".pdos", ".txt", ".dat"), "Quantum ESPRESSO dos.x e projwfc.x (DOS e PDOS: envie todos os .pdos_* juntos, ou num .zip, e eles viram uma PDOS por elemento e orbital)"),
     (read_vasprun, (".xml",), "VASP vasprun.xml (bandas ou DOS)"),
+    (read_matdyn_freq, (".freq",), "Quantum ESPRESSO matdyn.x (dispersão de fônons; envie junto a saída do scf ou do ph.x para os rótulos Γ, X…)"),
+    (read_matdyn_dos, (".dos", ".phdos", ".dat"), "Quantum ESPRESSO matdyn.x (DOS de fônons)"),
+    (read_phonopy_band, (".yaml",), "phonopy band.yaml (dispersão de fônons)"),
     (read_doscar, ("doscar",), "VASP DOSCAR (DOS)"),
     (read_oszicar, ("oszicar",), "VASP OSZICAR"),
     (read_outcar, ("outcar",), "VASP OUTCAR (energia por passo, momentos magnéticos por átomo)"),

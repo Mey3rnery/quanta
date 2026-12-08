@@ -28,15 +28,39 @@ def _labels(ks: list, cell, s: Structure | None):
         return {}
     rec = reciprocal(cell)
     rinv = inv3(rec)
+    # every high-symmetry point together with its star: a hand-written path may use X = (1,0,0) where the
+    # convention picked (0,1,0) — same point by symmetry, not by a lattice translation
+    stars = {}
+    ops = _cart_ops(cell)
+    for lab, c in kp.cart.items():
+        pts = [c]  # the point itself first
+        for r in ops:
+            q = vm(c, r)
+            if all(norm(sub(q, o)) > 1e-6 for o in pts):
+                pts.append(q)
+        stars[lab] = pts
+    def same(k, c):
+        d = vm(sub(k, c), rinv)  # in units of the reciprocal vectors
+        g = [round(x) for x in d]
+        return norm(vm([x - y for x, y in zip(d, g)], rec)) < 2e-3
+
     out = {}
     for i, k in enumerate(ks):
-        for lab, c in kp.cart.items():
-            d = vm(sub(k, c), rinv)  # in units of the reciprocal vectors
-            g = [round(x) for x in d]
-            if norm(vm([x - y for x, y in zip(d, g)], rec)) < 2e-3:
-                out[i] = lab
-                break
+        # the convention's own point first (K and U are equivalent in fcc, but the path calls them apart)
+        lab = next((lab for lab, pts in stars.items() if same(k, pts[0])), None) or \
+            next((lab for lab, pts in stars.items() if any(same(k, c) for c in pts[1:])), None)
+        if lab:
+            out[i] = lab
     return out
+
+
+def _cart_ops(cell):
+    """Point-group operations of the lattice as Cartesian matrices (row vectors: v' = v·R)."""
+    from ..tools.symmetry import lattice_ops, mm, reduce_cell
+
+    b = reduce_cell(cell)
+    binv = inv3(b)
+    return [mm(mm(binv, m), b) for m in lattice_ops(b)]
 
 
 def bands_parsed(reader: str, ks: list, energies: list, cell, s: Structure | None, meta: dict, nelec: float | None = None):
@@ -102,7 +126,7 @@ def _qe_structure(text: str):
     if len(block) == 2:
         inv = inv3(cell)
         table = re.split(r"\n\s*\n", block[1].lstrip("\n"), maxsplit=1)[0]
-        for m in re.finditer(r"^\s*\d+\s+([A-Z][a-z]?)\S*\s+tau\(\s*\d+\)\s*=\s*\(\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)",
+        for m in re.finditer(r"^\s*\d+\s+([A-Z][a-z]?)\S*\s+(?:[\d.]+\s+)?tau\(\s*\d+\)\s*=\s*\(\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)",
                              table, re.M):
             species.append(m.group(1))
             frac.append(vm([float(m.group(i)) * a for i in (2, 3, 4)], inv))
@@ -595,3 +619,263 @@ def read_qe_relax(text: str) -> Parsed | None:
     if meta["calculation"] == "vc-relax" and done:
         notes.append("vc-relax: rode um scf na estrutura final (a base de ondas planas mudou junto com a célula)")
     return Parsed("qe_relax", "relax", cols, meta, 0, [1], notes=notes)
+
+
+# ---------------------------------------------------------------- projected bands ("fat bands")
+
+L_NAME = "spdf"
+
+
+def is_projection(raw: bytes, name: str) -> bool:
+    head = raw[:3000]
+    return (b"Program PROJWFC" in head and b"==== e(" in raw[:400000]) or \
+        name.rsplit("/", 1)[-1].upper().startswith("PROCAR")
+
+
+def read_projwfc_bands(text: str) -> dict:
+    """projwfc.x standard output after a bands/nscf run: weight of every atomic state in every (k, band)."""
+    states = {}
+    for m in re.finditer(r"state #\s*(\d+): atom\s+(\d+) \(([^)]+)\)\s*, wfc\s+\d+ \(l=(\d)", text):
+        states[int(m.group(1))] = (int(m.group(2)), m.group(3).strip(), L_NAME[int(m.group(4))])
+    if not states:
+        raise ValueError("saída do projwfc.x sem a lista de estados atômicos")
+    blocks = re.split(r"^\s*k =\s+-?[\d.]+\s+-?[\d.]+\s+-?[\d.]+\s*$", text, flags=re.M)[1:]
+    weights = []  # [k][band] → {state: w}
+    for b in blocks:
+        bands = []
+        for e in re.split(r"==== e\(\s*\d+\) =\s+-?[\d.]+ eV ====", b)[1:]:
+            psi = e.split("|psi|^2")[0]
+            bands.append({int(s): float(w) for w, s in re.findall(r"([\d.]+)\*\[#\s*(\d+)\]", psi)})
+        if bands:
+            weights.append(bands)
+    if not weights:
+        raise ValueError("saída do projwfc.x sem projeções por ponto k (rode-o depois do cálculo de bandas)")
+    return _groups(weights, {s: (sp, lch) for s, (_, sp, lch) in states.items()})
+
+
+def read_procar(text: str, elements: list[str]) -> dict:
+    """VASP PROCAR (with or without lm decomposition). elements: element of each ion, from the vasprun.xml."""
+    head = re.search(r"# of k-points:\s*(\d+)\s+# of bands:\s*(\d+)\s+# of ions:\s*(\d+)", text)
+    if not head:
+        raise ValueError("PROCAR sem cabeçalho")
+    nk, nb, ni = (int(v) for v in head.groups())
+    weights = []
+    for kb in re.split(r"^\s*k-point\s+\d+\s*:", text, flags=re.M)[1:]:
+        bands = []
+        for bb in re.split(r"^band\s+\d+", kb, flags=re.M)[1:]:
+            lines = bb.splitlines()
+            hdr = next((ln.split() for ln in lines if ln.lstrip().startswith("ion")), None)
+            if not hdr:
+                continue
+            orb = [c for c in hdr[1:] if c != "tot"]
+            w = {}
+            for ln in lines:
+                p = ln.split()
+                if p and p[0].isdigit() and len(p) >= len(orb) + 1:
+                    ion = int(p[0])
+                    if ion > ni:
+                        continue
+                    for c, v in zip(orb, p[1:]):
+                        key = (ion, c[0])  # s, p(y,z,x), d(xy…), f… → first letter; "x2-y2" is a d orbital
+                        key = (ion, "d") if c.startswith(("x2", "dx", "dz", "dy")) else key
+                        w[key] = w.get(key, 0.0) + float(v)
+            # PROCAR lists each ion once per band (and again for mx, my, mz in non-collinear runs: ignored)
+            bands.append(w)
+            if len(bands) == nb:
+                break
+        if bands:
+            weights.append(bands)
+    if not weights:
+        raise ValueError("PROCAR sem projeções")
+    label = {}
+    for k in {k for kb in weights for b in kb for k in b}:
+        ion, lch = k
+        label[k] = ((elements[ion - 1] if ion <= len(elements) else f"ion{ion}"), lch)
+    return _groups(weights, label)
+
+
+def _groups(weights, label) -> dict:
+    """Sum the weights by species and by species + orbital. weights: [k][band] → {state: w}."""
+    names: list[str] = []
+    for sp, lch in sorted(set(label.values()), key=lambda t: (t[0], L_NAME.find(t[1]))):
+        for g in (sp, f"{sp} {lch}"):
+            if g not in names:
+                names.append(g)
+    out = {g: [[0.0] * len(kb) for kb in weights] for g in names}
+    for ik, kb in enumerate(weights):
+        for ib, w in enumerate(kb):
+            for s, v in w.items():
+                if s not in label:
+                    continue
+                sp, lch = label[s]
+                out[sp][ik][ib] += v
+                out[f"{sp} {lch}"][ik][ib] += v
+    names = [g for g in names if max(max(b) for b in out[g]) > 0.01]  # orbitals listed but empty (d of Si in PROCAR)
+    return {"groups": names, "weights": out, "nk": len(weights), "nb": min(len(kb) for kb in weights)}
+
+
+def attach_projections(p: Parsed, proj: dict) -> Parsed:
+    """Add the projections to a band structure read from the same calculation (same k-points and bands)."""
+    nb, ns, nk = p.meta["bands"], p.meta["spins"], p.meta["k_points"]
+    if proj["nk"] != nk * ns or proj["nb"] < nb:
+        raise ValueError(f"as projeções ({proj['nk']} pontos k, {proj['nb']} bandas) não são do mesmo cálculo das bandas "
+                         f"({nk * ns} pontos k, {nb} bandas)")
+    for g in proj["groups"]:
+        w = proj["weights"][g]
+        for s in range(ns):
+            tag = ("↑" if s == 0 else "↓") if ns == 2 else ""
+            for b in range(nb):
+                p.columns.append(Column(f"peso {g} · Banda {tag}{b + 1}", "", [round(w[s * nk + k][b], 4) for k in range(nk)]))
+    p.meta["proj_groups"] = proj["groups"]
+    p.notes.append("projeções nos orbitais (fat bands) incluídas: escolha o orbital acima do gráfico")
+    return p
+
+
+# ---------------------------------------------------------------- phonons
+
+THZ_CM = 33.35640951981521  # 1 THz in cm⁻¹
+
+
+def phonon_parsed(reader: str, x: list[float], freqs: list[list[float]], ticks: list, meta: dict) -> Parsed:
+    """freqs[q][mode] in cm⁻¹ against the distance along the q path (Å⁻¹)."""
+    nm = min(len(f) for f in freqs)
+    cols = [Column("q", "Å⁻¹", [round(v, 6) for v in x])]
+    cols += [Column(f"Modo {m + 1}", "cm⁻¹", [round(f[m], 4) for f in freqs]) for m in range(nm)]
+    meta = dict(meta)
+    meta.update({"modes": nm, "q_points": len(freqs), "kpath_labels": ticks, "max_freq_cm": round(max(max(f) for f in freqs), 3)})
+    notes = []
+    # imaginary modes (printed as negative); tiny ones next to Γ are numerical noise of the acoustic sum rule
+    neg = [(min(f), i) for i, f in enumerate(freqs) if min(f) < -5]
+    if neg:
+        worst, i = min(neg)
+        meta["min_freq_cm"] = round(worst, 3)
+        where = next((lab for xx, lab in ticks if abs(xx - x[i]) < 1e-6), f"q = {x[i]:.3f} Å⁻¹")
+        notes.append(f"frequências imaginárias (até {worst:.1f} cm⁻¹, em {where}): a estrutura pode ser instável "
+                     "ou o cálculo pouco convergido (célula relaxada? corte? malha q?)")
+    if not any(lab != "Γ" for _, lab in ticks):
+        notes.append("sem a estrutura não dá para nomear os pontos (Γ, X…): envie junto a saída do scf ou do ph.x")
+    return Parsed(reader, "phonons", cols, meta, 0, list(range(1, nm + 1)), notes=notes)
+
+
+def _path_x(ks: list, s: Structure | None):
+    """Distances along a path of Cartesian k (Å⁻¹), labels from the structure, no length across jumps."""
+    labels = _labels(ks, s.cell, s) if s else {}
+    if not labels:
+        labels = {i: "Γ" for i, k in enumerate(ks) if norm(k) < 1e-6}
+    x, ticks = [0.0], []
+    for i in range(1, len(ks)):
+        step = norm(sub(ks[i], ks[i - 1]))
+        jump = i in labels and i - 1 in labels and step > 1e-6 and labels[i] != labels[i - 1]
+        x.append(x[-1] + (0.0 if jump else step))
+    for i, lab in sorted(labels.items()):
+        if ticks and abs(ticks[-1][0] - x[i]) < 1e-9:
+            if ticks[-1][1] != lab:
+                ticks[-1][1] = f"{ticks[-1][1]}|{lab}"
+        else:
+            ticks.append([x[i], lab])
+    return x, ticks
+
+
+def read_matdyn_freq(text: str, s: Structure | None = None, alat: float | None = None) -> Parsed:
+    """matdyn.x flfrq file: '&plot nbnd=…, nks=… /' then each q (Cartesian, 2π/alat) and its frequencies (cm⁻¹)."""
+    head = re.match(r"\s*&plot\s+nbnd=\s*(\d+),\s*nks=\s*(\d+)\s*/", text)
+    if not head:
+        raise NotMine
+    nb, nq = int(head.group(1)), int(head.group(2))
+    nums = [float(v) for v in text[head.end():].split()]
+    if len(nums) < nq * (3 + nb):
+        raise ValueError("arquivo do matdyn.x incompleto")
+    qs, fr = [], []
+    for i in range(nq):
+        row = nums[i * (3 + nb): (i + 1) * (3 + nb)]
+        qs.append(row[:3])
+        fr.append(row[3:])
+    meta = {"code": "Quantum ESPRESSO", "program": "matdyn.x"}
+    if s is not None and alat:
+        ks = [[v * 2 * math.pi / alat for v in q] for q in qs]
+        meta["formula"] = s.formula
+    else:  # no structure: distances in units of 2π/alat, only Γ is known
+        ks = qs
+        meta["q_unit"] = "2π/alat"
+    x, ticks = _path_x(ks, s if alat else None)
+    p = phonon_parsed("qe_matdyn", x, fr, ticks, meta)
+    if "q_unit" in meta:
+        p.columns[0] = Column("q", "2π/alat", p.columns[0].values)
+    return p
+
+
+def read_matdyn_dos(text: str) -> Parsed:
+    first = text.split("\n", 1)[0]
+    if not re.match(r"\s*#\s*Frequency\s*\[cm\^-1\]\s+DOS", first):
+        raise NotMine
+    rows = [[float(v) for v in ln.split()] for ln in text.splitlines()[1:] if ln.strip() and not ln.lstrip().startswith("#")]
+    if len(rows) < 3:
+        raise NotMine
+    cols = [Column("ω", "cm⁻¹", [r[0] for r in rows]), Column("DOS de fônons", "estados/cm⁻¹", [r[1] for r in rows])]
+    for a in range(2, len(rows[0])):
+        cols.append(Column(f"Átomo {a - 1}", "estados/cm⁻¹", [r[a] for r in rows]))
+    return Parsed("qe_matdyn_dos", "phonon_dos", cols, {"code": "Quantum ESPRESSO", "program": "matdyn.x"}, 0,
+                  [1] + list(range(2, min(len(cols), 8))))
+
+
+def _yaml_list(line: str) -> list[float]:
+    return [float(v) for v in re.findall(r"-?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?", line.split("#")[0])]
+
+
+def read_phonopy_band(text: str) -> Parsed:
+    """phonopy band.yaml (frequencies in THz). Labels from the structure written in the file, else from 'label:'."""
+    if "phonon:" not in text or "q-position:" not in text:
+        raise NotMine
+    lines = text.splitlines()
+    lat, rec, species, frac = [], [], [], []
+    section = None
+    for ln in lines:
+        if ln.startswith("phonon:"):
+            break
+        if re.match(r"^(lattice|reciprocal_lattice|points):", ln):
+            section = ln.split(":")[0]
+            continue
+        if ln and not ln.startswith((" ", "-")):
+            section = None
+        if section == "lattice" and ln.startswith("-"):
+            lat.append(_yaml_list(ln)[:3])
+        elif section == "reciprocal_lattice" and ln.startswith("-"):
+            rec.append(_yaml_list(ln)[:3])
+        elif section == "points":
+            m = re.match(r"^- symbol:\s*([A-Z][a-z]?)", ln)
+            if m:
+                species.append(m.group(1))
+            elif "coordinates:" in ln:
+                frac.append(_yaml_list(ln.split("coordinates:")[1])[:3])
+    body = text.split("\nphonon:", 1)[1]
+    qs, fr, given = [], [], {}
+    for block in re.split(r"^- q-position:", body, flags=re.M)[1:]:
+        qs.append(_yaml_list(block.split("\n", 1)[0])[:3])
+        lab = re.search(r"^\s+label:\s*'?([^'\n]+)'?", block, re.M)
+        if lab:
+            given[len(qs) - 1] = lab.group(1).replace("$\\Gamma$", "Γ").replace("\\Gamma", "Γ").strip("$ ")
+        fr.append([float(v) * THZ_CM for v in re.findall(r"frequency:\s*(-?[\d.]+(?:[eE][-+]?\d+)?)", block)])
+    if not qs:
+        raise NotMine
+    s = Structure(lat, species, frac) if len(lat) == 3 and species and len(frac) == len(species) else None
+    cell = lat if len(lat) == 3 else None
+    if cell:
+        r2 = reciprocal(cell)
+        ks = [vm(q, r2) for q in qs]
+    elif len(rec) == 3:
+        ks = [vm(q, [[2 * math.pi * v for v in row] for row in rec]) for q in qs]
+    else:
+        raise ValueError("band.yaml sem a rede (lattice/reciprocal_lattice)")
+    x, ticks = _path_x(ks, s)
+    if len(ticks) < 2 and given:  # labels written by phonopy (BAND_LABELS)
+        ticks = []
+        for i, lab in sorted(given.items()):
+            if ticks and abs(ticks[-1][0] - x[i]) < 1e-9:
+                if ticks[-1][1] != lab:
+                    ticks[-1][1] = f"{ticks[-1][1]}|{lab}"
+            else:
+                ticks.append([x[i], lab])
+    meta = {"code": "phonopy"}
+    if s:
+        meta["formula"] = s.formula
+    return phonon_parsed("phonopy_band", x, fr, ticks, meta)

@@ -43,7 +43,7 @@ interface Dataset {
   filename: string
   size: number
   reader: string
-  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'table'
+  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'phonons' | 'phonon_dos' | 'table'
   lab_id: number | null
   lab_code: string | null
   owner: { id: number; name: string } | null
@@ -57,7 +57,7 @@ interface Dataset {
   can_edit: boolean
   data?: (number | null)[][]
 }
-const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', table: 'gray' }
+const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', phonons: 'lime', phonon_dos: 'green', table: 'gray' }
 const label = (c?: Col) => (c ? (c.unit ? `${c.name} (${c.unit})` : c.name) : '')
 
 // ================================================================ list + upload
@@ -254,6 +254,8 @@ export function DatasetPage() {
       {Array.isArray(d.meta.site_moments) && <SiteMoments sites={d.meta.site_moments as unknown as SiteMoment[]} />}
       {d.error ? (
         <Alert color="gray">{t('data.unreadable')}</Alert>
+      ) : d.kind === 'phonons' && d.data ? (
+        <PhononView d={d} />
       ) : d.kind === 'bands' && d.data ? (
         <BandsView d={d} onRef={(v) => save({ e_ref_eV: v } as Partial<Dataset>)} canEdit={d.can_edit} />
       ) : (
@@ -371,6 +373,11 @@ export function DatasetPage() {
 
 // ================================================================ band structure
 
+const FAT_COLORS = ['var(--series-2)', 'var(--series-3)', 'var(--series-7)']
+
+/** Number of band columns (after the k column); further columns are orbital weights (fat bands). */
+const bandCols = (d: Dataset) => (typeof d.meta.bands === 'number' ? d.meta.bands * (typeof d.meta.spins === 'number' ? d.meta.spins : 1) : d.columns.length - 1)
+
 /**
  * Energy window that shows every band with a margin; only very deep (semicore) or very high states are left out,
  * and only when the energies are already relative to E_F / the valence top.
@@ -403,8 +410,18 @@ function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null
   const has = typeof ref === 'number'
   const shift = has ? ref : 0
   const xs = d.data![0]
-  const series: Series[] = d.columns.slice(1).map((c, i) => ({ name: c.name, xs, ys: d.data![i + 1].map((v) => (v === null ? null : v - shift)) }))
-  const colors = series.map((s) => (s.name.includes('↓') ? 'var(--series-2)' : 'var(--series-1)'))
+  const nbc = bandCols(d)
+  const series: Series[] = d.columns.slice(1, 1 + nbc).map((c, i) => ({ name: c.name, xs, ys: d.data![i + 1].map((v) => (v === null ? null : v - shift)) }))
+  const groups = Array.isArray(m.proj_groups) ? (m.proj_groups as unknown as string[]) : []
+  const [proj, setProj] = useState<string[]>([])
+  const fat = proj.map((g, k) => ({
+    color: FAT_COLORS[k % FAT_COLORS.length],
+    w: series.map((s) => {
+      const i = d.columns.findIndex((c) => c.name === `peso ${g} · ${s.name}`)
+      return i >= 0 ? d.data![i] : undefined
+    }),
+  }))
+  const colors = series.map((s) => (proj.length ? 'var(--chart-axis)' : s.name.includes('↓') ? 'var(--series-2)' : 'var(--series-1)'))
   const ticks = (Array.isArray(m.kpath_labels) ? m.kpath_labels : []).map(([x, label]) => ({ x, label }))
   const num = (v: unknown) => (typeof v === 'number' ? v.toFixed(3) : String(v))
   // one energy window for bands and DOS, so the two charts share the vertical scale
@@ -425,6 +442,9 @@ function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null
         {canEdit && ref !== (saved ?? '') && <Button size="xs" variant="light" onClick={() => onRef(has ? ref : null)}>{t('data.saveRef')}</Button>}
         <NumberInput label={t('data.eMin')} placeholder={`auto (${auto[0].toFixed(1)})`} value={lo} onChange={(v) => setLo(v === '' ? '' : Number(v))} w={130} step={1} />
         <NumberInput label={t('data.eMax')} placeholder={`auto (${auto[1].toFixed(1)})`} value={hi} onChange={(v) => setHi(v === '' ? '' : Number(v))} w={130} step={1} />
+        {groups.length > 0 && (
+          <MultiSelect label={t('data.fatBands')} placeholder={proj.length ? undefined : t('data.fatBandsPick')} data={groups} value={proj} onChange={setProj} maxValues={3} w={260} clearable />
+        )}
         <Select label={t('data.dosSide')} placeholder={doses.data?.length ? t('data.dosSidePick') : t('data.dosSideNone')} disabled={!doses.data?.length} clearable w={260}
           data={(doses.data ?? []).filter((x) => !x.error).map((x) => ({ value: String(x.id), label: x.title }))} value={dosId} onChange={(v) => { setDosId(v); setDosHidden([]) }} />
         {range && <Button size="xs" variant="subtle" leftSection={<IconZoomReset size={14} />} onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
@@ -432,7 +452,7 @@ function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null
       <div style={{ display: 'flex', gap: 4 }}>
         <div style={{ flex: 3, minWidth: 0 }}>
           <DataChart series={series} xLabel={t('data.kpath')} yLabel={has ? 'E − E_F (eV)' : 'E (eV)'} xTicks={ticks.length ? ticks : undefined}
-            rules={has ? [{ y: 0, label: 'E_F' }] : []} colors={colors} legend={false} range={range} onRange={setRange} yDomain={yDomain} />
+            rules={has ? [{ y: 0, label: 'E_F' }] : []} colors={colors} legend={false} range={range} onRange={setRange} yDomain={yDomain} fat={fat} />
         </div>
         {side.length > 0 && (
           <div style={{ flex: 1, minWidth: 110 }}>
@@ -450,7 +470,8 @@ function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null
         </Group>
       )}
       <Group gap="lg" mt="xs">
-        {m.spins === 2 && <Text size="xs"><span style={{ color: 'var(--series-1)' }}>━</span> spin ↑ · <span style={{ color: 'var(--series-2)' }}>━</span> spin ↓</Text>}
+        {m.spins === 2 && !proj.length && <Text size="xs"><span style={{ color: 'var(--series-1)' }}>━</span> spin ↑ · <span style={{ color: 'var(--series-2)' }}>━</span> spin ↓</Text>}
+        {proj.map((g, k) => <Text key={g} size="xs"><span style={{ color: FAT_COLORS[k % FAT_COLORS.length], fontSize: 16 }}>●</span> {g}</Text>)}
         {m.gap_eV !== undefined && <Text size="sm">{t('data.gap')}: <b>{num(m.gap_eV)} eV</b> ({String(m.gap_type)})</Text>}
         <Text size="xs" c="dimmed">{side.length ? t('data.dosSideHelp') : t('data.bandsHelp')}</Text>
       </Group>
@@ -593,7 +614,7 @@ function BandsCompare({ ds }: { ds: Dataset[] }) {
     const { xs, matched } = k === 0 ? { xs: d.data![0], matched: true } : alignK(d.data![0], kTicks(d), ref)
     if (!matched) mismatched.push(d.title)
     if (off.includes(k)) return
-    d.columns.slice(1).forEach((c, i) => {
+    d.columns.slice(1, 1 + bandCols(d)).forEach((c, i) => {
       series.push({ name: `${d.title} · ${c.name}`, xs, ys: d.data![i + 1].map((v) => (v === null ? null : v - e0)) })
       colors.push(SERIES_VARS[k % 8])
       owner.push(k)
@@ -713,6 +734,55 @@ function SiteMoments({ sites }: { sites: SiteMoment[] }) {
           ))}
         </Table.Tbody>
       </Table>
+    </Paper>
+  )
+}
+
+// ================================================================ phonon dispersion
+
+const PH_UNITS: Record<string, number> = { 'cm⁻¹': 1, THz: 1 / 33.35640951981521, meV: 0.1239841984 }
+
+function PhononView({ d }: { d: Dataset }) {
+  const { t } = useTranslation()
+  const [unit, setUnit] = useState('cm⁻¹')
+  const [range, setRange] = useState<[number, number] | null>(null)
+  const [dosId, setDosId] = useState<string | null>(null)
+  const doses = useQuery({ queryKey: ['datasets', '', 'phonon_dos'], queryFn: () => api<Dataset[]>('/data' + qs({ kind: 'phonon_dos' })) })
+  const dos = useQuery({ queryKey: ['dataset', Number(dosId)], queryFn: () => api<Dataset>(`/data/${dosId}`), enabled: !!dosId })
+  const f = PH_UNITS[unit]
+  const xs = d.data![0]
+  const series: Series[] = d.columns.slice(1).map((c, i) => ({ name: c.name, xs, ys: d.data![i + 1].map((v) => (v === null ? null : v * f)) }))
+  const all = series.flatMap((s) => s.ys).filter((v): v is number => v !== null)
+  const lo = Math.min(0, ...all)
+  const hi = Math.max(...all)
+  const yDomain: [number, number] = [lo < -1e-9 ? lo - 0.05 * (hi - lo) : 0, hi + 0.06 * (hi - lo)]
+  const dd = dos.data?.data ? dos.data : null
+  const side: Series[] = dd ? [{ name: dd.columns[1].name, xs: dd.data![0].map((v) => (v === null ? null : v * f)), ys: dd.data![1] }] : []
+  const m = d.meta
+  return (
+    <Paper withBorder p="md">
+      <Group mb="sm" gap="sm" align="flex-end">
+        <SegmentedControl data={Object.keys(PH_UNITS)} value={unit} onChange={setUnit} />
+        <Select label={t('data.phDosSide')} placeholder={doses.data?.length ? t('data.dosSidePick') : t('data.phDosNone')} disabled={!doses.data?.length} clearable w={260}
+          data={(doses.data ?? []).filter((x) => !x.error).map((x) => ({ value: String(x.id), label: x.title }))} value={dosId} onChange={setDosId} />
+        {range && <Button size="xs" variant="subtle" leftSection={<IconZoomReset size={14} />} onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
+      </Group>
+      <div style={{ display: 'flex', gap: 4 }}>
+        <div style={{ flex: 3, minWidth: 0 }}>
+          <DataChart series={series} xLabel={t('data.qpath')} yLabel={`ω (${unit})`} xTicks={kTicks(d).length ? kTicks(d) : undefined}
+            rules={lo < -1e-9 ? [{ y: 0 }] : []} colors={series.map(() => 'var(--series-1)')} legend={false} range={range} onRange={setRange} yDomain={yDomain} />
+        </div>
+        {side.length > 0 && (
+          <div style={{ flex: 1, minWidth: 110 }}>
+            <SideProfile series={side} yDomain={yDomain} xLabel={t('data.dosAxis')} rules={[]} hidden={[]} />
+          </div>
+        )}
+      </div>
+      <Group gap="lg" mt="xs">
+        <Text size="sm">{t('data.modes')}: <b>{String(m.modes)}</b></Text>
+        {typeof m.max_freq_cm === 'number' && <Text size="sm">{t('data.maxFreq')}: <b>{(m.max_freq_cm * f).toFixed(unit === 'cm⁻¹' ? 1 : 2)} {unit}</b></Text>}
+        {typeof m.min_freq_cm === 'number' && <Badge color="red" variant="light">{t('data.imaginary')}: {(m.min_freq_cm * f).toFixed(unit === 'cm⁻¹' ? 1 : 2)} {unit}</Badge>}
+      </Group>
     </Paper>
   )
 }

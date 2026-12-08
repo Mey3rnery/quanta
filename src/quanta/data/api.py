@@ -102,6 +102,32 @@ def _batch_fermi(files: list[tuple[str, bytes]]) -> float | None:
     return found.pop() if len(found) == 1 else None
 
 
+def _is_bands(raw: bytes, name: str) -> bool:
+    return (b"Program PWSCF" in raw[:3000] and b"End of band structure calculation" in raw) or \
+        (b"<modeling>" in raw[:2000] and b"listgenerated" in raw)
+
+
+def _projection(praw: bytes, pname: str, bands_raw: bytes) -> dict:
+    text = praw.decode("utf-8", "replace")
+    if pname.rsplit("/", 1)[-1].upper().startswith("PROCAR"):
+        import xml.etree.ElementTree as ET
+
+        atoms = [rc.findall("c")[0].text.strip().title() for rc in ET.fromstring(bands_raw).iter("rc")
+                 if rc.findall("c") and rc.findall("c")[0].text and rc.findall("c")[0].text.strip().isalpha()]
+        return electronic.read_procar(text, atoms)
+    return electronic.read_projwfc_bands(text)
+
+
+def _batch_structure(files: list[tuple[str, bytes]]):
+    """(alat, structure) of the first pw.x / ph.x output sent in the same upload (for phonon paths)."""
+    for _, raw in files:
+        if b"Program PWSCF" in raw[:4000] or b"Program PHONON" in raw[:4000]:
+            alat, s = electronic._qe_structure(raw.decode("utf-8", "replace"))
+            if s is not None:
+                return alat, s
+    return None, None
+
+
 @router.post("", status_code=201)
 def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | None = None, equipment_id: int | None = None,
            entry_id: int | None = None, user: User = Depends(current_user), db: Session = Depends(get_db),
@@ -126,6 +152,7 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
         batch.append(((f.filename or "dados").replace("\\", "/").rsplit("/", 1)[-1][:255], raw))
     out = []
     fermi = _batch_fermi(batch)
+    structure = _batch_structure(batch)
 
     def add(name: str, raw: bytes, parsed=None):
         sha, size = storage.store(settings.attachments_dir, io.BytesIO(raw))
@@ -133,6 +160,8 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
                     size=size, item_id=item_id, equipment_id=equipment_id, entry_id=entry_id)
         try:
             p = parsed() if parsed else parse(raw, name)
+            if p.reader == "qe_matdyn" and structure[1] is not None:  # q path labelled with the cell of the scf / ph.x run
+                p = electronic.read_matdyn_freq(raw.decode("utf-8", "replace"), structure[1], structure[0])
             if sum(len(c.values) for c in p.columns) > MAX_POINTS:
                 raise ValueError(f"arquivo grande demais para o gráfico (limite {MAX_POINTS} valores)")
             d.reader, d.kind, d.meta = p.reader, p.kind, dict(p.meta)
@@ -156,7 +185,7 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
     # projwfc.x writes one file per atom and orbital: files of the same calculation (dropped together or in a .zip)
     # become a single PDOS dataset, whose original is a .zip with all of them
     groups: dict[str, list[tuple[str, bytes]]] = {}
-    rest = []
+    rest, projections = [], []
     for name, raw in batch:
         members = _zip_pdos(raw, limit) if name.lower().endswith(".zip") else None
         if members:
@@ -164,6 +193,8 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
                 groups.setdefault(electronic.pdos_prefix(n), []).append((n, r))
         elif electronic.pdos_prefix(name) is not None:
             groups.setdefault(electronic.pdos_prefix(name), []).append((name, raw))
+        elif electronic.is_projection(raw, name):
+            projections.append((name, raw))
         else:
             rest.append((name, raw))
     for prefix, members in groups.items():
@@ -172,8 +203,29 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
             for n, r in members:
                 z.writestr(n, r)
         add(f"{prefix or 'pdos'}.pdos.zip", buf.getvalue(), lambda m=members: electronic.merge_pdos(m, fermi))
+    # projections (projwfc.x output, PROCAR) go into the band structure sent with them: one dataset, fat bands
     for name, raw in rest:
-        add(name, raw)
+        if projections and _is_bands(raw, name):
+            pname, praw = projections[0]
+
+            def with_proj(name=name, raw=raw, pname=pname, praw=praw):
+                p = parse(raw, name)
+                if p.kind != "bands":
+                    raise ValueError("não é uma estrutura de bandas")
+                return electronic.attach_projections(p, _projection(praw, pname, raw))
+
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr(name, raw)
+                z.writestr(pname, praw)
+            projections.pop(0)
+            add(name.rsplit(".", 1)[0] + ".fatbands.zip", buf.getvalue(), with_proj)
+        else:
+            add(name, raw)
+    for pname, praw in projections:
+        def alone():
+            raise ValueError("projeções sem as bandas: envie junto com a saída de bandas do pw.x (ou o vasprun.xml)")
+        add(pname, praw, alone)
     db.commit()
     return [_out(d, user) for d in out]
 
@@ -370,7 +422,7 @@ def effective_mass(did: int, user: User = Depends(current_user), db: Session = D
     if m.get("spins") != 1 or "vbm_eV" not in m:
         raise HTTPException(422, "a massa efetiva precisa de um semicondutor ou isolante sem spin (com gap)")
     x = d.columns[0]["values"]
-    bands = [c["values"] for c in d.columns[1:]]
+    bands = [c["values"] for c in d.columns[1:1 + int(m.get("bands", 0)) * int(m.get("spins", 1))]]
     return electronic.effective_masses(x, bands, m.get("kpath_labels", []), m["vbm_eV"], m["cbm_eV"])
 
 
