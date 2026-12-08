@@ -80,6 +80,8 @@ def _numeric_table(rows: list[list[str]], header: list[str] | None) -> list[Colu
 
 def read_text_table(raw: bytes, name: str) -> Parsed:
     text = decode(raw)
+    if "Program PWSCF" in text[:3000] or "<modeling>" in text[:2000]:  # program outputs, not tables
+        raise NotMine
     lines = [ln for ln in text.splitlines()]
     sample = "\n".join(ln for ln in lines[:200] if ln.strip() and not ln.lstrip().startswith(("#", "%", "!")))
     if not sample:
@@ -431,6 +433,33 @@ def read_xlsx(raw: bytes, name: str) -> Parsed:
     return Parsed("xlsx", "table", cols, meta, 0, [1] if len(cols) > 1 else [0])
 
 
+# ---------------------------------------------------------------- bands and DOS (electronic.py)
+
+
+def read_qe_bands(raw: bytes, name: str) -> Parsed:
+    from .electronic import read_qe_bands as f
+
+    return f(raw, name)
+
+
+def read_qe_dos(raw: bytes, name: str) -> Parsed:
+    from .electronic import read_qe_dos as f
+
+    return f(raw, name)
+
+
+def read_vasprun(raw: bytes, name: str) -> Parsed:
+    from .electronic import read_vasprun as f
+
+    return f(raw, name)
+
+
+def read_doscar(raw: bytes, name: str) -> Parsed:
+    from .electronic import read_doscar as f
+
+    return f(raw, name)
+
+
 # ---------------------------------------------------------------- registry
 
 READERS = [
@@ -439,7 +468,11 @@ READERS = [
     (read_rigaku_ras, (".ras",), "Rigaku RAS (difração)"),
     (read_quantum_design, (".dat",), "Quantum Design MPMS/PPMS/SQUID (.dat)"),
     (read_jcamp, (".jdx", ".dx", ".jcamp"), "JCAMP-DX (IR, Raman, UV-Vis, RMN)"),
+    (read_qe_bands, (".out", ".log", ".txt"), "Quantum ESPRESSO pw.x bands/nscf (estrutura de bandas)"),
     (read_qe_out, (".out", ".log", ".txt"), "Quantum ESPRESSO pw.x (saída)"),
+    (read_qe_dos, (".dos", ".pdos", ".txt", ".dat"), "Quantum ESPRESSO dos.x / projwfc.x (DOS)"),
+    (read_vasprun, (".xml",), "VASP vasprun.xml (bandas ou DOS)"),
+    (read_doscar, ("doscar",), "VASP DOSCAR (DOS)"),
     (read_oszicar, ("oszicar",), "VASP OSZICAR"),
     (read_xlsx, (".xlsx", ".xlsm"), "Excel (.xlsx)"),
     (read_text_table, (".csv", ".tsv", ".txt", ".dat", ".xy", ".xye", ".asc", ".prn"), "Texto: CSV/TSV/colunas, .xy/.xye"),

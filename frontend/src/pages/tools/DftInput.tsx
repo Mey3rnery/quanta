@@ -37,7 +37,20 @@ interface Struct {
   volume: number
   species: string[]
   notes: string[]
-  suggest?: { magnetic: string[]; hubbard: Record<string, string>; kgrid: Record<string, number[]> }
+  suggest?: { magnetic: string[]; hubbard: Record<string, string>; kgrid: Record<string, number[]>; kgrid_primitive?: Record<string, number[]> }
+  symmetry?: Symmetry | null
+}
+interface Symmetry {
+  system: string
+  lattice: string
+  variant: string
+  name: string
+  point_group_order: number
+  conventional: { abc: number[]; angles: number[] }
+  primitive: { natoms: number; volume: number }
+  points: Record<string, number[]>
+  path: string[][]
+  path_text: string
 }
 interface Generated { structure: Struct; kgrid: number[]; files: Record<string, string>; notes: string[]; run: string }
 
@@ -82,7 +95,7 @@ export default function DftInput() {
   const [o, setO] = useState({
     code: 'qe', calculation: 'scf', functional: 'PBE', ecutwfc: 50 as number | '', k_spacing: 0.25, metal: false, spin: false,
     magmom: {} as Record<string, number>, hubbard_u: {} as Record<string, number>, prefix: 'calc', pseudo_dir: './pseudo',
-    pseudo: {} as Record<string, string>, vdw: 'none', soc: false,
+    pseudo: {} as Record<string, string>, vdw: 'none', soc: false, primitive: true, nbnd: '' as number | '', path_points: 100,
   })
   const [out, setOut] = useState<Generated | null>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -107,12 +120,14 @@ export default function DftInput() {
 
   const generate = async () => {
     try {
-      setOut(await api<Generated>('/tools/generate', { json: { text, filename, ...o, ecutwfc: o.ecutwfc || 50 } }))
+      setOut(await api<Generated>('/tools/generate', { json: { text, filename, ...o, ecutwfc: o.ecutwfc || 50, nbnd: o.nbnd === '' ? null : o.nbnd } }))
     } catch (e) {
       notifications.show({ color: 'red', message: (e as Error).message })
     }
   }
-  const kg = st?.suggest?.kgrid
+  const sym = st?.symmetry
+  const usePrim = o.primitive && !!sym && sym.primitive.natoms < (st?.natoms ?? 0)
+  const kg = usePrim ? st?.suggest?.kgrid_primitive : st?.suggest?.kgrid
   const grid = out?.kgrid ?? (kg ? kg[String(o.k_spacing)] : null)
 
   return (
@@ -149,6 +164,17 @@ export default function DftInput() {
                   a, b, c = {st.abc.map((x) => x.toFixed(4)).join(', ')} Å · α, β, γ = {st.angles.map((x) => x.toFixed(2)).join(', ')}°
                 </Text>
                 {st.notes.map((n) => <Text key={n} size="xs" c="orange">{n}</Text>)}
+                {sym && (
+                  <Paper bg="var(--mantine-color-default-hover)" p="xs" mt={4}>
+                    <Group gap="xs">
+                      <Text size="sm" fw={600}>{t('tools.lattice')}:</Text>
+                      <Text size="sm">{sym.name}</Text>
+                      <Badge variant="outline" size="sm">{sym.variant}</Badge>
+                      <Text size="xs" c="dimmed">{sym.point_group_order} {t('tools.pointGroup')} · {t('tools.atoms', { count: sym.primitive.natoms })} {t('tools.inPrimitive')}</Text>
+                    </Group>
+                    <Text size="xs" mt={2}><b>{t('tools.path')}:</b> <Text span ff="monospace" size="xs">{sym.path_text}</Text></Text>
+                  </Paper>
+                )}
               </Stack>
             )}
           </Paper>
@@ -176,6 +202,15 @@ export default function DftInput() {
                 <Switch label={t('tools.soc')} checked={o.soc} onChange={(e) => set('soc', e.currentTarget.checked)} />
                 <Switch label="vdW (D3)" checked={o.vdw === 'd3'} onChange={(e) => set('vdw', e.currentTarget.checked ? 'd3' : 'none')} />
               </Group>
+              {sym && sym.primitive.natoms < (st?.natoms ?? 0) && (
+                <Switch label={t('tools.primitive')} description={t('tools.primitiveHelp')} checked={o.primitive} onChange={(e) => set('primitive', e.currentTarget.checked)} />
+              )}
+              {(o.calculation === 'bands' || o.calculation === 'nscf') && (
+                <SimpleGrid cols={2}>
+                  {o.calculation === 'bands' && <NumberInput label={t('tools.pathPoints')} value={o.path_points} onChange={(v) => set('path_points', Number(v) || 100)} min={10} max={2000} step={20} />}
+                  {o.code === 'qe' && <NumberInput label={t('tools.nbnd')} description={t('tools.nbndHelp')} value={o.nbnd} onChange={(v) => set('nbnd', v === '' ? '' : Number(v))} min={1} max={10000} />}
+                </SimpleGrid>
+              )}
               {st && (o.spin || Object.keys(st.suggest?.hubbard ?? {}).length > 0) && (
                 <Table fz="sm" verticalSpacing={4}>
                   <Table.Thead><Table.Tr><Table.Th>{t('tools.element')}</Table.Th>{o.spin && <Table.Th>{o.code === 'qe' ? t('tools.startMag') : 'MAGMOM (µB)'}</Table.Th>}<Table.Th>U (eV)</Table.Th>{o.code === 'qe' && <Table.Th>{t('tools.pseudo')}</Table.Th>}</Table.Tr></Table.Thead>

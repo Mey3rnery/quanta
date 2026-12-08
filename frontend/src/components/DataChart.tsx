@@ -13,6 +13,11 @@ export interface Marker {
   y: number
   label: string
 }
+export interface Rule {
+  x?: number
+  y?: number
+  label?: string
+}
 
 /** Fixed categorical order (validated palette); series keep their slot, never re-ordered by rank. */
 export const SERIES_VARS = Array.from({ length: 8 }, (_, i) => `var(--series-${i + 1})`)
@@ -38,6 +43,7 @@ const PAD = { top: 14, right: 16, bottom: 44, left: 72 }
  */
 export default function DataChart({
   series, xLabel, yLabel, logX, logY, markers = [], fit, range, onRange, hidden = [], onToggle,
+  xTicks, rules = [], colors, yDomain, legend = true,
 }: {
   series: Series[]
   xLabel: string
@@ -50,10 +56,21 @@ export default function DataChart({
   onRange: (r: [number, number] | null) => void
   hidden?: number[]
   onToggle?: (i: number) => void
+  /** labelled x positions (k-path: Γ, X, L…) drawn as vertical lines instead of numeric ticks */
+  xTicks?: { x: number; label: string }[]
+  /** dashed reference lines (E_F, zero…) */
+  rules?: Rule[]
+  /** colour per series (default: the categorical palette) */
+  colors?: string[]
+  yDomain?: [number, number]
+  legend?: boolean
 }) {
   const { ref, width } = useElementSize()
   const [drag, setDrag] = useState<[number, number] | null>(null)
   const [hoverX, setHoverX] = useState<number | null>(null)
+  const [hoverY, setHoverY] = useState(0)
+  const color = (i: number) => colors?.[i] ?? SERIES_VARS[i % 8]
+  const many = series.length > 10
   const w = Math.max(width, 320)
   const iw = w - PAD.left - PAD.right
   const ih = H - PAD.top - PAD.bottom
@@ -81,11 +98,11 @@ export default function DataChart({
 
   let x0 = range ? tx(range[0], logX) : Math.min(...all.map((p) => tx(p[0], logX)))
   let x1 = range ? tx(range[1], logX) : Math.max(...all.map((p) => tx(p[0], logX)))
-  let y0 = Math.min(...all.map((p) => tx(p[1], logY)))
-  let y1 = Math.max(...all.map((p) => tx(p[1], logY)))
+  let y0 = yDomain ? tx(yDomain[0], logY) : Math.min(...all.map((p) => tx(p[1], logY)))
+  let y1 = yDomain ? tx(yDomain[1], logY) : Math.max(...all.map((p) => tx(p[1], logY)))
   if (x0 === x1) { x0 -= 1; x1 += 1 }
   if (y0 === y1) { y0 -= 1; y1 += 1 }
-  const py = (y1 - y0) * 0.06
+  const py = yDomain ? 0 : (y1 - y0) * 0.06
   y0 -= py
   y1 += py
   const X = (v: number) => PAD.left + ((tx(v, logX) - x0) / (x1 - x0)) * iw
@@ -129,15 +146,21 @@ export default function DataChart({
   }
   const sorted = visible.map((p) => [...p].sort((a, b) => a[0] - b[0]))
   const localX = (e: React.PointerEvent<SVGSVGElement>) => e.clientX - e.currentTarget.getBoundingClientRect().left
+  // values under the cursor; with many series (bands) only the one closest to the pointer
+  const shown = (hx: number) => {
+    const all = sorted.map((p, i) => [i, nearest(p, invX(hx))] as const).filter((v): v is readonly [number, [number, number]] => v[1] !== null)
+    if (!many || !all.length) return all
+    return [all.reduce((a, b) => (Math.abs(Y(b[1][1]) - hoverY) < Math.abs(Y(a[1][1]) - hoverY) ? b : a))]
+  }
 
   return (
     <div ref={ref} style={{ position: 'relative' }} className="data-chart">
-      {series.length > 1 && (
+      {legend && series.length > 1 && (
         <Group gap="md" mb={6}>
           {series.map((s, i) => (
             <UnstyledButton key={i} onClick={() => onToggle?.(i)} style={{ opacity: hidden.includes(i) ? 0.35 : 1 }}>
               <Group gap={6} wrap="nowrap">
-                <span style={{ width: 14, height: 3, borderRadius: 2, background: SERIES_VARS[i % 8], display: 'inline-block' }} />
+                <span style={{ width: 14, height: 3, borderRadius: 2, background: color(i), display: 'inline-block' }} />
                 <Text size="xs">{s.name}</Text>
               </Group>
             </UnstyledButton>
@@ -146,7 +169,7 @@ export default function DataChart({
       )}
       <svg width={w} height={H} style={{ display: 'block', touchAction: 'none', cursor: 'crosshair' }} role="img" aria-label={`${yLabel} × ${xLabel}`}
         onPointerDown={(e) => { const x = localX(e); if (x > PAD.left) { e.currentTarget.setPointerCapture(e.pointerId); setDrag([x, x]) } }}
-        onPointerMove={(e) => { const x = localX(e); setHoverX(x >= PAD.left && x <= PAD.left + iw ? x : null); if (drag) setDrag([drag[0], x]) }}
+        onPointerMove={(e) => { const x = localX(e); setHoverX(x >= PAD.left && x <= PAD.left + iw ? x : null); setHoverY(e.clientY - e.currentTarget.getBoundingClientRect().top); if (drag) setDrag([drag[0], x]) }}
         onPointerUp={() => {
           if (drag && Math.abs(drag[1] - drag[0]) > 6) {
             const a = invX(Math.min(drag[0], drag[1]))
@@ -164,15 +187,29 @@ export default function DataChart({
             <text className="chart-tick" x={PAD.left - 6} y={Y(v)} dy="0.32em" textAnchor="end">{fmtNum(v)}</text>
           </g>
         ))}
-        {ticks(x0, x1, logX).map((v) => (
-          <text key={`x${v}`} className="chart-tick" x={X(v)} y={PAD.top + ih + 16} textAnchor="middle">{fmtNum(v)}</text>
-        ))}
+        {xTicks
+          ? xTicks.filter((k) => X(k.x) >= PAD.left - 1 && X(k.x) <= PAD.left + iw + 1).map((k) => (
+            <g key={`k${k.x}`}>
+              <line className="chart-grid" x1={X(k.x)} x2={X(k.x)} y1={PAD.top} y2={PAD.top + ih} />
+              <text className="chart-tick" x={X(k.x)} y={PAD.top + ih + 16} textAnchor="middle" fontWeight={600}>{k.label}</text>
+            </g>
+          ))
+          : ticks(x0, x1, logX).map((v) => (
+            <text key={`x${v}`} className="chart-tick" x={X(v)} y={PAD.top + ih + 16} textAnchor="middle">{fmtNum(v)}</text>
+          ))}
         <line className="chart-axis" x1={PAD.left} x2={PAD.left + iw} y1={PAD.top + ih} y2={PAD.top + ih} />
         <text className="chart-tick" x={PAD.left + iw / 2} y={H - 6} textAnchor="middle" fontWeight={600}>{xLabel}</text>
         <text className="chart-tick" transform={`translate(14, ${PAD.top + ih / 2}) rotate(-90)`} textAnchor="middle" fontWeight={600}>{yLabel}</text>
         <defs><clipPath id="plot-area"><rect x={PAD.left} y={PAD.top} width={iw} height={ih} /></clipPath></defs>
         <g clipPath="url(#plot-area)">
-          {sorted.map((p, i) => p.length > 0 && <path key={i} d={path(p)} fill="none" stroke={SERIES_VARS[i % 8]} strokeWidth={series.length > 1 ? 1.5 : 2} strokeLinejoin="round" />)}
+          {sorted.map((p, i) => p.length > 0 && <path key={i} d={path(p)} fill="none" stroke={color(i)} strokeWidth={series.length > 1 ? 1.5 : 2} strokeLinejoin="round" />)}
+          {rules.map((r, i) => (
+            <g key={`r${i}`}>
+              {r.y !== undefined && <line x1={PAD.left} x2={PAD.left + iw} y1={Y(r.y)} y2={Y(r.y)} stroke="var(--mantine-color-text)" strokeWidth={1} strokeDasharray="5 4" opacity={0.6} />}
+              {r.x !== undefined && <line x1={X(r.x)} x2={X(r.x)} y1={PAD.top} y2={PAD.top + ih} stroke="var(--mantine-color-text)" strokeWidth={1} strokeDasharray="5 4" opacity={0.6} />}
+              {r.label && <text className="chart-tick" x={r.x !== undefined ? X(r.x) + 4 : PAD.left + iw - 4} y={r.y !== undefined ? Y(r.y) - 4 : PAD.top + 12} textAnchor={r.x !== undefined ? 'start' : 'end'}>{r.label}</text>}
+            </g>
+          ))}
           {fit && (() => {
             const n = 60
             const d = Array.from({ length: n + 1 }, (_, k) => fit.xmin + ((fit.xmax - fit.xmin) * k) / n)
@@ -190,18 +227,14 @@ export default function DataChart({
         </g>
         {drag && <rect x={Math.min(...drag)} y={PAD.top} width={Math.abs(drag[1] - drag[0])} height={ih} fill="var(--mantine-primary-color-filled)" opacity={0.12} />}
         {hoverX !== null && !drag && <line className="chart-crosshair" x1={hoverX} x2={hoverX} y1={PAD.top} y2={PAD.top + ih} />}
-        {hoverX !== null && !drag && sorted.map((p, i) => {
-          const n = nearest(p, invX(hoverX))
-          return n && <circle key={i} cx={X(n[0])} cy={Y(n[1])} r={4} fill={SERIES_VARS[i % 8]} stroke="var(--chart-surface)" strokeWidth={2} />
-        })}
+        {hoverX !== null && !drag && shown(hoverX).map(([i, n]) => <circle key={i} cx={X(n[0])} cy={Y(n[1])} r={4} fill={color(i)} stroke="var(--chart-surface)" strokeWidth={2} />)}
       </svg>
       {hoverX !== null && !drag && (
         <div className="chart-tooltip" style={{ left: Math.min(hoverX + 12, w - 190), top: 30 }}>
           <div className="chart-tooltip-time">{xLabel}: {fmtNum(invX(hoverX))}</div>
-          {sorted.map((p, i) => {
-            const n = nearest(p, invX(hoverX))
-            return n && <div key={i}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: SERIES_VARS[i % 8], marginRight: 6 }} />{series.length > 1 ? `${series[i].name}: ` : ''}<b>{fmtNum(n[1])}</b></div>
-          })}
+          {shown(hoverX).map(([i, n]) => (
+            <div key={i}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: color(i), marginRight: 6 }} />{series.length > 1 ? `${series[i].name}: ` : ''}<b>{fmtNum(n[1])}</b></div>
+          ))}
         </div>
       )}
     </div>

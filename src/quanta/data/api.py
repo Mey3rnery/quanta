@@ -143,6 +143,7 @@ class PatchIn(BaseModel):
     lab_id: int | None = None
     item_id: int | None = None
     equipment_id: int | None = None
+    e_ref_eV: float | None = Field(None, ge=-1e4, le=1e4)  # band structures: energy zero (E_F or VBM)
 
 
 @router.patch("/{did}")
@@ -170,6 +171,13 @@ def patch(did: int, data: PatchIn, user: User = Depends(current_user), db: Sessi
             if lab is None or not (user.can("admin") or lab_role(lab, user)):
                 raise HTTPException(403, "only members of the lab can share data with it")
         d.lab_id = data.lab_id
+    if "e_ref_eV" in fields:
+        meta = dict(d.meta or {})
+        if data.e_ref_eV is None:
+            meta.pop("e_ref_eV", None)
+        else:
+            meta["e_ref_eV"] = data.e_ref_eV
+        d.meta = meta
     for k in ("item_id", "equipment_id"):
         if k in fields:
             setattr(d, k, getattr(data, k))

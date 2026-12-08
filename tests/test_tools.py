@@ -62,3 +62,86 @@ def test_api(admin):
     v = admin.post("/api/tools/generate", json={"text": SI_CIF, "filename": "Si.cif", "code": "vasp"}).json()
     assert set(v["files"]) == {"POSCAR", "INCAR", "KPOINTS"} and any("POTCAR" in n for n in v["notes"])
     assert admin.post("/api/tools/structure", json={"text": "isto não é uma estrutura"}).status_code == 422
+
+
+# ---------------------------------------------------------------- Bravais lattice and k-path
+
+from quanta.tools.structure import Structure, cell_from_params  # noqa: E402
+from quanta.tools.symmetry import kpath  # noqa: E402  (after the original tests)
+
+FCC = [[0, 0, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [0.5, 0.5, 0]]
+BODY = [[0, 0, 0], [0.5, 0.5, 0.5]]
+
+
+def _lat(params, centring=([0, 0, 0],), atoms=(("Si", (0, 0, 0)),)):
+    sp, fr = [], []
+    for el, p in atoms:
+        for t in centring:
+            sp.append(el)
+            fr.append([(p[i] + t[i]) % 1 for i in range(3)])
+    return Structure(cell_from_params(*params), sp, fr)
+
+
+def test_bravais_lattices_and_variants():
+    cases = [
+        ((4, 4, 4, 90, 90, 90), [[0, 0, 0]], "CUB"), ((4, 4, 4, 90, 90, 90), FCC, "FCC"), ((3, 3, 3, 90, 90, 90), BODY, "BCC"),
+        ((3, 3, 5, 90, 90, 90), [[0, 0, 0]], "TET"), ((4, 4, 3, 90, 90, 90), BODY, "BCT1"), ((3, 3, 5, 90, 90, 90), BODY, "BCT2"),
+        ((5, 3, 4, 90, 90, 90), [[0, 0, 0]], "ORC"), ((6, 3, 5, 90, 90, 90), FCC, "ORCF1"), ((4, 6, 5, 90, 90, 90), FCC, "ORCF2"),
+        ((4, 5, 3, 90, 90, 90), BODY, "ORCI"), ((5, 4, 3, 90, 90, 90), [[0, 0, 0], [0, 0.5, 0.5]], "ORCC"),
+        ((3, 3, 5, 90, 90, 120), [[0, 0, 0]], "HEX"), ((4, 4, 4, 70, 70, 70), [[0, 0, 0]], "RHL1"),
+        ((4, 4, 4, 110, 110, 110), [[0, 0, 0]], "RHL2"), ((4, 4, 11, 90, 90, 120), [[0, 0, 0], [2 / 3, 1 / 3, 1 / 3], [1 / 3, 2 / 3, 2 / 3]], "RHL1"),
+        ((4, 4, 25, 90, 90, 120), [[0, 0, 0], [1 / 3, 2 / 3, 1 / 3], [2 / 3, 1 / 3, 2 / 3]], "RHL1"),
+        ((4, 5, 6, 90, 100, 90), [[0, 0, 0]], "MCL"), ((5, 4, 6, 90, 110, 90), [[0, 0, 0], [0.5, 0.5, 0]], "MCLC1"),
+        ((3.9, 5.1, 6.2, 87, 86, 84), [[0, 0, 0]], "TRI1a"),
+    ]
+    for params, cen, variant in cases:
+        kp = kpath(_lat(params, cen))
+        assert kp.lattice.variant == variant, (params, kp.lattice.variant)
+        assert len(kp.lattice.species) == 1  # always reduced to the primitive cell
+        assert "Γ" in kp.points and kp.path
+
+
+def test_kpath_geometry_and_atoms_lower_the_symmetry():
+    si = parse_structure(SI_CIF, "Si.cif")
+    kp = kpath(si)
+    assert kp.lattice.kind == "FCC" and len(kp.lattice.species) == 2 and kp.lattice.point_group_order == 48
+    assert abs(kp.length("Γ", "X") - 2 * math.pi / 5.4307) < 1e-6
+    assert abs(kp.length("Γ", "L") - math.sqrt(3) * math.pi / 5.4307) < 1e-6
+    # a cubic box whose atoms only have 4/mmm symmetry is tetragonal
+    tet = _lat((4, 4, 4, 90, 90, 90), atoms=(("Ti", (0, 0, 0)), ("O", (0, 0, 0.3))))
+    assert kpath(tet).lattice.kind == "TET"
+    # trigonal crystal on a hexagonal lattice (Bi2Te3-like layer) uses the HEX path
+    trig = _lat((4.4, 4.4, 30, 90, 90, 120), atoms=(("Bi", (1 / 3, 2 / 3, 0.4)), ("Bi", (2 / 3, 1 / 3, 0.6)), ("Te", (0, 0, 0))))
+    assert kpath(trig).lattice.kind == "HEX" and kpath(trig).lattice.system == "trigonal"
+    # general position breaks the monoclinic 2-fold → triclinic
+    p1 = _lat((6, 5, 4, 90, 115, 90), atoms=(("Si", (0, 0, 0)), ("O", (0.13, 0.21, 0.37))))
+    assert kpath(p1).lattice.kind == "TRI"
+
+
+def test_band_inputs_qe_and_vasp():
+    from quanta.tools.symmetry import standard_structure
+
+    si = parse_structure(SI_CIF, "Si.cif")
+    kp = kpath(si)
+    prim = standard_structure(kp)
+    assert len(prim.species) == 2 and abs(prim.volume - 5.4307 ** 3 / 4) < 1e-6
+    txt = qe_input(prim, Options(calculation="bands", nbnd=12), kpath(prim))
+    assert "verbosity = 'high'" in txt and "nbnd = 12" in txt and "K_POINTS crystal_b" in txt
+    assert "    0.50000000   0.00000000   0.50000000" in txt and "!G" in txt and "!X" in txt
+    k = kpoints(prim, Options(calculation="bands"), kpath(prim))
+    assert k.splitlines()[2] == "Line-mode" and k.count("! G") == 3
+    nscf = qe_input(prim, Options(calculation="nscf", k_spacing=0.3))
+    assert "tetrahedra_opt" in nscf
+
+
+def test_generate_endpoint_uses_primitive_cell(app, admin):
+    c = admin
+    r = c.post("/api/tools/structure", json={"text": SI_CIF, "filename": "Si.cif"})
+    assert r.status_code == 200
+    sym = r.json()["symmetry"]
+    assert sym["lattice"] == "FCC" and sym["primitive"]["natoms"] == 2 and sym["path"][0][:3] == ["Γ", "X", "W"]
+    r = c.post("/api/tools/generate", json={"text": SI_CIF, "filename": "Si.cif", "calculation": "bands", "prefix": "si"})
+    out = r.json()
+    assert "nat = 2" in out["files"]["si.bands.in"] and any("FCC" in n for n in out["notes"])
+    r = c.post("/api/tools/generate", json={"text": SI_CIF, "filename": "Si.cif", "primitive": False})
+    assert "nat = 8" in r.json()["files"]["calc.scf.in"]

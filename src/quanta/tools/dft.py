@@ -1,9 +1,11 @@
 """Input files for Quantum ESPRESSO (pw.x) and VASP from a structure and a few physical choices."""
 
+import itertools
 from dataclasses import dataclass, field
 from typing import Literal
 
 from .structure import HUBBARD_SHELL, MAGNETIC, MASSES, Structure, kgrid
+from .symmetry import KPath
 
 Calc = Literal["scf", "relax", "vc-relax", "nscf", "bands"]
 
@@ -26,6 +28,8 @@ class Options:
     pseudo: dict[str, str] = field(default_factory=dict)  # element → UPF file
     vdw: Literal["none", "d3"] = "none"
     soc: bool = False
+    nbnd: int | None = None
+    path_points: int = 100  # total points along the band path
 
 
 def default_pseudo(el: str, functional: str) -> str:
@@ -37,7 +41,11 @@ def _f(x: float) -> str:
     return f"{x:.10f}".rstrip("0").rstrip(".") if x != int(x) else f"{x:.1f}"
 
 
-def qe_input(s: Structure, o: Options) -> str:
+def _ascii(label: str) -> str:
+    return label.replace("Γ", "G").replace("Σ", "S")
+
+
+def qe_input(s: Structure, o: Options, kp: KPath | None = None) -> str:
     els = s.elements
     k = kgrid(s.cell, o.k_spacing)
     ecutrho = o.ecutrho or 8 * o.ecutwfc
@@ -46,11 +54,17 @@ def qe_input(s: Structure, o: Options) -> str:
              f"  pseudo_dir = '{o.pseudo_dir}'", "  tprnfor = .true.", "  tstress = .true."]
     if o.calculation in ("relax", "vc-relax"):
         lines += ["  forc_conv_thr = 1.0d-4", "  etot_conv_thr = 1.0d-5"]
+    if o.calculation in ("bands", "nscf"):
+        lines.append("  verbosity = 'high'")  # otherwise pw.x hides the eigenvalues when there are ≥ 100 k-points
     lines += ["/", "&SYSTEM", "  ibrav = 0", f"  nat = {len(s.species)}", f"  ntyp = {len(els)}",
               f"  ecutwfc = {_f(o.ecutwfc)}", f"  ecutrho = {_f(ecutrho)}"]
+    if o.nbnd:
+        lines.append(f"  nbnd = {o.nbnd}")
     if o.functional != "PBE":
         lines.append("  input_dft = '" + {"PBEsol": "pbesol", "LDA": "pz"}[o.functional] + "'")
-    if o.metal or spin:
+    if o.calculation == "nscf":  # DOS: tetrahedra on a denser grid
+        lines.append("  occupations = 'tetrahedra_opt'")
+    elif o.metal or spin:
         lines += ["  occupations = 'smearing'", "  smearing = 'mv'", f"  degauss = {_f(o.smearing_ry)}"]
     if spin and not o.soc:
         lines.append("  nspin = 2")
@@ -74,7 +88,14 @@ def qe_input(s: Structure, o: Options) -> str:
     lines += [f"  {v[0]:14.9f} {v[1]:14.9f} {v[2]:14.9f}" for v in s.cell]
     lines += ["", "ATOMIC_POSITIONS crystal"]
     lines += [f"  {el:<3} {p[0]:14.9f} {p[1]:14.9f} {p[2]:14.9f}" for el, p in zip(s.species, s.frac)]
-    lines += ["", "K_POINTS automatic", f"  {k[0]} {k[1]} {k[2]} 0 0 0"]
+    if o.calculation == "bands" and kp is not None:
+        pts = kp.sample(o.path_points, s.cell)
+        lines += ["", "K_POINTS crystal_b", f"  {len(pts)}"]
+        lines += [f"  {c[0]:12.8f} {c[1]:12.8f} {c[2]:12.8f} {n:4d}  !{_ascii(lab)}" for c, lab, n in pts]
+    else:
+        if o.calculation == "nscf":
+            k = [2 * x for x in k]
+        lines += ["", "K_POINTS automatic", f"  {k[0]} {k[1]} {k[2]} 0 0 0"]
     us = {el: u for el, u in o.hubbard_u.items() if u and el in els}
     if us:  # QE ≥ 7.1 syntax
         lines += ["", "HUBBARD {ortho-atomic}"]
@@ -128,8 +149,25 @@ def incar(s: Structure, o: Options) -> str:
     return "\n".join(lines) + "\n"
 
 
-def kpoints(s: Structure, o: Options) -> str:
+def dos_input(o: Options) -> str:
+    return (f"&DOS\n  prefix = '{o.prefix}'\n  outdir = './tmp'\n  fildos = '{o.prefix}.dos'\n"
+            "  DeltaE = 0.01\n/\n")
+
+
+def kpoints(s: Structure, o: Options, kp: KPath | None = None) -> str:
+    if o.calculation == "bands" and kp is not None:
+        per = max(5, round(o.path_points / max(1, sum(len(seg) - 1 for seg in kp.path))))
+        out = [f"k-path {kp.lattice.variant} (Setyawan-Curtarolo)", str(per), "Line-mode", "Reciprocal"]
+        for seg in kp.path:
+            for a, b in itertools.pairwise(seg):
+                for lab in (a, b):
+                    c = kp.in_cell(lab, s.cell)
+                    out.append(f"  {c[0]:12.8f} {c[1]:12.8f} {c[2]:12.8f}  ! {_ascii(lab)}")
+                out.append("")
+        return "\n".join(out)
     k = kgrid(s.cell, o.k_spacing)
+    if o.calculation == "nscf":
+        k = [2 * x for x in k]
     return f"Automatic mesh (spacing {o.k_spacing} 1/Å)\n0\nGamma\n  {k[0]} {k[1]} {k[2]}\n  0 0 0\n"
 
 

@@ -42,12 +42,12 @@ interface Dataset {
   filename: string
   size: number
   reader: string
-  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'table'
+  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'table'
   lab_id: number | null
   lab_code: string | null
   owner: { id: number; name: string } | null
   columns: Col[]
-  meta: Record<string, string | number | boolean>
+  meta: Record<string, string | number | boolean | [number, string][]>
   plot: { x: number; y: number[]; log_x: boolean; log_y: boolean }
   error: string
   notes: string
@@ -56,7 +56,7 @@ interface Dataset {
   can_edit: boolean
   data?: (number | null)[][]
 }
-const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', table: 'gray' }
+const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', table: 'gray' }
 const label = (c?: Col) => (c ? (c.unit ? `${c.name} (${c.unit})` : c.name) : '')
 
 // ================================================================ list + upload
@@ -226,6 +226,8 @@ export function DatasetPage() {
 
       {d.error ? (
         <Alert color="gray">{t('data.unreadable')}</Alert>
+      ) : d.kind === 'bands' && d.data ? (
+        <BandsView d={d} onRef={(v) => save({ e_ref_eV: v } as Partial<Dataset>)} canEdit={d.can_edit} />
       ) : (
         <>
           <Paper withBorder p="md">
@@ -237,7 +239,8 @@ export function DatasetPage() {
               {range && <Button size="xs" variant="subtle" leftSection={<IconZoomReset size={14} />} onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
             </Group>
             <DataChart series={series} xLabel={label(cols[plot.x])} yLabel={plot.y.length === 1 ? label(cols[y0]) : cols[y0]?.unit || ''} logX={plot.log_x} logY={plot.log_y}
-              range={range} onRange={setRange} markers={markers} fit={fitLine} hidden={hidden} onToggle={(i) => setHidden((h) => (h.includes(i) ? h.filter((x) => x !== i) : [...h, i]))} />
+              range={range} onRange={setRange} markers={markers} fit={fitLine} hidden={hidden} onToggle={(i) => setHidden((h) => (h.includes(i) ? h.filter((x) => x !== i) : [...h, i]))}
+              rules={cols[plot.x]?.name === 'E − E_F' ? [{ x: 0, label: 'E_F' }] : []} />
             <Text size="xs" c="dimmed" mt={4}>{t('data.zoomHelp')}</Text>
           </Paper>
 
@@ -297,7 +300,7 @@ export function DatasetPage() {
           {Object.keys(d.meta).length === 0 && <Text size="sm" c="dimmed">—</Text>}
           <Table fz="sm" verticalSpacing={2}>
             <Table.Tbody>
-              {Object.entries(d.meta).map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
+              {Object.entries(d.meta).filter(([k]) => k !== 'kpath_labels').map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
             </Table.Tbody>
           </Table>
         </Paper>
@@ -315,6 +318,43 @@ export function DatasetPage() {
         </Paper>
       </SimpleGrid>
     </Stack>
+  )
+}
+
+// ================================================================ band structure
+
+function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null) => void; canEdit: boolean }) {
+  const { t } = useTranslation()
+  const m = d.meta
+  const saved = typeof m.e_ref_eV === 'number' ? m.e_ref_eV : null
+  const [ref, setRef] = useState<number | ''>(saved ?? '')
+  const [lo, setLo] = useState<number | ''>(-8)
+  const [hi, setHi] = useState<number | ''>(6)
+  const [range, setRange] = useState<[number, number] | null>(null)
+  const has = typeof ref === 'number'
+  const xs = d.data![0]
+  const series: Series[] = d.columns.slice(1).map((c, i) => ({ name: c.name, xs, ys: d.data![i + 1].map((v) => (v === null ? null : v - (has ? ref : 0))) }))
+  const colors = series.map((s) => (s.name.includes('↓') ? 'var(--series-2)' : 'var(--series-1)'))
+  const ticks = (Array.isArray(m.kpath_labels) ? m.kpath_labels : []).map(([x, label]) => ({ x, label }))
+  const num = (v: unknown) => (typeof v === 'number' ? v.toFixed(3) : String(v))
+  return (
+    <Paper withBorder p="md">
+      <Group mb="sm" gap="sm" align="flex-end">
+        <NumberInput label={t('data.eRef')} description={t('data.eRefHelp')} value={ref} onChange={(v) => setRef(v === '' ? '' : Number(v))} decimalScale={4} step={0.1} w={240} suffix=" eV" />
+        {canEdit && ref !== (saved ?? '') && <Button size="xs" variant="light" onClick={() => onRef(has ? ref : null)}>{t('data.saveRef')}</Button>}
+        {has && <NumberInput label={t('data.eMin')} value={lo} onChange={(v) => setLo(v === '' ? '' : Number(v))} w={110} step={1} />}
+        {has && <NumberInput label={t('data.eMax')} value={hi} onChange={(v) => setHi(v === '' ? '' : Number(v))} w={110} step={1} />}
+        {range && <Button size="xs" variant="subtle" leftSection={<IconZoomReset size={14} />} onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
+      </Group>
+      <DataChart series={series} xLabel={t('data.kpath')} yLabel={has ? 'E − E_F (eV)' : 'E (eV)'} xTicks={ticks.length ? ticks : undefined}
+        rules={has ? [{ y: 0, label: 'E_F' }] : []} colors={colors} legend={false} range={range} onRange={setRange}
+        yDomain={has && typeof lo === 'number' && typeof hi === 'number' && hi > lo ? [lo, hi] : undefined} />
+      <Group gap="lg" mt="xs">
+        {m.spins === 2 && <Text size="xs"><span style={{ color: 'var(--series-1)' }}>━</span> spin ↑ · <span style={{ color: 'var(--series-2)' }}>━</span> spin ↓</Text>}
+        {m.gap_eV !== undefined && <Text size="sm">{t('data.gap')}: <b>{num(m.gap_eV)} eV</b> ({String(m.gap_type)})</Text>}
+        <Text size="xs" c="dimmed">{t('data.bandsHelp')}</Text>
+      </Group>
+    </Paper>
   )
 }
 

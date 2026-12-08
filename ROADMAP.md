@@ -151,7 +151,10 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ Ajuste linear com incertezas e R²; Curie-Weiss (θ, C) e Arrhenius (Eₐ); picos com FWHM,
   distância interplanar e tamanho de cristalito (Scherrer)
 - ✅ Exportar as colunas lidas em CSV; baixar o original; compartilhar com o laboratório
-- ⬜ Próximos leitores: Bruker .raw/.brml, VAMAS (XPS), .spc/.wdf/OPUS, HDF5/NeXus, vasprun.xml (DOS/bandas),
+- ✅ Estrutura de bandas e DOS: saída do `pw.x` (bands/nscf, com spin), `dos.x`/`projwfc.x`, `vasprun.xml`
+  e `DOSCAR` do VASP; rótulos Γ, X, L… achados sozinhos pela estrutura do próprio arquivo; gap direto/indireto;
+  zero em E_F ou no topo da valência (ajustável e salvo)
+- ⬜ Próximos leitores: Bruker .raw/.brml, VAMAS (XPS), .spc/.wdf/OPUS, HDF5/NeXus, PROCAR (bandas projetadas),
   imagens de microscopia, FITS
 - ⬜ Ligar dados a amostras, reservas e entradas do caderno pela interface; gráficos dentro do caderno
 
@@ -193,7 +196,12 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
   vc-relax, nscf, bandas; PBE/PBEsol/LDA; smearing; spin; DFT+U no cartão `HUBBARD` do QE ≥ 7.1;
   SOC; D3) e POSCAR/INCAR/KPOINTS do VASP (+U, MAGMOM, dica de POTCAR); malha k pela densidade
 - ✅ Validado rodando o `pw.x` 7.2 com inputs gerados (Si a partir de CIF; Fe bcc magnético com +U)
-- ⬜ Caminho de bandas na zona de Brillouin (k-path), DOS/bandas a partir das saídas, convergência
-  automática de corte e pontos k, enviar o cálculo ao cluster e acompanhar a fila
+- ✅ Rede de Bravais e caminho de bandas (Setyawan-Curtarolo, as 14 redes e 25 variantes) em Python puro:
+  célula primitiva pelos átomos, redução de Delaunay, grupo pontual do cristal; validado contra o pymatgen
+  em 70 estruturas. Gera `K_POINTS crystal_b` (QE) e `KPOINTS` em modo de linha (VASP), opção de célula
+  primitiva padrão, `nbnd`, nscf com tetraedros + entrada do `dos.x`
+- ✅ Validado rodando o `pw.x` 7.2: Si scf → bandas (gap indireto 0,57 eV, PBE) → nscf → `dos.x`
+- ⬜ Convergência automática de corte e pontos k, enviar o cálculo ao cluster e acompanhar a fila,
+  bandas projetadas (PROCAR/projwfc), desenho da zona de Brillouin
 - ⬜ Monte Carlo (Ising/Heisenberg) e outras ferramentas (ajuste de curvas não linear, conversão de unidades)
 
