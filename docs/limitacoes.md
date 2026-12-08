@@ -54,8 +54,20 @@ química, estatística). Falta:
 
 ## Dados e medidas
 
-- Leitores que faltam: Bruker .raw/.brml, VAMAS (XPS), .spc/.wdf/OPUS, HDF5/NeXus, microscopia, FITS e outros da
-  tabela do ROADMAP (seção 7).
+- Leitores que faltam: Bruker .brml (sem arquivo de exemplo) e .raw v1/v2/v4 (só a v3 "RAW1.01" é lida),
+  HDF5/NeXus, microscopia e os outros da tabela do ROADMAP (seção 7).
+- **Imagens não são mostradas** (FITS 2D, mapas Raman do .wdf, microscopia): o modelo de dados é de colunas.
+- **XPS:** energia de ligação = hν − KE conferida em Kratos (VAMAS) e SPECS com picos conhecidos; outros fabricantes
+  (Thermo, PHI) não conferidos. VAMAS com lista de inclusão de parâmetros ou eixo irregular não é lido. Falta o
+  essencial da análise de XPS: fundo Shirley/Tougaard, ajuste de vários picos com vínculos (dubletos, razão de
+  áreas), fatores de sensibilidade e quantificação atômica, correção de carregamento (C 1s em 284,8 eV).
+- **SPC:** formato antigo (0x4D) e big-endian não lidos; arquivos com muitos espectros de eixos próprios (XYXY):
+  só os 10 primeiros.
+- **WDF:** mapas e linhas viram média + até 8 espectros; posições (ORGN/WMAP), imagem branca e mapas não lidos.
+- **OPUS:** só o espectro principal (absorbância/transmitância, ou canal único); interferograma e fase ignorados;
+  testado com arquivos reais do spectrochempy mas o teste automático usa arquivo sintético (licença dos exemplos).
+- **FITS:** tabelas só com colunas numéricas escalares; espectro 1D só com WCS linear (CRVAL/CDELT); imagens e
+  cubos não mostrados; arquivos comprimidos (.fz) não lidos.
 - Ajuste não linear: sem vínculos (parâmetro fixo ou limitado), sem soma de vários picos de uma vez, sem
   subtração de fundo (Shirley/Tougaard para XPS).
 - Dados não se ligam ainda a amostras, reservas ou entradas do caderno pela interface; sem gráfico dentro do caderno.

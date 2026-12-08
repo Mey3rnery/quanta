@@ -1184,6 +1184,7 @@ const ptBR = {
     band: "Banda",
     fsUnits: "Vetores de onda em 2π/a; a zona de Brillouin aparece em cinza.",
     fsNone: "Nenhuma banda cruza esta energia.",
+    reverseX: "x invertido",
     eRef: "Zero de energia (E_F ou topo da valência)",
     eRefHelp: "da saída do scf; em isolantes já vem o topo da valência",
     saveRef: "Salvar",

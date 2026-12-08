@@ -51,7 +51,7 @@ interface Dataset {
   owner: { id: number; name: string } | null
   columns: Col[]
   meta: Record<string, string | number | boolean | [number, string][]>
-  plot: { x: number; y: number[]; log_x: boolean; log_y: boolean }
+  plot: { x: number; y: number[]; log_x: boolean; log_y: boolean; reverse_x?: boolean }
   error: string
   notes: string
   tags: string[]
@@ -269,10 +269,11 @@ export function DatasetPage() {
               <Select label={t('data.xAxis')} data={colOpts} value={String(plot.x)} onChange={(v) => { setRange(null); setFit(null); setPeaks(null); setMarkers([]); save({ plot: { ...plot, x: Number(v), y: plot.y.filter((i) => i !== Number(v)).length ? plot.y.filter((i) => i !== Number(v)) : [Number(v) === 0 ? 1 : 0] } }) }} allowDeselect={false} w={220} />
               <MultiSelect label={t('data.yAxis')} data={colOpts.filter((o) => o.value !== String(plot.x))} value={plot.y.map(String)} onChange={(v) => v.length && save({ plot: { ...plot, y: v.map(Number) } })} w={320} maxValues={8} />
               <Switch label="log x" checked={plot.log_x} onChange={(e) => save({ plot: { ...plot, log_x: e.currentTarget.checked } })} />
+              <Switch label={t('data.reverseX')} checked={!!plot.reverse_x} onChange={(e) => save({ plot: { ...plot, reverse_x: e.currentTarget.checked } })} />
               <Switch label="log y" checked={plot.log_y} onChange={(e) => save({ plot: { ...plot, log_y: e.currentTarget.checked } })} />
               {range && <Button size="xs" variant="subtle" leftSection={<IconZoomReset size={14} />} onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
             </Group>
-            <DataChart series={series} xLabel={label(cols[plot.x])} yLabel={plot.y.length === 1 ? label(cols[y0]) : cols[y0]?.unit || ''} logX={plot.log_x} logY={plot.log_y}
+            <DataChart series={series} xLabel={label(cols[plot.x])} yLabel={plot.y.length === 1 ? label(cols[y0]) : cols[y0]?.unit || ''} logX={plot.log_x} logY={plot.log_y} reverseX={!!plot.reverse_x}
               range={range} onRange={setRange} markers={markers} fit={fitLine} curve={nl?.curve} hidden={hidden} onToggle={(i) => setHidden((h) => (h.includes(i) ? h.filter((x) => x !== i) : [...h, i]))}
               rules={cols[plot.x]?.name === 'E − E_F' ? [{ x: 0, label: 'E_F' }] : []} />
             <Text size="xs" c="dimmed" mt={4}>{t('data.zoomHelp')}</Text>
@@ -354,7 +355,7 @@ export function DatasetPage() {
           {Object.keys(d.meta).length === 0 && <Text size="sm" c="dimmed">—</Text>}
           <Table fz="sm" verticalSpacing={2}>
             <Table.Tbody>
-              {Object.entries(d.meta).filter(([k]) => !['kpath_labels', 'read_notes', 'final_structure', 'site_moments'].includes(k)).map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
+              {Object.entries(d.meta).filter(([k]) => !['kpath_labels', 'read_notes', 'final_structure', 'site_moments', 'title'].includes(k)).map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
             </Table.Tbody>
           </Table>
         </Paper>

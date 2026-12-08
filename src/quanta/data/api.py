@@ -21,7 +21,8 @@ from ..labs.models import Lab, LabMembership
 from ..notebook import storage
 from . import analysis, electronic, fermi, nlfit
 from .models import Dataset
-from .readers import MAX_POINTS, formats, parse
+from .readers import MAX_POINTS, formats, parse, parse_all
+from .vendors import ANODE_WL
 
 router = APIRouter(prefix="/api/data", dependencies=[Depends(current_user)])
 
@@ -156,31 +157,44 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
 
     def add(name: str, raw: bytes, parsed=None):
         sha, size = storage.store(settings.attachments_dir, io.BytesIO(raw))
-        d = Dataset(owner_id=user.id, lab_id=lab_id, title=name.rsplit(".", 1)[0][:300] or name, filename=name, sha256=sha,
-                    size=size, item_id=item_id, equipment_id=equipment_id, entry_id=entry_id)
         try:
-            p = parsed() if parsed else parse(raw, name)
-            if p.reader == "qe_matdyn" and structure[1] is not None:  # q path labelled with the cell of the scf / ph.x run
-                p = electronic.read_matdyn_freq(raw.decode("utf-8", "replace"), structure[1], structure[0])
-            if sum(len(c.values) for c in p.columns) > MAX_POINTS:
-                raise ValueError(f"arquivo grande demais para o gráfico (limite {MAX_POINTS} valores)")
-            d.reader, d.kind, d.meta = p.reader, p.kind, dict(p.meta)
-            if p.kind == "bands" and "e_ref_eV" not in p.meta and fermi is not None:
-                # metal: the bands run has no Fermi energy, the scf output sent along has it
-                d.meta.update(fermi_eV=fermi, e_ref_eV=fermi)
-                p.notes = [n for n in p.notes if "Fermi" not in n] + ["E_F tirado da saída do scf enviada junto"]
-            if p.notes:
-                d.meta["read_notes"] = p.notes
-            d.columns = [{"name": c.name, "unit": c.unit, "values": c.values} for c in p.columns]
-            d.plot = {"x": p.x, "y": p.y, "log_x": False, "log_y": p.log_y}
-            if p.meta.get("sample") or p.meta.get("title"):
-                d.title = str(p.meta.get("sample") or p.meta.get("title"))[:300]
+            got = parsed() if parsed else parse_all(raw, name)
+            ps = got if isinstance(got, list) else [got]
+            error = None
         except ValueError as e:
-            d.error = str(e)[:300]
-        db.add(d)
-        db.flush()
-        audit(db, user, "data.upload", d, reader=d.reader or "-")
-        out.append(d)
+            ps, error = [None], str(e)[:300]
+        stem = name.rsplit(".", 1)[0][:300] or name
+        for p in ps:
+            d = Dataset(owner_id=user.id, lab_id=lab_id, title=stem, filename=name, sha256=sha,
+                        size=size, item_id=item_id, equipment_id=equipment_id, entry_id=entry_id)
+            try:
+                if p is None:
+                    raise ValueError(error)
+                if p.reader == "qe_matdyn" and structure[1] is not None:  # q path labelled with the cell of the scf / ph.x run
+                    p = electronic.read_matdyn_freq(raw.decode("utf-8", "replace"), structure[1], structure[0])
+                if sum(len(c.values) for c in p.columns) > MAX_POINTS:
+                    raise ValueError(f"arquivo grande demais para o gráfico (limite {MAX_POINTS} valores)")
+                d.reader, d.kind, d.meta = p.reader, p.kind, dict(p.meta)
+                if p.kind == "bands" and "e_ref_eV" not in p.meta and fermi is not None:
+                    # metal: the bands run has no Fermi energy, the scf output sent along has it
+                    d.meta.update(fermi_eV=fermi, e_ref_eV=fermi)
+                    p.notes = [n for n in p.notes if "Fermi" not in n] + ["E_F tirado da saída do scf enviada junto"]
+                if p.notes:
+                    d.meta["read_notes"] = p.notes
+                d.columns = [{"name": c.name, "unit": c.unit, "values": c.values} for c in p.columns]
+                # XPS binding energy and IR wavenumber are drawn decreasing, as in every paper
+                rev = p.columns[p.x].name in ("Energia de ligação", "Número de onda")
+                d.plot = {"x": p.x, "y": p.y, "log_x": False, "log_y": p.log_y, "reverse_x": rev}
+                if len(ps) > 1:  # one file, several curves (XPS regions…): "file — region"
+                    d.title = f"{stem} — {p.meta.get('title') or ps.index(p) + 1}"[:300]
+                elif p.meta.get("sample") or p.meta.get("title"):
+                    d.title = str(p.meta.get("sample") or p.meta.get("title"))[:300]
+            except ValueError as e:
+                d.error = str(e)[:300]
+            db.add(d)
+            db.flush()
+            audit(db, user, "data.upload", d, reader=d.reader or "-")
+            out.append(d)
 
     # projwfc.x writes one file per atom and orbital: files of the same calculation (dropped together or in a .zip)
     # become a single PDOS dataset, whose original is a .zip with all of them
@@ -300,7 +314,8 @@ def patch(did: int, data: PatchIn, user: User = Depends(current_user), db: Sessi
         y = [int(i) for i in data.plot.get("y", []) if 0 <= int(i) < n and int(i) != x][:8]
         if not 0 <= x < n or not y:
             raise HTTPException(422, "invalid columns for the chart")
-        d.plot = {"x": x, "y": y, "log_x": bool(data.plot.get("log_x")), "log_y": bool(data.plot.get("log_y"))}
+        d.plot = {"x": x, "y": y, "log_x": bool(data.plot.get("log_x")), "log_y": bool(data.plot.get("log_y")),
+                  "reverse_x": bool(data.plot.get("reverse_x"))}
     if "lab_id" in fields:
         if data.lab_id:
             lab = db.get(Lab, data.lab_id)
@@ -408,12 +423,19 @@ class PeaksIn(BaseModel):
     x: int
     y: int
     prominence: float | None = Field(None, ge=0)
-    wavelength_A: float = Field(1.5406, gt=0)  # Cu Kα1 for the Scherrer estimate on XRD
+    wavelength_A: float | None = Field(None, gt=0)  # Scherrer on XRD: from the file (anode), else Cu Kα1
+
+
+def vendors_anode(meta) -> float | None:
+    """Kα1 wavelength of the anode named in the file (Cu, Co, Mo…)."""
+    a = str((meta or {}).get("anode", "")).strip().title()
+    return ANODE_WL.get(a)
 
 
 @router.post("/{did}/peaks")
 def peaks(did: int, data: PeaksIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     d = _get(db, did, user)
+    wl = data.wavelength_A or (d.meta or {}).get("wavelength_A") or vendors_anode(d.meta) or 1.5406
     xs, ys = analysis.clean_xy(*_cols(d, data.x, data.y))
     found = analysis.find_peaks(xs, ys, data.prominence)
     if d.kind == "xrd":
@@ -421,7 +443,7 @@ def peaks(did: int, data: PeaksIn, user: User = Depends(current_user), db: Sessi
 
         for p in found:
             p["d_spacing_A"] = data.wavelength_A / (2 * math.sin(math.radians(p["x"] / 2))) if p["x"] > 0 else None
-            p["scherrer_nm"] = analysis.scherrer_nm(p["x"], p["fwhm"], data.wavelength_A) if p["fwhm"] else None
+            p["scherrer_nm"] = analysis.scherrer_nm(p["x"], p["fwhm"], wl) if p["fwhm"] else None
     return found
 
 

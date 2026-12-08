@@ -537,6 +537,26 @@ def read_bxsf(raw: bytes, name: str) -> Parsed:
     return parsed_bxsf(raw, name)
 
 
+def _vendor(fn_name):
+    def reader(raw: bytes, name: str):
+        from . import vendors
+
+        return getattr(vendors, fn_name)(raw, name)
+
+    reader.__name__ = fn_name
+    return reader
+
+
+read_bruker_raw = _vendor("read_bruker_raw")
+read_uxd = _vendor("read_uxd")
+read_vamas = _vendor("read_vamas")
+read_specs_xy = _vendor("read_specs_xy")
+read_spc = _vendor("read_spc")
+read_wdf = _vendor("read_wdf")
+read_opus = _vendor("read_opus")
+read_fits = _vendor("read_fits")
+
+
 def read_matdyn_freq(raw: bytes, name: str) -> Parsed:
     from .electronic import read_matdyn_freq as f
 
@@ -567,6 +587,14 @@ READERS = [
     # (reader, extensions it's tried first for, description)
     (read_xrdml, (".xrdml",), "PANalytical XRDML (difração de raios X)"),
     (read_rigaku_ras, (".ras",), "Rigaku RAS (difração)"),
+    (read_bruker_raw, (".raw",), "Bruker DIFFRAC .raw (difração; versão 3)"),
+    (read_uxd, (".uxd",), "Bruker/Siemens .uxd (difração)"),
+    (read_vamas, (".vms", ".vamas"), "VAMAS (XPS, AES): uma região por dado, em energia de ligação"),
+    (read_specs_xy, (".xy",), "SPECS SpecsLab/Prodigy .xy (XPS, XAS): uma região por dado"),
+    (read_spc, (".spc",), "Galactic/Thermo GRAMS .spc (IR, Raman, NIR, UV-Vis, massa)"),
+    (read_wdf, (".wdf",), "Renishaw WiRE .wdf (Raman)"),
+    (read_opus, (".0", ".1", ".2", ".3", ".4", ".5", ".6", ".7", ".8", ".9"), "Bruker OPUS (FTIR): absorbância, transmitância ou canal único"),
+    (read_fits, (".fits", ".fit", ".fts"), "FITS (tabelas e espectros 1D)"),
     (read_quantum_design, (".dat",), "Quantum Design MPMS/PPMS/SQUID (.dat)"),
     (read_jcamp, (".jdx", ".dx", ".jcamp"), "JCAMP-DX (IR, Raman, UV-Vis, RMN)"),
     (read_qe_bands, (".out", ".log", ".txt"), "Quantum ESPRESSO pw.x bands/nscf (estrutura de bandas)"),
@@ -588,23 +616,34 @@ MAX_POINTS = 400_000  # numbers kept per dataset (everything beyond is rejected 
 
 
 def parse(raw: bytes, name: str) -> Parsed:
+    return parse_all(raw, name)[0]
+
+
+def parse_all(raw: bytes, name: str) -> list[Parsed]:
+    """Every curve of a file: most formats give one, some (XPS regions, SPC with several x axes) give many."""
     low = name.lower()
-    ordered = sorted(READERS, key=lambda r: not any(low.endswith(e) or low.split("/")[-1].startswith(e) for e in r[1]))
-    for fn, _, _ in ordered:
+    matches = lambda r: any(low.endswith(e) or low.split("/")[-1].startswith(e) for e in r[1])  # noqa: E731
+    ordered = sorted(READERS, key=lambda r: not matches(r))
+    reason = None
+    for fn, ext, desc in ordered:
         try:
-            p = fn(raw, name)
+            got = fn(raw, name)
         except NotMine:
             continue
-        except Exception:  # a broken file for this reader → try the next one
+        except Exception as e:  # a broken file for this reader → try the next one, but keep the reader's explanation
+            if reason is None and matches((fn, ext, desc)) and isinstance(e, ValueError):
+                reason = str(e)
             continue
-        total = sum(len(c.values) for c in p.columns)
-        if total > MAX_POINTS:
-            raise ValueError(f"arquivo grande demais para o gráfico ({total} valores; limite {MAX_POINTS})")
-        n = len(p.columns)
-        p.x = min(p.x, n - 1)
-        p.y = [i for i in p.y if i < n and i != p.x] or [i for i in range(n) if i != p.x][:1]
-        return p
-    raise ValueError("formato não reconhecido")
+        ps = got if isinstance(got, list) else [got]
+        for p in ps:
+            total = sum(len(c.values) for c in p.columns)
+            if total > MAX_POINTS:
+                raise ValueError(f"arquivo grande demais para o gráfico ({total} valores; limite {MAX_POINTS})")
+            n = len(p.columns)
+            p.x = min(p.x, n - 1)
+            p.y = [i for i in p.y if i < n and i != p.x] or [i for i in range(n) if i != p.x][:1]
+        return ps
+    raise ValueError(reason or "formato não reconhecido")
 
 
 def formats() -> list[dict]:

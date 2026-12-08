@@ -43,7 +43,7 @@ export const PAD = { top: 14, right: 16, bottom: 44, left: 72 }
  */
 export default function DataChart({
   series, xLabel, yLabel, logX, logY, markers = [], fit, range, onRange, hidden = [], onToggle,
-  xTicks, rules = [], colors, yDomain, legend = true, dots = [], dashed = [], curve, fat = [],
+  xTicks, rules = [], colors, yDomain, legend = true, dots = [], dashed = [], curve, fat = [], reverseX = false,
 }: {
   series: Series[]
   xLabel: string
@@ -72,6 +72,8 @@ export default function DataChart({
   curve?: [number, number][]
   /** fat bands: per group a colour and, per series, the weight (0–1) of each point, drawn as circles */
   fat?: { color: string; w: ((number | null)[] | undefined)[] }[]
+  /** x grows to the left (XPS binding energy, IR wavenumber) */
+  reverseX?: boolean
 }) {
   const { ref, width } = useElementSize()
   const [drag, setDrag] = useState<[number, number] | null>(null)
@@ -126,10 +128,11 @@ export default function DataChart({
     const frac = (y1 - top) / (y1 - y0)
     if (frac < need) y1 = (top - y0 * need) / (1 - need) + (y1 - y0) * 0.01
   }
-  const X = (v: number) => PAD.left + ((tx(v, logX) - x0) / (x1 - x0)) * iw
+  const X = (v: number) => PAD.left + (reverseX ? 1 - (tx(v, logX) - x0) / (x1 - x0) : (tx(v, logX) - x0) / (x1 - x0)) * iw
   const Y = (v: number) => PAD.top + (1 - (tx(v, logY) - y0) / (y1 - y0)) * ih
   const invX = (px: number) => {
-    const t = x0 + ((px - PAD.left) / iw) * (x1 - x0)
+    const f = (px - PAD.left) / iw
+    const t = x0 + (reverseX ? 1 - f : f) * (x1 - x0)
     return logX ? 10 ** t : t
   }
   const ticks = (a: number, b: number, log?: boolean) => {
@@ -194,8 +197,10 @@ export default function DataChart({
         onPointerMove={(e) => { const x = localX(e); setHoverX(x >= PAD.left && x <= PAD.left + iw ? x : null); setHoverY(e.clientY - e.currentTarget.getBoundingClientRect().top); if (drag) setDrag([drag[0], x]) }}
         onPointerUp={() => {
           if (drag && Math.abs(drag[1] - drag[0]) > 6) {
-            const a = invX(Math.min(drag[0], drag[1]))
-            const b = invX(Math.max(drag[0], drag[1]))
+            const p = invX(drag[0])
+            const q = invX(drag[1])
+            const a = Math.min(p, q)
+            const b = Math.max(p, q)
             onRange([a, b])
           }
           setDrag(null)

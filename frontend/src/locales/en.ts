@@ -1186,6 +1186,7 @@ const en: Messages = {
     band: "Band",
     fsUnits: "Wave vectors in 2π/a; the Brillouin zone is drawn in grey.",
     fsNone: "No band crosses this energy.",
+    reverseX: "reverse x",
     eRef: "Energy zero (E_F or valence band top)",
     eRefHelp: "from the scf output; insulators already get the valence top",
     saveRef: "Save",

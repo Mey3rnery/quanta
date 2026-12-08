@@ -154,8 +154,13 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ Estrutura de bandas e DOS: saída do `pw.x` (bands/nscf, com spin), `dos.x`/`projwfc.x`, `vasprun.xml`
   e `DOSCAR` do VASP; rótulos Γ, X, L… achados sozinhos pela estrutura do próprio arquivo; gap direto/indireto;
   zero em E_F ou no topo da valência (ajustável e salvo)
-- ⬜ Próximos leitores: Bruker .raw/.brml, VAMAS (XPS), .spc/.wdf/OPUS, HDF5/NeXus, PROCAR (bandas projetadas),
-  imagens de microscopia, FITS
+- ✅ Leitores de instrumentos (Python puro, testados com arquivos reais de projetos abertos): Bruker DIFFRAC .raw
+  (v3) e .uxd; XPS em VAMAS (Kratos, Thermo, CasaXPS) e SPECS .xy, uma região por dado, em energia de ligação;
+  Galactic/Thermo .spc (IR, Raman, NIR, UV-Vis, massa); Renishaw .wdf (Raman, média de mapas); Bruker OPUS (FTIR);
+  FITS (tabelas e espectros 1D). Eixo x invertido sozinho para energia de ligação e número de onda; Scherrer
+  usa o comprimento de onda do arquivo
+- ⬜ Imagens (microscopia .dm3/.dm4/.tif/.emd, AFM, FITS 2D, mapas Raman) com visualizador próprio
+- ⬜ Próximos leitores: Bruker .brml e .raw v1/v2/v4, HDF5/NeXus, BioLogic .mpr, Horiba/Jobin Yvon, OMNIC .spa
 - ⬜ Ligar dados a amostras, reservas e entradas do caderno pela interface; gráficos dentro do caderno
 
 ### Formatos planejados (referência)
