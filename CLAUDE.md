@@ -65,8 +65,10 @@ uv run python -m quanta.cli serve | create-user ...
   maduras em vez de escrever do zero, desde que:
   - a licença seja compatível com AGPL (MIT, BSD, Apache-2.0, MPL-2.0, LGPL, GPL; nada de "só uso não comercial");
   - tenham pacote pronto para Linux, Windows e macOS (o app desktop vai embutir tudo num instalador só).
-  - O código feito à mão que já existe (`tools/symmetry.py`, `data/readers.py`, `data/vendors.py`, `data/images.py`)
-    foi validado e fica; troque por biblioteca só se ela trouxer algo que falta.
+  - Pedido dele (08/12/2026): **leitura de arquivos, Monte Carlo e visualização 3D** devem usar bibliotecas
+    especializadas, mesmo que não sejam Python (via módulo de ponte: binding, programa externo ou JS/WASM no
+    navegador). A parte de **DFT fica como está** (`tools/dft.py`, `tools/symmetry.py`, `data/electronic.py`):
+    ele achou as bibliotecas existentes piores do que o que foi feito aqui.
 - Entradas do caderno são **revisões só de acréscimo**, encadeadas por hash SHA-256. Nunca edite nem
   apague uma revisão.
 - **Editor do caderno:** BlockNote (`components/blocks/`). A revisão guarda o JSON dos blocos em `blocks` (entra no
