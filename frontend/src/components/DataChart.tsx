@@ -43,7 +43,7 @@ export const PAD = { top: 14, right: 16, bottom: 44, left: 72 }
  */
 export default function DataChart({
   series, xLabel, yLabel, logX, logY, markers = [], fit, range, onRange, hidden = [], onToggle,
-  xTicks, rules = [], colors, yDomain, legend = true, dots = [], dashed = [],
+  xTicks, rules = [], colors, yDomain, legend = true, dots = [], dashed = [], curve,
 }: {
   series: Series[]
   xLabel: string
@@ -68,6 +68,8 @@ export default function DataChart({
   dots?: number[]
   /** series drawn dashed (a second calculation over the first) */
   dashed?: number[]
+  /** a fitted curve (any shape), drawn dashed over the data */
+  curve?: [number, number][]
 }) {
   const { ref, width } = useElementSize()
   const [drag, setDrag] = useState<[number, number] | null>(null)
@@ -230,6 +232,10 @@ export default function DataChart({
               {r.label && <text className="chart-tick" x={r.x !== undefined ? X(r.x) + 4 : PAD.left + iw - 4} y={r.y !== undefined ? Y(r.y) - 4 : PAD.top + 12} textAnchor={r.x !== undefined ? 'start' : 'end'}>{r.label}</text>}
             </g>
           ))}
+          {curve && curve.length > 1 && (
+            <path d={curve.filter(([x, y]) => Number.isFinite(y) && (!logY || y > 0) && (!logX || x > 0)).map(([x, y], k) => `${k ? 'L' : 'M'}${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join('')}
+              fill="none" stroke="var(--mantine-color-text)" strokeWidth={1.5} strokeDasharray="6 4" />
+          )}
           {fit && (() => {
             const n = 60
             const d = Array.from({ length: n + 1 }, (_, k) => fit.xmin + ((fit.xmax - fit.xmin) * k) / n)

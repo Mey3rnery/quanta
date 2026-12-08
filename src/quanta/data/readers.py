@@ -395,7 +395,71 @@ def read_qe_out(raw: bytes, name: str) -> Parsed:
     y = [1]
     if len(acc) == n:
         cols.append(Column("Precisão SCF estimada", "Ry", acc))
+    # spin-polarized: magnetization along the SCF and the moment of each atom at the end
+    tot = [float(v) for v in re.findall(r"total magnetization\s+=\s+(-?[\d.]+)", text)]
+    ab = [float(v) for v in re.findall(r"absolute magnetization\s+=\s+(-?[\d.]+)", text)]
+    if len(tot) >= n and len(ab) >= n:
+        cols += [Column("Magnetização total", "µB/célula", tot[:n]), Column("Magnetização absoluta", "µB/célula", ab[:n])]
+    sites = qe_site_moments(text)
+    if sites:
+        meta["site_moments"] = sites
     return Parsed("qe_pw_out", "dft", cols, meta, 0, y)
+
+
+def qe_site_moments(text: str) -> list[dict]:
+    """Last 'Magnetic moment per site' table of a pw.x output, with each atom's label (Fe1, Fe2…) from the input."""
+    labels = re.findall(r"^\s+\d+\s+(\S+)\s+tau\(\s*\d+\)", text, re.M)
+    blocks = text.split("Magnetic moment per site")
+    if len(blocks) < 2:
+        return []
+    rows = re.findall(r"atom\s+(\d+)\s+\(R=\s*([\d.]+)\)\s+charge=\s*(-?[\d.]+)\s+magn=\s*(-?[\d.]+)", blocks[-1].split("\n\n")[0])
+    return [{"atom": int(a), "label": labels[int(a) - 1] if int(a) <= len(labels) else "", "charge": float(c), "moment": float(m)}
+            for a, _, c, m in rows]
+
+
+# ---------------------------------------------------------------- VASP OUTCAR
+
+
+def read_outcar(raw: bytes, name: str) -> Parsed:
+    text = decode(raw)
+    if "vasp." not in text[:300] or "POTCAR:" not in text[:20000]:
+        raise NotMine
+    en = [float(v) for v in re.findall(r"energy\(sigma->0\) =\s+(-?[\d.]+)", text)]
+    if not en:
+        raise NotMine
+    # one energy per electronic step; the ionic steps are the "FREE ENERGIE OF THE ION-ELECTRON SYSTEM" blocks
+    ionic = [float(v) for v in re.findall(r"FREE ENERGIE OF THE ION-ELECTRON SYSTEM.*?energy\(sigma->0\) =\s+(-?[\d.]+)", text, re.S)]
+    steps = ionic or en[-1:]
+    cols = [Column("Passo iônico", "", list(range(1, len(steps) + 1))), Column("E0", "eV", steps)]
+    meta = {"code": "VASP", "ionic_steps": len(steps), "final_E0_eV": steps[-1]}
+    v = re.search(r"vasp\.(\S+)", text[:300])
+    if v:
+        meta["version"] = v.group(1)
+    ef = re.findall(r"E-fermi :\s+(-?[\d.]+)", text)
+    if ef:
+        meta["fermi_eV"] = float(ef[-1])
+    mag = re.findall(r"number of electron\s+[\d.]+\s+magnetization\s+(-?[\d.]+)", text)
+    if mag:
+        meta["total_magnetization_muB"] = float(mag[-1])
+    # element of each ion from the POTCAR titles and "ions per type"
+    types = re.findall(r"POTCAR:\s+\S+\s+([A-Z][a-z]?)", text)
+    types = list(dict.fromkeys(types))
+    per = re.search(r"ions per type =\s+([\d ]+)", text)
+    labels = []
+    if per:
+        for el, k in zip(types, per.group(1).split()):
+            labels += [el] * int(k)
+    blocks = text.split("magnetization (x)")
+    if len(blocks) > 1:
+        sites = []
+        for m in re.finditer(r"^[ \t]+(\d+)[ \t]+((?:-?[\d.]+[ \t]*)+)$", blocks[-1].split("\ntot")[0], re.M):
+            vals = [float(x) for x in m.group(2).split()]
+            i = int(m.group(1))
+            sites.append({"atom": i, "label": labels[i - 1] if i <= len(labels) else "", "moment": vals[-1],
+                          "orbitals": dict(zip(["s", "p", "d", "f"], vals[:-1]))})
+        if sites:
+            meta["site_moments"] = sites
+    return Parsed("vasp_outcar", "dft", cols, meta, 0, [1])
 
 
 # ---------------------------------------------------------------- VASP OSZICAR
@@ -479,6 +543,7 @@ READERS = [
     (read_vasprun, (".xml",), "VASP vasprun.xml (bandas ou DOS)"),
     (read_doscar, ("doscar",), "VASP DOSCAR (DOS)"),
     (read_oszicar, ("oszicar",), "VASP OSZICAR"),
+    (read_outcar, ("outcar",), "VASP OUTCAR (energia por passo, momentos magnéticos por átomo)"),
     (read_xlsx, (".xlsx", ".xlsm"), "Excel (.xlsx)"),
     (read_text_table, (".csv", ".tsv", ".txt", ".dat", ".xy", ".xye", ".asc", ".prn"), "Texto: CSV/TSV/colunas, .xy/.xye"),
 ]

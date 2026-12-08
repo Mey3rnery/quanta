@@ -265,3 +265,49 @@ def test_relax_and_vc_relax_steps_and_final_structure(app, admin):
     cif = parse_structure(admin.get(f"/api/data/{did}/structure?fmt=cif").text, "x.cif")
     assert abs(cif.volume - 41.10918) < 1e-2 and len(cif.species) == 2
     assert admin.get(f"/api/data/{did}/structure?fmt=xyz").text.startswith("2\n")
+
+
+# ---------------------------------------------------------------- magnetic moments per site
+
+
+def test_qe_site_moments_antiferromagnet():
+    """Real QE 7.2 run: bcc Fe as two sites (Fe1, Fe2) started with opposite spins."""
+    p = parse((DATA / "fe_afm.scf.out").read_bytes(), "fe_afm.scf.out")
+    names = [c.name for c in p.columns]
+    assert "Magnetização total" in names and "Magnetização absoluta" in names
+    sites = p.meta["site_moments"]
+    assert [s["label"] for s in sites] == ["Fe1", "Fe2"]
+    assert sites[0]["moment"] > 1.4 and sites[1]["moment"] < -1.4
+    tot = p.columns[names.index("Magnetização total")].values
+    assert abs(tot[-1]) < 0.05  # moments cancel
+
+
+OUTCAR = """ vasp.6.3.2 18Jan22 (build Mar 13 2022) complex
+ POTCAR:    PAW_PBE Fe 06Sep2000
+ POTCAR:    PAW_PBE O 08Apr2002
+   ions per type =               2   2
+  FREE ENERGIE OF THE ION-ELECTRON SYSTEM (eV)
+  ---------------------------------------------------
+  free  energy   TOTEN  =       -38.10000000 eV
+
+  energy  without entropy=      -38.09000000  energy(sigma->0) =      -38.09500000
+ E-fermi :   5.1234     XC(G=0):  -9.0000     alpha+bet : -5.0000
+ number of electron      32.0000000 magnetization       0.0000100
+ magnetization (x)
+
+# of ion       s       p       d       tot
+------------------------------------------
+    1        0.021   0.015   3.512   3.548
+    2       -0.021  -0.015  -3.512  -3.548
+    3        0.000   0.001   0.000   0.001
+    4        0.000  -0.001   0.000  -0.001
+--------------------------------------------------
+tot          0.000   0.000   0.000   0.000
+"""
+
+
+def test_outcar_moments_by_ion():
+    p = parse(OUTCAR.encode(), "OUTCAR")
+    assert p.reader == "vasp_outcar" and p.meta["final_E0_eV"] == -38.095 and p.meta["fermi_eV"] == 5.1234
+    s = p.meta["site_moments"]
+    assert [x["label"] for x in s] == ["Fe", "Fe", "O", "O"] and s[1]["moment"] == -3.548 and s[0]["orbitals"]["d"] == 3.512

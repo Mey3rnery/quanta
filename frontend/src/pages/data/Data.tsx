@@ -156,6 +156,17 @@ export default function DataList() {
 
 // ================================================================ one dataset: chart + analysis
 
+interface NlFit {
+  model: string
+  formula: string
+  params: { name: string; value: number; error: number | null }[]
+  r2: number | null
+  n: number
+  curve: [number, number][]
+  fwhm?: number
+  mu_eff_muB?: number | null
+}
+
 export function DatasetPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -168,6 +179,10 @@ export function DatasetPage() {
   const [peaks, setPeaks] = useState<{ x: number; y: number; fwhm: number | null; d_spacing_A?: number | null; scherrer_nm?: number | null }[] | null>(null)
   const [fit, setFit] = useState<Record<string, number | null> | null>(null)
   const [transform, setTransform] = useState<'none' | 'curie' | 'arrhenius'>('none')
+  const [model, setModel] = useState('linear')
+  const [formula, setFormula] = useState('a*exp(-x/b) + c')
+  const [nl, setNl] = useState<NlFit | null>(null)
+  const models = useQuery({ queryKey: ['fit-models'], queryFn: () => api<{ id: string; formula: string; params: string[] }[]>('/data/fit-models'), staleTime: Infinity })
   const [notes, setNotes] = useState<string | null>(null)
   if (q.isError) return <Alert color="orange">{t('data.notFound')}</Alert>
   if (!q.data) return null
@@ -185,6 +200,13 @@ export function DatasetPage() {
   const series: Series[] = d.data ? plot.y.map((yi) => ({ name: label(cols[yi]), xs: d.data![plot.x], ys: d.data![yi] })) : []
   const colOpts = cols.map((c, i) => ({ value: String(i), label: label(c) }))
   const y0 = plot.y[0]
+  const runNl = async () => {
+    try {
+      setNl(await api<NlFit>(`/data/${id}/fit-nonlinear`, { json: { x: plot.x, y: y0, model, formula, xmin: range?.[0] ?? null, xmax: range?.[1] ?? null } }))
+    } catch (e) {
+      notifications.show({ color: 'red', message: (e as Error).message })
+    }
+  }
   const runFit = async () => {
     const tr = transform === 'curie' ? { transform_y: 'inverse' } : transform === 'arrhenius' ? { transform_y: 'ln', transform_x: 'inverse' } : {}
     try {
@@ -229,6 +251,7 @@ export function DatasetPage() {
         <Alert color="blue" variant="light" py="xs">{(d.meta.read_notes as unknown as string[]).map((n, i) => <Text key={i} size="sm">{n}</Text>)}</Alert>
       )}
       {!!d.meta.final_structure && <FinalStructure d={d} />}
+      {Array.isArray(d.meta.site_moments) && <SiteMoments sites={d.meta.site_moments as unknown as SiteMoment[]} />}
       {d.error ? (
         <Alert color="gray">{t('data.unreadable')}</Alert>
       ) : d.kind === 'bands' && d.data ? (
@@ -244,7 +267,7 @@ export function DatasetPage() {
               {range && <Button size="xs" variant="subtle" leftSection={<IconZoomReset size={14} />} onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
             </Group>
             <DataChart series={series} xLabel={label(cols[plot.x])} yLabel={plot.y.length === 1 ? label(cols[y0]) : cols[y0]?.unit || ''} logX={plot.log_x} logY={plot.log_y}
-              range={range} onRange={setRange} markers={markers} fit={fitLine} hidden={hidden} onToggle={(i) => setHidden((h) => (h.includes(i) ? h.filter((x) => x !== i) : [...h, i]))}
+              range={range} onRange={setRange} markers={markers} fit={fitLine} curve={nl?.curve} hidden={hidden} onToggle={(i) => setHidden((h) => (h.includes(i) ? h.filter((x) => x !== i) : [...h, i]))}
               rules={cols[plot.x]?.name === 'E − E_F' ? [{ x: 0, label: 'E_F' }] : []} />
             <Text size="xs" c="dimmed" mt={4}>{t('data.zoomHelp')}</Text>
           </Paper>
@@ -252,12 +275,32 @@ export function DatasetPage() {
           <SimpleGrid cols={{ base: 1, md: 2 }}>
             <Paper withBorder p="md">
               <Text fw={600} mb={4}>{t('data.fitTitle')}</Text>
-              <Text size="xs" c="dimmed" mb="sm">{t('data.fitHelp', { col: label(cols[y0]) })}</Text>
-              <Group align="flex-end">
-                <SegmentedControl size="xs" value={transform} onChange={(v) => { setTransform(v as typeof transform); setFit(null) }}
-                  data={[{ value: 'none', label: t('data.fitLinear') }, { value: 'curie', label: 'Curie-Weiss (1/y)' }, { value: 'arrhenius', label: 'Arrhenius (ln y × 1/x)' }]} />
-                <Button size="xs" onClick={runFit}>{t('data.fit')}</Button>
+              <Text size="xs" c="dimmed" mb="sm">{t('data.fitHelp2', { col: label(cols[y0]) })}</Text>
+              <Group align="flex-end" gap="xs">
+                <Select size="xs" w={260} label={t('data.fitModel')} allowDeselect={false} value={model}
+                  onChange={(v) => { setModel(v ?? 'linear'); setFit(null); setNl(null) }}
+                  data={[
+                    { group: t('data.fitLinearGroup'), items: [{ value: 'linear', label: t('data.fitLinear') }] },
+                    { group: t('data.fitNonlinearGroup'), items: [...(models.data ?? []).map((m) => ({ value: m.id, label: `${t(`data.models.${m.id}`)} · ${m.formula}` })), { value: 'custom', label: t('data.models.custom') }] },
+                  ]} />
+                {model === 'linear' && (
+                  <SegmentedControl size="xs" value={transform} onChange={(v) => { setTransform(v as typeof transform); setFit(null) }}
+                    data={[{ value: 'none', label: 'y = a·x + b' }, { value: 'curie', label: 'Curie-Weiss (1/y)' }, { value: 'arrhenius', label: 'Arrhenius (ln y × 1/x)' }]} />
+                )}
+                {model === 'custom' && <TextInput size="xs" w={240} label={t('data.formula')} description={t('data.formulaHelp')} value={formula} onChange={(e) => setFormula(e.currentTarget.value)} ff="monospace" />}
+                <Button size="xs" onClick={model === 'linear' ? runFit : runNl}>{t('data.fit')}</Button>
+                {nl && <Button size="xs" variant="subtle" onClick={() => setNl(null)}>{t('data.clear')}</Button>}
               </Group>
+              {nl && model !== 'linear' && (
+                <Table mt="sm" fz="sm" verticalSpacing={2}>
+                  <Table.Tbody>
+                    {nl.params.map((p) => <Table.Tr key={p.name}><Table.Td ff="monospace">{p.name}</Table.Td><Table.Td ff="monospace">{pm(p.value, p.error)}</Table.Td></Table.Tr>)}
+                    {nl.fwhm !== undefined && <Table.Tr><Table.Td>FWHM</Table.Td><Table.Td ff="monospace">{fmtNum(nl.fwhm)}</Table.Td></Table.Tr>}
+                    {nl.mu_eff_muB !== undefined && nl.mu_eff_muB !== null && <Table.Tr><Table.Td>μ_eff = √(8C)</Table.Td><Table.Td ff="monospace">{nl.mu_eff_muB.toFixed(3)} μB <Text span size="xs" c="dimmed">({t('data.cgsMolar')})</Text></Table.Td></Table.Tr>}
+                    <Table.Tr><Table.Td>R²</Table.Td><Table.Td ff="monospace">{nl.r2?.toFixed(6)} ({nl.n} {t('data.points')})</Table.Td></Table.Tr>
+                  </Table.Tbody>
+                </Table>
+              )}
               {fit && (
                 <Table mt="sm" fz="sm" verticalSpacing={2}>
                   <Table.Tbody>
@@ -305,7 +348,7 @@ export function DatasetPage() {
           {Object.keys(d.meta).length === 0 && <Text size="sm" c="dimmed">—</Text>}
           <Table fz="sm" verticalSpacing={2}>
             <Table.Tbody>
-              {Object.entries(d.meta).filter(([k]) => !['kpath_labels', 'read_notes', 'final_structure'].includes(k)).map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
+              {Object.entries(d.meta).filter(([k]) => !['kpath_labels', 'read_notes', 'final_structure', 'site_moments'].includes(k)).map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
             </Table.Tbody>
           </Table>
         </Paper>
@@ -628,6 +671,48 @@ function FinalStructure({ d }: { d: Dataset }) {
           <Button size="xs" onClick={open}>{t('data.openInDft')}</Button>
         </Group>
       </Group>
+    </Paper>
+  )
+}
+
+// ================================================================ magnetic moment of each atom
+
+interface SiteMoment { atom: number; label: string; moment: number; charge?: number; orbitals?: Record<string, number> }
+
+function SiteMoments({ sites }: { sites: SiteMoment[] }) {
+  const { t } = useTranslation()
+  const max = Math.max(...sites.map((s) => Math.abs(s.moment)), 1e-9)
+  const total = sites.reduce((a, s) => a + s.moment, 0)
+  const orbs = sites[0]?.orbitals ? Object.keys(sites[0].orbitals) : []
+  const order = total === 0 ? '' : Math.abs(total) < 0.1 * sites.reduce((a, s) => a + Math.abs(s.moment), 0) ? t('data.orderAfm') : sites.some((s) => s.moment * total < -0.05) ? t('data.orderFerri') : t('data.orderFm')
+  return (
+    <Paper withBorder p="md">
+      <Group justify="space-between" mb="xs">
+        <Text fw={600}>{t('data.siteMoments')}</Text>
+        <Text size="sm" c="dimmed">{t('data.sumMoments')}: <b>{total.toFixed(3)} µB</b>{order && ` · ${order}`}</Text>
+      </Group>
+      <Table fz="sm" verticalSpacing={2}>
+        <Table.Thead><Table.Tr>
+          <Table.Th w={60}>#</Table.Th><Table.Th w={90}>{t('data.atom')}</Table.Th><Table.Th w={110}>m (µB)</Table.Th>
+          {orbs.map((o) => <Table.Th key={o} w={70}>{o}</Table.Th>)}
+          <Table.Th />
+        </Table.Tr></Table.Thead>
+        <Table.Tbody>
+          {sites.map((s) => (
+            <Table.Tr key={s.atom}>
+              <Table.Td c="dimmed">{s.atom}</Table.Td><Table.Td>{s.label}</Table.Td>
+              <Table.Td ff="monospace"><b>{s.moment > 0 ? '+' : ''}{s.moment.toFixed(3)}</b></Table.Td>
+              {orbs.map((o) => <Table.Td key={o} ff="monospace" c="dimmed">{s.orbitals?.[o]?.toFixed(3)}</Table.Td>)}
+              <Table.Td>
+                <div style={{ position: 'relative', height: 10, background: 'var(--mantine-color-default-border)', borderRadius: 4, maxWidth: 260 }}>
+                  <div style={{ position: 'absolute', top: 0, bottom: 0, left: s.moment >= 0 ? '50%' : `${50 - (Math.abs(s.moment) / max) * 50}%`,
+                    width: `${(Math.abs(s.moment) / max) * 50}%`, background: s.moment >= 0 ? 'var(--series-1)' : 'var(--series-2)', borderRadius: 4 }} />
+                </div>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
     </Paper>
   )
 }

@@ -19,7 +19,7 @@ from ..inventory.models import Item
 from ..labs.api import is_lab_staff, lab_role
 from ..labs.models import Lab, LabMembership
 from ..notebook import storage
-from . import analysis, electronic
+from . import analysis, electronic, nlfit
 from .models import Dataset
 from .readers import MAX_POINTS, formats, parse
 
@@ -65,6 +65,11 @@ def _out(d: Dataset, user: User, with_data: bool = False) -> dict:
 @router.get("/formats")
 def list_formats():
     return formats()
+
+
+@router.get("/fit-models")
+def fit_models():
+    return [{"id": k, "formula": v[0], "params": v[1]} for k, v in nlfit.MODELS.items()]
 
 
 def _zip_pdos(raw: bytes, limit: int) -> list[tuple[str, bytes]] | None:
@@ -385,3 +390,27 @@ def final_structure(did: int, fmt: Literal["poscar", "cif", "xyz"] = "poscar", d
     name = {"poscar": "POSCAR", "cif": f"{d.title}.cif", "xyz": f"{d.title}.xyz"}[fmt]
     headers = {"Content-Disposition": attachment_header(name)} if download else {}
     return Response(text, media_type="text/plain; charset=utf-8", headers=headers)
+
+
+class NlFitIn(BaseModel):
+    x: int
+    y: int
+    model: Literal["gaussian", "lorentzian", "pseudo_voigt", "exp_decay", "power", "curie_weiss", "arrhenius", "bloch", "custom"]
+    formula: str = Field("", max_length=500)
+    start: dict[str, float] = {}
+    xmin: float | None = None
+    xmax: float | None = None
+
+
+@router.post("/{did}/fit-nonlinear")
+def fit_nonlinear(did: int, data: NlFitIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    d = _get(db, did, user)
+    xs, ys = analysis.clean_xy(*_cols(d, data.x, data.y), data.xmin, data.xmax)
+    if len(xs) > 20000:  # keep the fit fast: every k-th point
+        k = len(xs) // 20000 + 1
+        xs, ys = xs[::k], ys[::k]
+    try:
+        return nlfit.fit(xs, ys, data.model, data.formula, data.start)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
