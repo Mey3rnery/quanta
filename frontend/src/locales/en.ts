@@ -1244,6 +1244,8 @@ const en: Messages = {
     isoLevel: "Isosurface level",
     isoSigned: "positive in blue, negative in red",
     showAtoms: "Show atoms",
+    fullscreen: "Full screen",
+    exitFullscreen: "Exit full screen",
     densityHelp: "Below, the planar average along the c axis (for slabs and interfaces). Large grids are reduced in 3D.",
     fsLevel: "Surface energy",
     fsLevelHelp: "empty = Fermi energy from the file",

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Group, Slider, Stack, Switch, Text } from '@mantine/core'
+import { ActionIcon, Group, Slider, Stack, Switch, Text, Tooltip, useComputedColorScheme } from '@mantine/core'
+import { IconMaximize, IconMinimize } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 
 // 3D views with libraries, loaded only when a view is opened:
@@ -33,7 +34,40 @@ function cssColor(el: Element, name: string, fallback: string) {
   return c || fallback
 }
 
-const box = (size: number): React.CSSProperties => ({ width: '100%', maxWidth: size, aspectRatio: '1', position: 'relative', touchAction: 'none', cursor: 'grab' })
+/** The background actually painted behind el (first ancestor with an opaque one), so the canvas can match it. */
+function backdrop(el: Element) {
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    const c = getComputedStyle(e).backgroundColor
+    if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c
+  }
+  return cssColor(el, '--mantine-color-body', '#ffffff')
+}
+
+// the box is square in the page and fills the screen in full-screen mode (styles.css: .v3d-frame)
+const box = (size: number) => ({ className: 'v3d-box', style: { '--v3d-max': `${size}px` } as React.CSSProperties })
+
+/** Wraps a view (and its controls) with a button that puts it in full screen. */
+function Frame({ children, size }: { children: React.ReactNode; size: number }) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDivElement>(null)
+  const [full, setFull] = useState(false)
+  useEffect(() => {
+    const on = () => setFull(document.fullscreenElement === ref.current)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+  const toggle = () => (full ? document.exitFullscreen() : ref.current?.requestFullscreen())?.catch(() => {})
+  return (
+    <div ref={ref} className="v3d-frame" style={{ maxWidth: full ? undefined : size }}>
+      {children}
+      <Tooltip label={t(full ? 'data.exitFullscreen' : 'data.fullscreen')}>
+        <ActionIcon className="v3d-full" variant="default" size="md" onClick={toggle} aria-label={t(full ? 'data.exitFullscreen' : 'data.fullscreen')}>
+          {full ? <IconMinimize size={16} /> : <IconMaximize size={16} />}
+        </ActionIcon>
+      </Tooltip>
+    </div>
+  )
+}
 
 function Legend({ els }: { els: string[] }) {
   return (
@@ -51,21 +85,26 @@ type Pt = { x: number; y: number; z: number }
 const pt = (p: V3): Pt => ({ x: p[0], y: p[1], z: p[2] })
 
 function useMol(ref: React.RefObject<HTMLDivElement | null>, draw: (m: Mol, v: MolViewer, axis: string, text: string) => void | Promise<void>, deps: unknown[]) {
+  const scheme = useComputedColorScheme('light')
   useEffect(() => {
     let v: MolViewer | null = null
+    let ro: ResizeObserver | null = null
     let live = true
     import('3dmol').then(async (m) => {
       const el = ref.current
       if (!live || !el) return
-      v = m.createViewer(el, { backgroundAlpha: 0, backgroundColor: 'white' } as never)
+      // opaque background in the page's own colour (a transparent canvas shows white on some GPUs)
+      v = m.createViewer(el, { backgroundColor: backdrop(el), backgroundAlpha: 1 } as never)
       await draw(m, v, cssColor(el, '--chart-axis', '#888888'), cssColor(el, '--mantine-color-text', '#222222'))
       if (!live) return
       v.zoomTo()
       v.render()
+      ro = new ResizeObserver(() => { v?.resize(); v?.render() })
+      ro.observe(el)
     })
-    return () => { live = false; v?.clear(); if (ref.current) ref.current.innerHTML = '' }
+    return () => { live = false; ro?.disconnect(); v?.clear(); if (ref.current) ref.current.innerHTML = '' }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
+  }, [...deps, scheme])
 }
 
 function cellEdges(v: MolViewer, a: V3[], o: V3, c: string, text: string) {
@@ -90,10 +129,10 @@ export function CrystalViewer({ v, size = 360 }: { v: CrystalView; size?: number
     for (const a of v.atoms) w.addSphere({ center: pt(a.xyz), radius: 0.45, color: color(a.el) } as never)
   }, [v])
   return (
-    <Stack gap={4} align="center" w="100%">
-      <div ref={ref} style={box(size)} />
+    <Frame size={size}>
+      <div ref={ref} {...box(size)} />
       <Legend els={[...new Set(v.atoms.map((a) => a.el))]} />
-    </Stack>
+    </Frame>
   )
 }
 
@@ -136,17 +175,17 @@ export function DensityViewer({ id, meta, size = 520 }: { id: number; meta: Dens
   }, [cube, iso, atoms])
   if (err) return <Text c="orange" size="sm">{err}</Text>
   return (
-    <Stack gap="xs" align="center" w="100%">
-      <Group gap="lg" w="100%" maw={size} align="flex-end">
+    <Frame size={size}>
+      <Group gap="lg" w="100%" align="flex-end" pr={40}>
         <Stack gap={2} style={{ flex: 1 }}>
           <Text size="sm">{t('data.isoLevel')}: <b>{iso.toPrecision(3)}</b> {meta.unit_rho ?? ''}{signed ? ` (± — ${t('data.isoSigned')})` : ''}</Text>
           <Slider value={pos} onChange={setPos} min={0} max={100} label={null} />
         </Stack>
         <Switch label={t('data.showAtoms')} checked={atoms} onChange={(e) => setAtoms(e.currentTarget.checked)} />
       </Group>
-      <div ref={ref} style={box(size)} />
+      <div ref={ref} {...box(size)} />
       {atoms && <Legend els={els} />}
-    </Stack>
+    </Frame>
   )
 }
 
@@ -156,6 +195,7 @@ type Three = typeof import('three')
 type Ctx = { T: Three; scene: import('three').Scene; label: (s: string, p: V3, bold?: boolean) => void; axis: string; text: string; accent: string; path: string }
 
 function useThree(ref: React.RefObject<HTMLDivElement | null>, build: (c: Ctx) => V3[], deps: unknown[]) {
+  const scheme = useComputedColorScheme('light')
   useEffect(() => {
     let live = true
     let cleanup = () => {}
@@ -165,13 +205,14 @@ function useThree(ref: React.RefObject<HTMLDivElement | null>, build: (c: Ctx) =
       const { CSS2DRenderer, CSS2DObject } = await import('three/examples/jsm/renderers/CSS2DRenderer.js')
       const el = ref.current
       if (!live || !el) return
-      const w = el.clientWidth || 360
-      const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
+      const w = el.clientWidth || 360, h = el.clientHeight || w
+      const renderer = new T.WebGLRenderer({ antialias: true })
       renderer.setPixelRatio(window.devicePixelRatio || 1)
-      renderer.setSize(w, w)
+      renderer.setClearColor(new T.Color(backdrop(el)), 1)
+      renderer.setSize(w, h)
       el.appendChild(renderer.domElement)
       const labels = new CSS2DRenderer()
-      labels.setSize(w, w)
+      labels.setSize(w, h)
       Object.assign(labels.domElement.style, { position: 'absolute', top: '0', left: '0', pointerEvents: 'none' })
       el.appendChild(labels.domElement)
       const scene = new T.Scene()
@@ -195,7 +236,7 @@ function useThree(ref: React.RefObject<HTMLDivElement | null>, build: (c: Ctx) =
       }
       const pts = build(ctx)
       const r = Math.max(...pts.map((p) => Math.hypot(p[0], p[1], p[2])), 1e-6) * 1.15
-      const cam = new T.OrthographicCamera(-r, r, r, -r, -100 * r, 100 * r)
+      const cam = new T.OrthographicCamera(-r * w / h, r * w / h, r, -r, -100 * r, 100 * r)
       cam.up.set(0, 0, 1)
       cam.position.set(Math.cos(-0.6) * 3 * r, Math.sin(-0.6) * 3 * r, 1.2 * r)
       cam.lookAt(0, 0, 0)
@@ -207,7 +248,16 @@ function useThree(ref: React.RefObject<HTMLDivElement | null>, build: (c: Ctx) =
       const controls = new OrbitControls(cam, renderer.domElement)
       const draw = () => { renderer.render(scene, cam); labels.render(scene, cam) }
       controls.addEventListener('change', draw)
-      const ro = new ResizeObserver(() => { const s = el.clientWidth; if (s) { renderer.setSize(s, s); labels.setSize(s, s); draw() } })
+      const ro = new ResizeObserver(() => {
+        const sw = el.clientWidth, sh = el.clientHeight
+        if (!sw || !sh) return
+        renderer.setSize(sw, sh)
+        labels.setSize(sw, sh)
+        cam.left = -r * sw / sh
+        cam.right = r * sw / sh
+        cam.updateProjectionMatrix()
+        draw()
+      })
       ro.observe(el)
       draw()
       cleanup = () => {
@@ -224,7 +274,7 @@ function useThree(ref: React.RefObject<HTMLDivElement | null>, build: (c: Ctx) =
     })()
     return () => { live = false; cleanup() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
+  }, [...deps, scheme])
 }
 
 function zone(c: Ctx, vertices: V3[], faces: number[][], fill: boolean) {
@@ -285,7 +335,7 @@ export function BzViewer({ v, size = 360 }: { v: BzView; size?: number }) {
     for (const [k, p] of Object.entries(v.points)) { dot(c, p, r * 0.025, c.path); c.label(k, p, true) }
     return v.vertices
   }, [v])
-  return <div ref={ref} style={box(size)} />
+  return <Frame size={size}><div ref={ref} {...box(size)} /></Frame>
 }
 
 export function FermiViewer({ data, shown, size = 520 }: { data: FermiData; shown: string[]; size?: number }) {
@@ -305,5 +355,5 @@ export function FermiViewer({ data, shown, size = 520 }: { data: FermiData; show
     for (const [k, p] of Object.entries(data.bz.points)) { dot(c, p, r * 0.015, c.text); c.label(k, p, true) }
     return data.bz.vertices
   }, [data, shown.join(',')])
-  return <div ref={ref} style={box(size)} />
+  return <Frame size={size}><div ref={ref} {...box(size)} /></Frame>
 }

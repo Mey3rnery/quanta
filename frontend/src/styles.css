@@ -323,3 +323,11 @@ mark { background: #ffe58a; color: #000; border-radius: 2px; padding: 0 1px; }
   .mantine-Grid-col { flex: 0 0 100% !important; max-width: 100% !important; }
   body { background: #fff !important; color: #000 !important; }
 }
+
+/* 3D views (components/Viewer3D.tsx): square in the page, whole screen in full-screen mode */
+.v3d-frame { position: relative; width: 100%; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.v3d-box { width: 100%; max-width: var(--v3d-max); aspect-ratio: 1; position: relative; touch-action: none; cursor: grab; overflow: hidden; }
+.v3d-full { position: absolute; top: 0; right: 0; z-index: 2; }
+.v3d-frame:fullscreen { background: var(--mantine-color-body); padding: 16px 56px 16px 16px; max-width: none; }
+.v3d-frame:fullscreen .v3d-full { top: 16px; right: 16px; }
+.v3d-frame:fullscreen .v3d-box { max-width: none; aspect-ratio: auto; flex: 1; min-height: 0; }

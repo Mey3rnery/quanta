@@ -1242,6 +1242,8 @@ const ptBR = {
     isoLevel: "Nível da isosuperfície",
     isoSigned: "positivo em azul, negativo em vermelho",
     showAtoms: "Mostrar átomos",
+    fullscreen: "Tela cheia",
+    exitFullscreen: "Sair da tela cheia",
     densityHelp: "Abaixo, a média planar ao longo do eixo c (para slabs e interfaces). Grades grandes são reduzidas no 3D.",
     fsLevel: "Energia da superfície",
     fsLevelHelp: "vazio = energia de Fermi do arquivo",
