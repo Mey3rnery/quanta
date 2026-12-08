@@ -203,5 +203,20 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
 - ✅ Validado rodando o `pw.x` 7.2: Si scf → bandas (gap indireto 0,57 eV, PBE) → nscf → `dos.x`
 - ⬜ Convergência automática de corte e pontos k, enviar o cálculo ao cluster e acompanhar a fila,
   bandas projetadas (PROCAR/projwfc), desenho da zona de Brillouin
+- ⬜ Pós-processamento: jogar a saída do programa e receber o gráfico/número pronto
+  - DOS projetada por elemento e orbital (`projwfc.x`, PROCAR) e "fat bands" (peso do orbital na banda)
+  - Bandas e DOS lado a lado, com o mesmo eixo de energia
+  - Massa efetiva dos portadores pela curvatura das bandas no topo da valência / fundo da condução
+  - Comparar duas estruturas de bandas no mesmo gráfico (com/sem SOC, PBE × HSE, +U diferentes)
+  - Convergência: várias saídas scf → energia × ecutwfc e × pontos k, com o valor recomendado
+  - Relaxação: energia, forças e pressão a cada passo; estrutura final pronta para o próximo cálculo
+  - Equação de estado (Birch-Murnaghan): energia × volume → parâmetro de rede, módulo de
+    compressibilidade B₀ e B′
+  - Fônons: dispersão (`matdyn.x`, phonopy) com os mesmos rótulos Γ, X…, DOS de fônons, alerta de
+    frequências imaginárias
+  - Momentos magnéticos por sítio e magnetização total ao longo do scf
+  - Propriedades ópticas (`epsilon.x`, VASP LOPTICS): ε₁, ε₂, absorção
+  - Visualizador 3D da estrutura e da zona de Brillouin com o caminho; densidade de carga (.cube)
+  - Superfície de Fermi (malha nscf → isosuperfície)
 - ⬜ Monte Carlo (Ising/Heisenberg) e outras ferramentas (ajuste de curvas não linear, conversão de unidades)
 
