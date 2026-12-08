@@ -461,3 +461,27 @@ def test_optics_vasprun():
     assert p.kind == "optics" and p.meta["eps2_peak_eV"] == 2.0 and abs(p.meta["eps_static"] - 13) < 1e-9
     n = p.columns[3].values
     assert abs(n[0] - (((13 ** 2 + 0.25) ** 0.5 + 13) / 2) ** 0.5) < 1e-4
+
+
+# ---------------------------------------------------------------- Fermi surface
+
+
+def test_fermi_surface_pb(app, admin):
+    """Real QE 7.2: fcc Pb, nscf 16×16×16 + fs.x. Two bands cross E_F; the surfaces sit inside the first zone."""
+    out = admin.post("/api/data", files=[("files", ("pb_fs.bxsf", (DATA / "pb_fs.bxsf").read_bytes()))]).json()
+    assert out[0]["kind"] == "fermi_surface"
+    d = admin.get(f"/api/data/{out[0]['id']}").json()
+    assert d["meta"]["fermi_eV"] == 11.4411 and d["meta"]["bands_crossing"] == "7, 8"
+    fs = admin.get(f"/api/data/{out[0]['id']}/fermi-surface").json()
+    assert set(fs["surfaces"]) == {"7", "8"} and len(fs["bz"]["vertices"]) == 24
+    assert fs["bz"]["points"]["X"] == [0.0, 1.0, 0.0] or sorted(map(abs, fs["bz"]["points"]["X"])) == [0.0, 0.0, 1.0]
+    for tris in fs["surfaces"].values():
+        assert len(tris) > 1000
+        # every triangle centroid inside the truncated octahedron (|kx|+|ky|+|kz| ≤ 1.5, |ki| ≤ 1, in 2π/a)
+        for t in tris[::50]:
+            c = [sum(p[i] for p in t) / 3 for i in range(3)]
+            assert sum(map(abs, c)) <= 1.5 + 0.05 and max(map(abs, c)) <= 1.05
+    # the closed sheet of band 7 is around Γ, well inside the zone
+    assert max(max(sum(x * x for x in p) ** 0.5 for p in t) for t in fs["surfaces"]["7"]) < 0.8
+    none = admin.get(f"/api/data/{out[0]['id']}/fermi-surface", params={"level": 100}).json()
+    assert none["surfaces"] == {}

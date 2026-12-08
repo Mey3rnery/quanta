@@ -19,7 +19,7 @@ from ..inventory.models import Item
 from ..labs.api import is_lab_staff, lab_role
 from ..labs.models import Lab, LabMembership
 from ..notebook import storage
-from . import analysis, electronic, nlfit
+from . import analysis, electronic, fermi, nlfit
 from .models import Dataset
 from .readers import MAX_POINTS, formats, parse
 
@@ -436,6 +436,24 @@ def effective_mass(did: int, user: User = Depends(current_user), db: Session = D
     x = d.columns[0]["values"]
     bands = [c["values"] for c in d.columns[1:1 + int(m.get("bands", 0)) * int(m.get("spins", 1))]]
     return electronic.effective_masses(x, bands, m.get("kpath_labels", []), m["vbm_eV"], m["cbm_eV"])
+
+
+@router.get("/{did}/fermi-surface")
+def fermi_surface(did: int, level: float | None = None, user: User = Depends(current_user), db: Session = Depends(get_db),
+                  settings: Settings = Depends(get_settings)):
+    """Triangles of the Fermi surface of every band that crosses E_F (or the given level), inside the first zone."""
+    d = _get(db, did, user)
+    if d.kind != "fermi_surface":
+        raise HTTPException(422, "só para grades de bandas (.bxsf)")
+    g = fermi.read_bxsf(storage.path_for(settings.attachments_dir, d.sha256).read_text("utf-8", "replace"))
+    e = g["fermi"] if level is None else level
+    if e is None:
+        raise HTTPException(422, "informe a energia (o arquivo não traz E_F)")
+    out = {"level": e, "bz": fermi.zone(g["span"]), "surfaces": {}}
+    for b, vals in g["bands"]:
+        if min(vals) < e < max(vals):
+            out["surfaces"][str(b)] = fermi.surface(g, b, e)
+    return out
 
 
 @router.get("/{did}/structure")

@@ -8,6 +8,7 @@ import {
   Checkbox,
   Group,
   MultiSelect,
+  Loader,
   NumberInput,
   Paper,
   SegmentedControl,
@@ -28,6 +29,7 @@ import { IconChartLine, IconDownload, IconFileUpload, IconSearch, IconTrash, Ico
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useEffect, useRef, useState } from 'react'
+import { FERMI_COLORS, FermiViewer, type FermiData } from '../../components/Viewer3D'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, qs } from '../../api'
@@ -43,7 +45,7 @@ interface Dataset {
   filename: string
   size: number
   reader: string
-  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'phonons' | 'phonon_dos' | 'optics' | 'table'
+  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'phonons' | 'phonon_dos' | 'optics' | 'fermi_surface' | 'table'
   lab_id: number | null
   lab_code: string | null
   owner: { id: number; name: string } | null
@@ -57,7 +59,7 @@ interface Dataset {
   can_edit: boolean
   data?: (number | null)[][]
 }
-const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', phonons: 'lime', phonon_dos: 'green', optics: 'red', table: 'gray' }
+const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', phonons: 'lime', phonon_dos: 'green', optics: 'red', fermi_surface: 'blue', table: 'gray' }
 const label = (c?: Col) => (c ? (c.unit ? `${c.name} (${c.unit})` : c.name) : '')
 
 // ================================================================ list + upload
@@ -254,6 +256,8 @@ export function DatasetPage() {
       {Array.isArray(d.meta.site_moments) && <SiteMoments sites={d.meta.site_moments as unknown as SiteMoment[]} />}
       {d.error ? (
         <Alert color="gray">{t('data.unreadable')}</Alert>
+      ) : d.kind === 'fermi_surface' ? (
+        <FermiView d={d} />
       ) : d.kind === 'phonons' && d.data ? (
         <PhononView d={d} />
       ) : d.kind === 'bands' && d.data ? (
@@ -783,6 +787,42 @@ function PhononView({ d }: { d: Dataset }) {
         {typeof m.max_freq_cm === 'number' && <Text size="sm">{t('data.maxFreq')}: <b>{(m.max_freq_cm * f).toFixed(unit === 'cm⁻¹' ? 1 : 2)} {unit}</b></Text>}
         {typeof m.min_freq_cm === 'number' && <Badge color="red" variant="light">{t('data.imaginary')}: {(m.min_freq_cm * f).toFixed(unit === 'cm⁻¹' ? 1 : 2)} {unit}</Badge>}
       </Group>
+    </Paper>
+  )
+}
+
+// ================================================================ Fermi surface
+
+function FermiView({ d }: { d: Dataset }) {
+  const { t } = useTranslation()
+  const [level, setLevel] = useState<number | ''>('')
+  const [applied, setApplied] = useState<number | null>(null)
+  const q = useQuery({
+    queryKey: ['fermi', d.id, applied],
+    queryFn: () => api<FermiData>(`/data/${d.id}/fermi-surface` + (applied === null ? '' : qs({ level: String(applied) }))),
+  })
+  const bands = q.data ? Object.keys(q.data.surfaces) : []
+  const [hidden, setHidden] = useState<string[]>([])
+  const ef = typeof d.meta.fermi_eV === 'number' ? d.meta.fermi_eV : null
+  return (
+    <Paper withBorder p="md">
+      <Group mb="sm" gap="sm" align="flex-end">
+        <NumberInput label={t('data.fsLevel')} description={t('data.fsLevelHelp')} placeholder={ef === null ? '' : `E_F = ${ef.toFixed(4)}`}
+          value={level} onChange={(v) => setLevel(v === '' ? '' : Number(v))} decimalScale={4} step={0.1} w={220} suffix=" eV" />
+        <Button size="xs" variant="light" onClick={() => setApplied(level === '' ? null : level)}>{t('data.fsApply')}</Button>
+        {bands.map((b, i) => (
+          <Checkbox key={b} label={<Group gap={4}><span style={{ width: 12, height: 12, borderRadius: 3, background: FERMI_COLORS[i % FERMI_COLORS.length], display: 'inline-block' }} />{t('data.band')} {b}</Group>}
+            checked={!hidden.includes(b)} onChange={() => setHidden((h) => (h.includes(b) ? h.filter((x) => x !== b) : [...h, b]))} />
+        ))}
+      </Group>
+      {q.isLoading && <Loader size="sm" />}
+      {q.error && <Alert color="orange">{(q.error as Error).message}</Alert>}
+      {q.data && (bands.length ? (
+        <Stack align="center" gap={4}>
+          <FermiViewer data={q.data} shown={bands.filter((b) => !hidden.includes(b))} />
+          <Text size="xs" c="dimmed">{t('tools.viewHelp')} {t('data.fsUnits')}</Text>
+        </Stack>
+      ) : <Alert color="gray">{t('data.fsNone')}</Alert>)}
     </Paper>
   )
 }

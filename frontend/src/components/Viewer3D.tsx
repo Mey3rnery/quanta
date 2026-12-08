@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 // 3D views drawn in plain SVG (orthographic projection, drag to rotate, wheel to zoom): no 3D library.
 
@@ -44,7 +44,7 @@ function projector(points: V3[], rot: { yaw: number; pitch: number; zoom: number
     const x = p[0] - c[0], y = p[1] - c[1], z = p[2] - c[2]
     const x1 = cy * x - sy * y, y1 = sy * x + cy * y // about z
     const y2 = cp * y1 - sp * z, z2 = sp * y1 + cp * z // tilt
-    return [size / 2 + s * x1, size / 2 - s * z2, y2]
+    return [size / 2 + s * x1, size / 2 - s * z2, s * y2]
   }
 }
 
@@ -101,4 +101,78 @@ export function BzViewer({ v }: { v: BzView }) {
       ))}
     </svg>
   )
+}
+
+// ---------------------------------------------------------------- Fermi surface (canvas: thousands of triangles)
+
+export interface FermiData { level: number; bz: { vertices: V3[]; faces: number[][]; points: Record<string, V3> }; surfaces: Record<string, V3[][]> }
+export const FERMI_COLORS = ['#3b82f6', '#f97316', '#10b981', '#a855f7', '#ef4444', '#eab308']
+
+export function FermiViewer({ data, shown, size = 520 }: { data: FermiData; shown: string[]; size?: number }) {
+  const { rot, handlers } = useRotation()
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const cv = ref.current
+    if (!cv) return
+    const dpr = window.devicePixelRatio || 1
+    cv.width = size * dpr
+    cv.height = size * dpr
+    const g = cv.getContext('2d')!
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    g.clearRect(0, 0, size, size)
+    const P = projector(data.bz.vertices, rot, size)
+    const css = getComputedStyle(cv)
+    const axis = css.getPropertyValue('--chart-axis').trim() || '#888'
+    const text = css.getPropertyValue('--mantine-color-text').trim() || '#222'
+    const pv = data.bz.vertices.map(P)
+    const edges = (f: number[]) => { g.beginPath(); f.forEach((j, n) => (n ? g.lineTo(pv[j][0], pv[j][1]) : g.moveTo(pv[j][0], pv[j][1]))); g.closePath() }
+    // back faces of the zone first, faint
+    g.strokeStyle = axis
+    g.globalAlpha = 0.25
+    data.bz.faces.forEach((f) => { edges(f); g.stroke() })
+    const tris: { p: [number, number, number][]; z: number; c: string }[] = []
+    Object.keys(data.surfaces).forEach((b, bi) => {
+      if (!shown.includes(b)) return
+      const c = FERMI_COLORS[bi % FERMI_COLORS.length]
+      for (const t of data.surfaces[b]) {
+        const p = t.map(P)
+        tris.push({ p, z: (p[0][2] + p[1][2] + p[2][2]) / 3, c })
+      }
+    })
+    tris.sort((a, b) => a.z - b.z)
+    g.globalAlpha = 1
+    for (const { p, c } of tris) {
+      const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]]
+      const v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]]
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      const len = Math.hypot(n[0], n[1], n[2]) || 1
+      // light from the viewer: brightness from how much the triangle faces the screen
+      const light = 0.35 + 0.65 * Math.abs(n[2]) / len
+      g.fillStyle = shade(c, light)
+      g.beginPath(); g.moveTo(p[0][0], p[0][1]); g.lineTo(p[1][0], p[1][1]); g.lineTo(p[2][0], p[2][1]); g.closePath()
+      g.fill()
+      g.strokeStyle = g.fillStyle
+      g.lineWidth = 0.6
+      g.stroke()
+    }
+    g.lineWidth = 1
+    g.strokeStyle = axis
+    g.globalAlpha = 0.8
+    data.bz.faces.forEach((f) => { edges(f); g.stroke() })
+    g.globalAlpha = 1
+    g.font = '600 13px sans-serif'
+    g.fillStyle = text
+    for (const [k, p] of Object.entries(data.bz.points)) {
+      const q = P(p)
+      g.beginPath(); g.arc(q[0], q[1], 2.5, 0, 2 * Math.PI); g.fill()
+      g.fillText(k, q[0] + 5, q[1] - 5)
+    }
+  }, [data, shown, rot, size])
+  return <canvas ref={ref} style={{ width: '100%', maxWidth: size, aspectRatio: '1', touchAction: 'none', cursor: 'grab' }} {...handlers} />
+}
+
+function shade(hex: string, f: number) {
+  const n = parseInt(hex.slice(1), 16)
+  const ch = (s: number) => Math.round(((n >> s) & 255) * f)
+  return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`
 }
