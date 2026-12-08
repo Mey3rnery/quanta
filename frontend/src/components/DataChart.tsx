@@ -34,8 +34,8 @@ function niceTicks(a: number, b: number, count = 5): number[] {
   return out
 }
 
-const H = 380
-const PAD = { top: 14, right: 16, bottom: 44, left: 72 }
+export const H = 380
+export const PAD = { top: 14, right: 16, bottom: 44, left: 72 }
 
 /**
  * Line chart for measured data: several series, linear/log axes, drag to zoom on x (double-click resets),
@@ -43,7 +43,7 @@ const PAD = { top: 14, right: 16, bottom: 44, left: 72 }
  */
 export default function DataChart({
   series, xLabel, yLabel, logX, logY, markers = [], fit, range, onRange, hidden = [], onToggle,
-  xTicks, rules = [], colors, yDomain, legend = true,
+  xTicks, rules = [], colors, yDomain, legend = true, dots = [],
 }: {
   series: Series[]
   xLabel: string
@@ -64,6 +64,8 @@ export default function DataChart({
   colors?: string[]
   yDomain?: [number, number]
   legend?: boolean
+  /** series drawn as points (measured or computed values) instead of a line */
+  dots?: number[]
 }) {
   const { ref, width } = useElementSize()
   const [drag, setDrag] = useState<[number, number] | null>(null)
@@ -202,7 +204,9 @@ export default function DataChart({
         <text className="chart-tick" transform={`translate(14, ${PAD.top + ih / 2}) rotate(-90)`} textAnchor="middle" fontWeight={600}>{yLabel}</text>
         <defs><clipPath id="plot-area"><rect x={PAD.left} y={PAD.top} width={iw} height={ih} /></clipPath></defs>
         <g clipPath="url(#plot-area)">
-          {sorted.map((p, i) => p.length > 0 && <path key={i} d={path(p)} fill="none" stroke={color(i)} strokeWidth={series.length > 1 ? 1.5 : 2} strokeLinejoin="round" />)}
+          {sorted.map((p, i) => p.length > 0 && (dots.includes(i)
+            ? <g key={i}>{p.map(([x, y], k) => <circle key={k} cx={X(x)} cy={Y(y)} r={4} fill={color(i)} stroke="var(--chart-surface)" strokeWidth={1.5} />)}</g>
+            : <path key={i} d={path(p)} fill="none" stroke={color(i)} strokeWidth={series.length > 1 ? 1.5 : 2} strokeLinejoin="round" />))}
           {rules.map((r, i) => (
             <g key={`r${i}`}>
               {r.y !== undefined && <line x1={PAD.left} x2={PAD.left + iw} y1={Y(r.y)} y2={Y(r.y)} stroke="var(--mantine-color-text)" strokeWidth={1} strokeDasharray="5 4" opacity={0.6} />}
@@ -234,6 +238,88 @@ export default function DataChart({
           <div className="chart-tooltip-time">{xLabel}: {fmtNum(invX(hoverX))}</div>
           {shown(hoverX).map(([i, n]) => (
             <div key={i}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: color(i), marginRight: 6 }} />{series.length > 1 ? `${series[i].name}: ` : ''}<b>{fmtNum(n[1])}</b></div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * DOS turned sideways, to sit at the right of a band structure: energy on the vertical axis with the same height,
+ * margins and energy window as the band chart, so both read on one energy scale.
+ */
+export function SideProfile({ series, yDomain, xLabel, colors, rules = [], hidden = [] }: {
+  series: Series[] // xs = energies, ys = DOS values
+  yDomain: [number, number]
+  xLabel: string
+  colors?: string[]
+  rules?: Rule[]
+  hidden?: number[]
+}) {
+  const { ref, width } = useElementSize()
+  const [hoverY, setHoverY] = useState<number | null>(null)
+  const color = (i: number) => colors?.[i] ?? SERIES_VARS[i % 8]
+  const w = Math.max(width, 120)
+  const pad = { left: 6, right: 10 }
+  const iw = w - pad.left - pad.right
+  const ih = H - PAD.top - PAD.bottom
+  const [e0, e1] = yDomain
+  const pts = useMemo(() => series.map((s) => {
+    const p: [number, number][] = []
+    for (let i = 0; i < s.xs.length; i++) {
+      const e = s.xs[i]
+      const v = s.ys[i]
+      if (e !== null && v !== null && Number.isFinite(e) && Number.isFinite(v)) p.push([e, v])
+    }
+    return p.sort((a, b) => a[0] - b[0])
+  }), [series])
+  const inWin = pts.map((p, i) => (hidden.includes(i) ? [] : p.filter(([e]) => e >= e0 && e <= e1)))
+  const vals = inWin.flat().map(([, v]) => v)
+  let v0 = Math.min(0, ...vals)
+  let v1 = Math.max(0, ...vals)
+  if (v0 === v1) v1 = 1
+  const span = v1 - v0
+  v0 -= v0 < 0 ? span * 0.04 : 0
+  v1 += span * 0.04
+  const X = (v: number) => pad.left + ((v - v0) / (v1 - v0)) * iw
+  const Y = (e: number) => PAD.top + (1 - (e - e0) / (e1 - e0)) * ih
+  const invY = (py: number) => e0 + (1 - (py - PAD.top) / ih) * (e1 - e0)
+  const near = (p: [number, number][], e: number) => {
+    if (!p.length) return null
+    let lo = 0
+    let hi = p.length - 1
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1
+      if (p[m][0] < e) lo = m
+      else hi = m
+    }
+    return Math.abs(p[lo][0] - e) <= Math.abs(p[hi][0] - e) ? p[lo] : p[hi]
+  }
+  return (
+    <div ref={ref} style={{ position: 'relative' }} className="data-chart">
+      <svg width={w} height={H} style={{ display: 'block', cursor: 'crosshair' }} role="img" aria-label={xLabel}
+        onPointerMove={(e) => { const y = e.clientY - e.currentTarget.getBoundingClientRect().top; setHoverY(y >= PAD.top && y <= PAD.top + ih ? y : null) }}
+        onPointerLeave={() => setHoverY(null)}>
+        <defs><clipPath id="side-area"><rect x={pad.left} y={PAD.top} width={iw} height={ih} /></clipPath></defs>
+        <rect x={pad.left} y={PAD.top} width={iw} height={ih} fill="none" className="chart-grid" />
+        {v0 < 0 && <line className="chart-grid" x1={X(0)} x2={X(0)} y1={PAD.top} y2={PAD.top + ih} />}
+        <g clipPath="url(#side-area)">
+          {inWin.map((p, i) => p.length > 0 && (
+            <path key={i} d={p.map(([e, v], k) => `${k ? 'L' : 'M'}${X(v).toFixed(1)},${Y(e).toFixed(1)}`).join('')} fill="none" stroke={color(i)} strokeWidth={1.5} strokeLinejoin="round" />
+          ))}
+          {rules.filter((r) => r.y !== undefined).map((r, i) => (
+            <line key={i} x1={pad.left} x2={pad.left + iw} y1={Y(r.y!)} y2={Y(r.y!)} stroke="var(--mantine-color-text)" strokeWidth={1} strokeDasharray="5 4" opacity={0.6} />
+          ))}
+        </g>
+        <text className="chart-tick" x={pad.left + iw / 2} y={H - 6} textAnchor="middle" fontWeight={600}>{xLabel}</text>
+        {hoverY !== null && <line className="chart-crosshair" x1={pad.left} x2={pad.left + iw} y1={hoverY} y2={hoverY} />}
+      </svg>
+      {hoverY !== null && (
+        <div className="chart-tooltip" style={{ right: 4, top: Math.min(hoverY + 12, H - 120) }}>
+          <div className="chart-tooltip-time">E: {fmtNum(invY(hoverY))} eV</div>
+          {inWin.map((p, i) => [i, near(p, invY(hoverY))] as const).filter(([, n]) => n).map(([i, n]) => (
+            <div key={i}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: color(i), marginRight: 6 }} />{series[i].name}: <b>{fmtNum(n![1])}</b></div>
           ))}
         </div>
       )}

@@ -470,7 +470,7 @@ READERS = [
     (read_jcamp, (".jdx", ".dx", ".jcamp"), "JCAMP-DX (IR, Raman, UV-Vis, RMN)"),
     (read_qe_bands, (".out", ".log", ".txt"), "Quantum ESPRESSO pw.x bands/nscf (estrutura de bandas)"),
     (read_qe_out, (".out", ".log", ".txt"), "Quantum ESPRESSO pw.x (saída)"),
-    (read_qe_dos, (".dos", ".pdos", ".txt", ".dat"), "Quantum ESPRESSO dos.x / projwfc.x (DOS)"),
+    (read_qe_dos, (".dos", ".pdos", ".txt", ".dat"), "Quantum ESPRESSO dos.x e projwfc.x (DOS e PDOS: envie todos os .pdos_* juntos, ou num .zip, e eles viram uma PDOS por elemento e orbital)"),
     (read_vasprun, (".xml",), "VASP vasprun.xml (bandas ou DOS)"),
     (read_doscar, ("doscar",), "VASP DOSCAR (DOS)"),
     (read_oszicar, ("oszicar",), "VASP OSZICAR"),

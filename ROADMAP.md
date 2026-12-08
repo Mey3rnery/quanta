@@ -203,15 +203,17 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
 - ✅ Validado rodando o `pw.x` 7.2: Si scf → bandas (gap indireto 0,57 eV, PBE) → nscf → `dos.x`
 - ⬜ Convergência automática de corte e pontos k, enviar o cálculo ao cluster e acompanhar a fila,
   bandas projetadas (PROCAR/projwfc), desenho da zona de Brillouin
+- ✅ **PDOS** do `projwfc.x`: arrastar todos os `.pdos_*` juntos (ou um .zip) vira um conjunto só, com total,
+  soma por elemento e por elemento + orbital (s, p, d, f), spin ↑/↓; E_F tirado da saída do pw.x enviada junto
+- ✅ **Bandas e DOS/PDOS lado a lado**, no mesmo eixo e com o mesmo zero de energia
+- ✅ **Equação de estado** (Birch-Murnaghan 3ª ordem): saídas do pw.x/OUTCAR ou tabela V × E → V₀, parâmetro
+  de rede na célula convencional, B₀ e B₀'; avisos de intervalo ruim; idêntico ao `ev.x` do QE no Si
 - ⬜ Pós-processamento: jogar a saída do programa e receber o gráfico/número pronto
-  - DOS projetada por elemento e orbital (`projwfc.x`, PROCAR) e "fat bands" (peso do orbital na banda)
-  - Bandas e DOS lado a lado, com o mesmo eixo de energia
+  - PROCAR (VASP) e "fat bands" (peso do orbital na banda)
   - Massa efetiva dos portadores pela curvatura das bandas no topo da valência / fundo da condução
   - Comparar duas estruturas de bandas no mesmo gráfico (com/sem SOC, PBE × HSE, +U diferentes)
   - Convergência: várias saídas scf → energia × ecutwfc e × pontos k, com o valor recomendado
   - Relaxação: energia, forças e pressão a cada passo; estrutura final pronta para o próximo cálculo
-  - Equação de estado (Birch-Murnaghan): energia × volume → parâmetro de rede, módulo de
-    compressibilidade B₀ e B′
   - Fônons: dispersão (`matdyn.x`, phonopy) com os mesmos rótulos Γ, X…, DOS de fônons, alerta de
     frequências imaginárias
   - Momentos magnéticos por sítio e magnetização total ao longo do scf

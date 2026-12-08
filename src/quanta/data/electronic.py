@@ -262,3 +262,91 @@ def read_vasprun(raw: bytes, name: str) -> Parsed:
             cols = [Column("DOS", "estados/eV", [r[1] for r in dos[0]]), Column("Integrada", "estados", [r[2] for r in dos[0]])]
         return _dos_parsed("vasp_vasprun", e, cols, efermi, meta)
     raise NotMine
+
+
+# ---------------------------------------------------------------- projwfc.x: PDOS from many files
+
+PDOS_NAME = re.compile(r"^(?P<prefix>.*)\.pdos_(?:tot|atm#(?P<atom>\d+)\((?P<species>[^)]+)\)_wfc#(?P<wfc>\d+)\((?P<orb>[^)]+)\))$")
+
+
+def pdos_prefix(name: str) -> str | None:
+    """'si.pdos_atm#1(Si)_wfc#2(p)' → 'si'; None when the name is not a projwfc.x output."""
+    m = PDOS_NAME.match(name.replace("\\", "/").rsplit("/", 1)[-1])
+    return m.group("prefix") if m else None
+
+
+def _pdos_table(raw: bytes, name: str):
+    text = decode(raw)
+    head = text.split("\n", 1)[0]
+    if not re.match(r"#\s*E\s*\(eV\)", head):
+        raise ValueError(f"{name}: não parece um arquivo do projwfc.x")
+    names = re.findall(r"[A-Za-z]+\(E\)", head)
+    rows = [[float(v) for v in ln.split()] for ln in text.splitlines()[1:] if ln.strip() and not ln.lstrip().startswith("#")]
+    if not rows or not names:
+        raise ValueError(f"{name}: arquivo vazio")
+    return names, rows
+
+
+def merge_pdos(files: list[tuple[str, bytes]], fermi: float | None = None) -> Parsed:
+    """All projwfc.x files of one calculation (prefix.pdos_tot + prefix.pdos_atm#N(X)_wfc#M(l)) → one DOS dataset
+    with the total, the sum per species and the sum per species and orbital (s, p, d, f)."""
+    tot, atoms = None, []
+    for name, raw in files:
+        m = PDOS_NAME.match(name.replace("\\", "/").rsplit("/", 1)[-1])
+        if not m:
+            continue
+        names, rows = _pdos_table(raw, name)
+        if m.group("atom") is None:
+            tot = (names, rows)
+        else:
+            atoms.append((int(m.group("atom")), m.group("species"), m.group("orb")[0].lower(), names, rows))
+    if not atoms and tot is None:
+        raise ValueError("nenhum arquivo .pdos_* do projwfc.x")
+    ref_rows = (tot or atoms[0][3:])[1]
+    e = [r[0] for r in ref_rows]
+    spin = "ldosup(E)" in (atoms[0][3] if atoms else []) or (tot is not None and "dosup(E)" in tot[0])
+    nsp = 2 if spin else 1
+    sums: dict[str, list[list[float]]] = {}  # label → per spin channel
+
+    def add(label, rows):
+        acc = sums.setdefault(label, [[0.0] * len(e) for _ in range(nsp)])
+        for s in range(nsp):
+            for i, r in enumerate(rows):
+                acc[s][i] += r[1 + s]
+
+    species, orbitals = [], []
+    for _, sp, orb, names, rows in sorted(atoms):
+        if len(rows) != len(e) or abs(rows[0][0] - e[0]) > 1e-6:
+            raise ValueError("os arquivos .pdos_* têm malhas de energia diferentes: use os de um mesmo cálculo")
+        add(f"Total {sp}", rows)
+        add(f"{sp} {orb}", rows)
+        if sp not in species:
+            species.append(sp)
+        if f"{sp} {orb}" not in orbitals:
+            orbitals.append(f"{sp} {orb}")
+    if tot is not None:
+        total = [[r[1 + s] for r in tot[1]] for s in range(nsp)]
+    else:
+        total = [[sum(sums[f"Total {sp}"][s][i] for sp in species) for i in range(len(e))] for s in range(nsp)]
+    order = ["Total"] + species + sorted(orbitals, key=lambda o: (species.index(o.rsplit(" ", 1)[0]), "spdf".find(o[-1])))
+    series = {"Total": total, **{sp: sums[f"Total {sp}"] for sp in species}, **{o: sums[o] for o in orbitals}}
+    cols = []
+    for label in order:
+        for s, vals in enumerate(series[label]):
+            tag = ("" if nsp == 1 else (" ↑" if s == 0 else " ↓"))
+            cols.append(Column(f"{label}{tag}", "estados/eV", [round(v if s == 0 else -v, 6) for v in vals]))
+    meta = {"code": "Quantum ESPRESSO", "program": "projwfc.x", "species": ", ".join(species), "atoms": len({a[0] for a in atoms}),
+            "projections": len(atoms), "spins": nsp}
+    p = _dos_parsed("qe_projwfc", e, cols, fermi, meta)
+    first = 2 if fermi is not None else 1
+    # what to show first: the total plus the species (several species) or the orbitals (one species)
+    want = ["Total"] + (species if len(species) > 1 else orbitals)
+    names = [c.name for c in p.columns]
+    p.y = [i for i, n in enumerate(names) if i >= first and n.rstrip(" ↑↓") in want][:8]
+    if nsp == 2:
+        p.notes.append("spin ↓ desenhado com sinal negativo, como de costume")
+    if fermi is None:
+        p.notes.append("envie junto a saída do scf/nscf (pw.x) para o gráfico já sair centrado em E_F")
+    if tot is None:
+        p.notes.append("sem o arquivo .pdos_tot: o total é a soma das projeções (um pouco menor que a DOS real)")
+    return p

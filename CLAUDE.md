@@ -21,7 +21,7 @@ experimental e computacional. O `ROADMAP.md` tem a lista de módulos. Este arqui
 
 ```bash
 uv run pytest -q                        # backend (~2 min; testes de e-mail usam GreenMail via docker)
-cd frontend && npx tsc --noEmit -p .    # checagem de tipos
+cd frontend && npx tsc -b               # checagem de tipos (o `tsc --noEmit -p .` deixa passar erros que o build pega)
 cd frontend && npm run build            # gera src/quanta/static/dist (fica fora do git)
 uv run python scripts/demo.py           # demo: 2 servidores federados, portas 8701/8702, ./demo-data
 uv run python scripts/demo.py --dir /tmp/x --ports 8711,8712   # sua cópia, sem tocar na dele
@@ -149,8 +149,13 @@ partir da saída do QE. Ele pediu que ideias assim entrem no roadmap. A lista es
 - visualizador 3D e zona de Brillouin;
 - superfície de Fermi.
 
-Os mais rápidos aproveitam o que já existe: PDOS (o `projwfc.x` já é lido), equação de estado,
-bandas + DOS lado a lado e comparar bandas. Ele ainda não escolheu por qual começar.
+Feitos em 08/12/2026: PDOS do `projwfc.x` (`electronic.merge_pdos`, agrupado no upload de `data/api.py`),
+bandas + DOS lado a lado (`SideProfile` em `DataChart.tsx`) e equação de estado (`tools/eos.py`, aba em
+`/tools/eos`, conferida contra o `ev.x`). O próximo mais rápido é comparar bandas.
+
+- Avisos dos leitores (`Parsed.notes`) ficam em `meta.read_notes` e aparecem num alerta na página do dado.
+- A PDOS real do QE tem pequenos valores negativos (alargamento Marzari-Vanderbilt): não é erro.
+- Saídas reais para testes: `tests/data/pdos_si`, `pdos_fe` (spin) e `eos_si` (7 volumes).
 
 ## Pendências gerais (fora as do ROADMAP)
 

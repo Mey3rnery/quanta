@@ -19,7 +19,7 @@ import Gases, { GasPage } from './pages/gases/Gases'
 import Compute, { ResourcePage } from './pages/compute/Compute'
 import Seminars, { SeminarPage } from './pages/seminars/Seminars'
 import DataList, { Compare, DatasetPage } from './pages/data/Data'
-import DftInput from './pages/tools/DftInput'
+import Tools from './pages/tools/Tools'
 import Mail from './pages/mail/Mail'
 import MyCalendar from './pages/calendar/MyCalendar'
 import Users from './pages/admin/Users'
@@ -106,7 +106,8 @@ function AuthedRoutes() {
         <Route path="bookings/remote/:bookingId" element={<RemoteBookingPage />} />
         <Route path="partners/:peerId/equipment/:equipmentId" element={<PartnerEquipmentPage />} />
         <Route path="maintenance" element={<MaintenanceOverview />} />
-        <Route path="tools" element={<DftInput />} />
+        <Route path="tools" element={<Tools />} />
+        <Route path="tools/:tool" element={<Tools />} />
         <Route path="data" element={<DataList />} />
         <Route path="data/compare" element={<Compare />} />
         <Route path="data/:datasetId" element={<DatasetPage />} />

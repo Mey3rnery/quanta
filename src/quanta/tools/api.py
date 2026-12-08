@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from ..core.deps import current_user
-from . import dft
+from . import dft, eos
 from .structure import HUBBARD_SHELL, MAGNETIC, kgrid, parse_structure
 from .symmetry import kpath, standard_structure
 
@@ -114,3 +114,26 @@ def generate(data: GenIn):
         run = "mpirun -np 4 vasp_std" if not data.soc else "mpirun -np 4 vasp_ncl"
     return {"structure": s.to_dict(), "kgrid": k, "files": files, "notes": notes, "run": run,
             "symmetry": kp.to_dict() if kp else None}
+
+
+class EosFile(BaseModel):
+    filename: str = Field("", max_length=255)
+    text: str = Field(min_length=1, max_length=20_000_000)
+
+
+class EosIn(BaseModel):
+    files: list[EosFile] = Field([], max_length=200)
+    table: str = Field("", max_length=200_000)
+    volume_unit: Literal["A3", "bohr3"] = "A3"
+    energy_unit: Literal["eV", "Ry", "meV"] = "eV"
+
+
+@router.post("/eos")
+def equation_of_state(data: EosIn):
+    try:
+        pts = [eos.read_point(f.text, f.filename) for f in data.files]
+        if data.table.strip():
+            pts += eos.read_table(data.table, data.volume_unit, data.energy_unit)
+        return eos.birch_murnaghan(pts)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None

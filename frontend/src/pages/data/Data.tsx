@@ -21,6 +21,7 @@ import {
   Textarea,
   TextInput,
   Title,
+  UnstyledButton,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconChartLine, IconDownload, IconFileUpload, IconSearch, IconTrash, IconZoomReset } from '@tabler/icons-react'
@@ -31,7 +32,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, qs } from '../../api'
 import { useLabs } from '../../components/common'
-import DataChart, { type Marker, type Series } from '../../components/DataChart'
+import DataChart, { type Marker, type Series, SERIES_VARS, SideProfile } from '../../components/DataChart'
 import { fmtNum } from '../../components/SensorChart'
 import { fmtSize } from '../../i18n'
 
@@ -224,6 +225,9 @@ export function DatasetPage() {
         </Group>
       </Group>
 
+      {Array.isArray(d.meta.read_notes) && d.meta.read_notes.length > 0 && (
+        <Alert color="blue" variant="light" py="xs">{(d.meta.read_notes as unknown as string[]).map((n, i) => <Text key={i} size="sm">{n}</Text>)}</Alert>
+      )}
       {d.error ? (
         <Alert color="gray">{t('data.unreadable')}</Alert>
       ) : d.kind === 'bands' && d.data ? (
@@ -300,7 +304,7 @@ export function DatasetPage() {
           {Object.keys(d.meta).length === 0 && <Text size="sm" c="dimmed">—</Text>}
           <Table fz="sm" verticalSpacing={2}>
             <Table.Tbody>
-              {Object.entries(d.meta).filter(([k]) => k !== 'kpath_labels').map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
+              {Object.entries(d.meta).filter(([k]) => k !== 'kpath_labels' && k !== 'read_notes').map(([k, v]) => <Table.Tr key={k}><Table.Td c="dimmed" w="40%">{k}</Table.Td><Table.Td style={{ wordBreak: 'break-word' }}>{String(v)}</Table.Td></Table.Tr>)}
             </Table.Tbody>
           </Table>
         </Paper>
@@ -331,12 +335,28 @@ function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null
   const [lo, setLo] = useState<number | ''>(-8)
   const [hi, setHi] = useState<number | ''>(6)
   const [range, setRange] = useState<[number, number] | null>(null)
+  const [dosId, setDosId] = useState<string | null>(null)
+  const [dosHidden, setDosHidden] = useState<number[]>([])
+  const doses = useQuery({ queryKey: ['datasets', '', 'dos'], queryFn: () => api<Dataset[]>('/data' + qs({ kind: 'dos' })) })
+  const dos = useQuery({ queryKey: ['dataset', Number(dosId)], queryFn: () => api<Dataset>(`/data/${dosId}`), enabled: !!dosId })
   const has = typeof ref === 'number'
+  const shift = has ? ref : 0
   const xs = d.data![0]
-  const series: Series[] = d.columns.slice(1).map((c, i) => ({ name: c.name, xs, ys: d.data![i + 1].map((v) => (v === null ? null : v - (has ? ref : 0))) }))
+  const series: Series[] = d.columns.slice(1).map((c, i) => ({ name: c.name, xs, ys: d.data![i + 1].map((v) => (v === null ? null : v - shift)) }))
   const colors = series.map((s) => (s.name.includes('↓') ? 'var(--series-2)' : 'var(--series-1)'))
   const ticks = (Array.isArray(m.kpath_labels) ? m.kpath_labels : []).map(([x, label]) => ({ x, label }))
   const num = (v: unknown) => (typeof v === 'number' ? v.toFixed(3) : String(v))
+  // one energy window for bands and DOS, so the two charts share the vertical scale
+  const all = series.flatMap((s) => s.ys).filter((v): v is number => v !== null)
+  const yDomain: [number, number] = has && typeof lo === 'number' && typeof hi === 'number' && hi > lo
+    ? [lo, hi] : [Math.min(...all), Math.max(...all)]
+  const dd = dos.data?.data ? dos.data : null
+  const eCol = dd ? dd.columns.findIndex((c) => c.name === 'E') : -1
+  const side: Series[] = dd && eCol >= 0
+    ? dd.plot.y.filter((i) => i !== eCol && dd.columns[i].name !== 'E − E_F').map((i) => ({
+      name: dd.columns[i].name, xs: dd.data![eCol].map((e) => (e === null ? null : e - shift)), ys: dd.data![i],
+    }))
+    : []
   return (
     <Paper withBorder p="md">
       <Group mb="sm" gap="sm" align="flex-end">
@@ -344,15 +364,34 @@ function BandsView({ d, onRef, canEdit }: { d: Dataset; onRef: (v: number | null
         {canEdit && ref !== (saved ?? '') && <Button size="xs" variant="light" onClick={() => onRef(has ? ref : null)}>{t('data.saveRef')}</Button>}
         {has && <NumberInput label={t('data.eMin')} value={lo} onChange={(v) => setLo(v === '' ? '' : Number(v))} w={110} step={1} />}
         {has && <NumberInput label={t('data.eMax')} value={hi} onChange={(v) => setHi(v === '' ? '' : Number(v))} w={110} step={1} />}
+        <Select label={t('data.dosSide')} placeholder={doses.data?.length ? t('data.dosSidePick') : t('data.dosSideNone')} disabled={!doses.data?.length} clearable w={260}
+          data={(doses.data ?? []).filter((x) => !x.error).map((x) => ({ value: String(x.id), label: x.title }))} value={dosId} onChange={(v) => { setDosId(v); setDosHidden([]) }} />
         {range && <Button size="xs" variant="subtle" leftSection={<IconZoomReset size={14} />} onClick={() => setRange(null)}>{t('data.resetZoom')}</Button>}
       </Group>
-      <DataChart series={series} xLabel={t('data.kpath')} yLabel={has ? 'E − E_F (eV)' : 'E (eV)'} xTicks={ticks.length ? ticks : undefined}
-        rules={has ? [{ y: 0, label: 'E_F' }] : []} colors={colors} legend={false} range={range} onRange={setRange}
-        yDomain={has && typeof lo === 'number' && typeof hi === 'number' && hi > lo ? [lo, hi] : undefined} />
+      <div style={{ display: 'flex', gap: 4 }}>
+        <div style={{ flex: 3, minWidth: 0 }}>
+          <DataChart series={series} xLabel={t('data.kpath')} yLabel={has ? 'E − E_F (eV)' : 'E (eV)'} xTicks={ticks.length ? ticks : undefined}
+            rules={has ? [{ y: 0, label: 'E_F' }] : []} colors={colors} legend={false} range={range} onRange={setRange} yDomain={yDomain} />
+        </div>
+        {side.length > 0 && (
+          <div style={{ flex: 1, minWidth: 110 }}>
+            <SideProfile series={side} yDomain={yDomain} xLabel={t('data.dosAxis')} rules={has ? [{ y: 0 }] : []} hidden={dosHidden} />
+          </div>
+        )}
+      </div>
+      {side.length > 1 && (
+        <Group gap="md" mt={4} justify="flex-end">
+          {side.map((s, i) => (
+            <UnstyledButton key={i} onClick={() => setDosHidden((h) => (h.includes(i) ? h.filter((x) => x !== i) : [...h, i]))} style={{ opacity: dosHidden.includes(i) ? 0.35 : 1 }}>
+              <Group gap={6} wrap="nowrap"><span style={{ width: 14, height: 3, borderRadius: 2, background: SERIES_VARS[i % 8], display: 'inline-block' }} /><Text size="xs">{s.name}</Text></Group>
+            </UnstyledButton>
+          ))}
+        </Group>
+      )}
       <Group gap="lg" mt="xs">
         {m.spins === 2 && <Text size="xs"><span style={{ color: 'var(--series-1)' }}>━</span> spin ↑ · <span style={{ color: 'var(--series-2)' }}>━</span> spin ↓</Text>}
         {m.gap_eV !== undefined && <Text size="sm">{t('data.gap')}: <b>{num(m.gap_eV)} eV</b> ({String(m.gap_type)})</Text>}
-        <Text size="xs" c="dimmed">{t('data.bandsHelp')}</Text>
+        <Text size="xs" c="dimmed">{side.length ? t('data.dosSideHelp') : t('data.bandsHelp')}</Text>
       </Group>
     </Paper>
   )

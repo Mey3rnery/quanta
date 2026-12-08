@@ -88,3 +88,99 @@ def test_upload_bands_and_save_energy_zero(app, admin):
     assert d["meta"]["e_ref_eV"] == 6.5 and d["meta"]["gap_eV"] == 0.5694
     d = admin.patch(f"/api/data/{did}", json={"e_ref_eV": None}).json()
     assert "e_ref_eV" not in d["meta"]
+
+
+# ---------------------------------------------------------------- projwfc.x PDOS (real QE 7.2 outputs)
+
+
+def _files(folder):
+    return [(p.name, p.read_bytes()) for p in sorted((DATA / folder).iterdir()) if ".pdos_" in p.name]
+
+
+def test_pdos_sums_species_and_orbitals():
+    from quanta.data.electronic import merge_pdos, pdos_prefix
+
+    assert pdos_prefix("si.pdos_atm#2(Si)_wfc#1(s)") == "si" and pdos_prefix("a/b/x.pdos_tot") == "x"
+    assert pdos_prefix("si.dos") is None
+    p = merge_pdos(_files("pdos_si"), 6.2456)
+    names = [c.name for c in p.columns]
+    assert names == ["E − E_F", "E", "Total", "Si", "Si s", "Si p"] and p.kind == "dos"
+    assert [names[i] for i in p.y] == ["Total", "Si s", "Si p"]  # one species: show its orbitals
+    col = {c.name: c.values for c in p.columns}
+    # species = s + p, summed over both atoms
+    assert all(abs(a - b - c) < 1e-5 for a, b, c in zip(col["Si"], col["Si s"], col["Si p"]))
+    de = col["E"][1] - col["E"][0]
+    assert abs(sum(col["Total"]) * de - 16) < 0.2  # 8 bands × 2 spin states
+    assert p.meta["atoms"] == 2 and p.meta["fermi_eV"] == 6.2456
+
+
+def test_pdos_spin_polarized_fe():
+    from quanta.data.electronic import merge_pdos
+
+    p = merge_pdos(_files("pdos_fe"))
+    names = [c.name for c in p.columns]
+    assert names[:4] == ["E", "Total ↑", "Total ↓", "Fe ↑"] and "Fe d ↓" in names
+    col = {c.name: c.values for c in p.columns}
+    # spin down drawn negative (Marzari-Vanderbilt broadening leaves tiny lobes of the other sign: real data)
+    assert min(col["Fe d ↓"]) < -1 < 1 < max(col["Fe d ↑"]) and max(col["Fe d ↓"]) < 0.05
+    assert any("E_F" in n for n in p.notes)
+    de = col["E"][1] - col["E"][0]
+    # bcc Fe is magnetic: more occupied d states for spin up below E_F (13.63 eV)
+    occ = lambda c: sum(abs(v) for e, v in zip(col["E"], col[c]) if e < 13.6279) * de  # noqa: E731
+    assert occ("Fe d ↑") - occ("Fe d ↓") > 1.5
+
+
+def test_upload_projwfc_files_become_one_dataset(app, admin):
+    import io
+    import zipfile
+
+    files = [("files", (n, r)) for n, r in _files("pdos_si")]
+    files.append(("files", ("si.scf.out", b"     Program PWSCF v.7.2 starts on\n  highest occupied level (ev):     6.2456\n")))
+    out = admin.post("/api/data", files=files).json()
+    pd = [d for d in out if d["reader"] == "qe_projwfc"]
+    assert len(pd) == 1 and pd[0]["filename"] == "si.pdos.zip" and len(out) == 2
+    d = admin.get(f"/api/data/{pd[0]['id']}").json()
+    assert d["meta"]["fermi_eV"] == 6.2456 and d["columns"][0]["name"] == "E − E_F"
+    z = zipfile.ZipFile(io.BytesIO(admin.get(f"/api/data/{pd[0]['id']}/file").content))
+    assert len(z.namelist()) == 5
+    # the same files inside a .zip
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zz:
+        for n, r in _files("pdos_fe"):
+            zz.writestr(f"out/{n}", r)
+    out = admin.post("/api/data", files=[("files", ("fe.zip", buf.getvalue()))]).json()
+    assert len(out) == 1 and out[0]["reader"] == "qe_projwfc"
+    assert any("negativo" in n for n in admin.get(f"/api/data/{out[0]['id']}").json()["meta"]["read_notes"])
+
+
+# ---------------------------------------------------------------- equation of state
+
+
+def test_birch_murnaghan_matches_qe_ev_x():
+    from quanta.tools.eos import birch_murnaghan, read_point
+
+    pts = [read_point(p.read_text(), p.name) for p in sorted((DATA / "eos_si").iterdir())]
+    r = birch_murnaghan(pts)
+    # QE ev.x (birch 1st order) on the same 7 runs: a0 = 5.47123 Å, k0 = 88.4 GPa, dk0 = 4.29, V0 = 40.94 Å³
+    assert abs(r["V0_A3"] - 40.944) < 0.005 and abs(r["B0_GPa"] - 88.4) < 0.1 and abs(r["B0_prime"] - 4.29) < 0.01
+    assert r["lattice"]["kind"] == "FCC" and abs(r["lattice"]["a"] - 5.47123) < 1e-4
+    assert r["rms_meV"] < 0.1 and not r["notes"] and r["atoms"] == 2
+
+
+def test_eos_endpoint_table_and_errors(app, admin):
+    # synthetic BM curve: V0 = 20 Å³, B0 = 1 eV/Å³ (160.2 GPa), B0' = 4
+    def bm(v, v0=20.0, b0=1.0, bp=4.0):
+        x = (v0 / v) ** (2 / 3) - 1
+        return -5 + 9 * v0 * b0 / 16 * (x ** 3 * bp + x ** 2 * (6 - 4 * (v0 / v) ** (2 / 3)))
+    table = "V(A3)  E(eV)\n" + "\n".join(f"{v:.4f}\t{bm(v):.8f}".replace(".", ",") for v in [18, 18.8, 19.5, 20.2, 21, 21.8, 22.5])
+    r = admin.post("/api/tools/eos", json={"table": table}).json()
+    assert abs(r["V0_A3"] - 20) < 1e-3 and abs(r["B0_GPa"] - 160.2) < 0.2 and abs(r["B0_prime"] - 4) < 0.01
+    ry = admin.post("/api/tools/eos", json={"table": "\n".join(f"{v / 0.529177210903 ** 3} {bm(v) / 13.605693122994}" for v in [18, 19, 20, 21, 22]),
+                                             "volume_unit": "bohr3", "energy_unit": "Ry"}).json()
+    assert abs(ry["V0_A3"] - 20) < 1e-3
+    bad = admin.post("/api/tools/eos", json={"table": "1 2\n2 3\n3 4"})
+    assert bad.status_code == 422 and "5 volumes" in bad.json()["detail"]
+    mono = admin.post("/api/tools/eos", json={"table": "\n".join(f"{v} {-v * 0.1 + 0.001 * v * v}" for v in [10, 11, 12, 13, 14])})
+    assert mono.status_code == 422 and "mínimo" in mono.json()["detail"]
+    wrong = admin.post("/api/tools/eos", json={"files": [{"filename": "x.txt", "text": "hello"}]})
+    assert wrong.status_code == 422 and "pw.x" in wrong.json()["detail"]

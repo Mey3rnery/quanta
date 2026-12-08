@@ -1,5 +1,7 @@
 import csv
 import io
+import re
+import zipfile
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
@@ -17,9 +19,9 @@ from ..inventory.models import Item
 from ..labs.api import is_lab_staff, lab_role
 from ..labs.models import Lab, LabMembership
 from ..notebook import storage
-from . import analysis
+from . import analysis, electronic
 from .models import Dataset
-from .readers import formats, parse
+from .readers import MAX_POINTS, formats, parse
 
 router = APIRouter(prefix="/api/data", dependencies=[Depends(current_user)])
 
@@ -65,6 +67,33 @@ def list_formats():
     return formats()
 
 
+def _zip_pdos(raw: bytes, limit: int) -> list[tuple[str, bytes]] | None:
+    """The projwfc.x files inside a .zip (None when it holds none: the .zip is then stored as it is)."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+        infos = [i for i in z.infolist() if not i.is_dir() and electronic.pdos_prefix(i.filename) is not None]
+        if not infos or len(infos) > 2000 or sum(i.file_size for i in infos) > 4 * limit:
+            return None
+        return [(i.filename.rsplit("/", 1)[-1], z.read(i)) for i in infos]
+    except (zipfile.BadZipFile, OSError, RuntimeError):
+        return None
+
+
+def _batch_fermi(files: list[tuple[str, bytes]]) -> float | None:
+    """Fermi energy (or highest occupied level) of the one pw.x output sent along with PDOS files."""
+    found = set()
+    for _, raw in files:
+        head = raw[:4000]
+        if b"Program PWSCF" not in head:
+            continue
+        text = raw.decode("utf-8", "replace")
+        m = re.findall(r"the Fermi energy is\s+(-?[\d.]+)\s+ev", text) or \
+            re.findall(r"highest occupied(?:, lowest unoccupied)? level \(ev\):\s+(-?[\d.]+)", text)
+        if m:
+            found.add(float(m[-1]))
+    return found.pop() if len(found) == 1 else None
+
+
 @router.post("", status_code=201)
 def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | None = None, equipment_id: int | None = None,
            entry_id: int | None = None, user: User = Depends(current_user), db: Session = Depends(get_db),
@@ -80,18 +109,26 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
         raise HTTPException(422, "equipment not found")
     if len(files) > 50:
         raise HTTPException(413, "at most 50 files at once")
-    out = []
+    limit = settings.max_upload_mb * 1024 * 1024
+    batch = []
     for f in files:
-        raw = f.file.read(settings.max_upload_mb * 1024 * 1024 + 1)
-        if len(raw) > settings.max_upload_mb * 1024 * 1024:
+        raw = f.file.read(limit + 1)
+        if len(raw) > limit:
             raise HTTPException(413, f"{f.filename}: file too large")
-        name = (f.filename or "dados").replace("\\", "/").rsplit("/", 1)[-1][:255]
+        batch.append(((f.filename or "dados").replace("\\", "/").rsplit("/", 1)[-1][:255], raw))
+    out = []
+
+    def add(name: str, raw: bytes, parsed=None):
         sha, size = storage.store(settings.attachments_dir, io.BytesIO(raw))
         d = Dataset(owner_id=user.id, lab_id=lab_id, title=name.rsplit(".", 1)[0][:300] or name, filename=name, sha256=sha,
                     size=size, item_id=item_id, equipment_id=equipment_id, entry_id=entry_id)
         try:
-            p = parse(raw, name)
-            d.reader, d.kind, d.meta = p.reader, p.kind, p.meta
+            p = parsed() if parsed else parse(raw, name)
+            if sum(len(c.values) for c in p.columns) > MAX_POINTS:
+                raise ValueError(f"arquivo grande demais para o gráfico (limite {MAX_POINTS} valores)")
+            d.reader, d.kind, d.meta = p.reader, p.kind, dict(p.meta)
+            if p.notes:
+                d.meta["read_notes"] = p.notes
             d.columns = [{"name": c.name, "unit": c.unit, "values": c.values} for c in p.columns]
             d.plot = {"x": p.x, "y": p.y, "log_x": False, "log_y": p.log_y}
             if p.meta.get("sample") or p.meta.get("title"):
@@ -102,6 +139,29 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
         db.flush()
         audit(db, user, "data.upload", d, reader=d.reader or "-")
         out.append(d)
+
+    # projwfc.x writes one file per atom and orbital: files of the same calculation (dropped together or in a .zip)
+    # become a single PDOS dataset, whose original is a .zip with all of them
+    groups: dict[str, list[tuple[str, bytes]]] = {}
+    rest = []
+    for name, raw in batch:
+        members = _zip_pdos(raw, limit) if name.lower().endswith(".zip") else None
+        if members:
+            for n, r in members:
+                groups.setdefault(electronic.pdos_prefix(n), []).append((n, r))
+        elif electronic.pdos_prefix(name) is not None:
+            groups.setdefault(electronic.pdos_prefix(name), []).append((name, raw))
+        else:
+            rest.append((name, raw))
+    fermi = _batch_fermi(rest)
+    for prefix, members in groups.items():
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for n, r in members:
+                z.writestr(n, r)
+        add(f"{prefix or 'pdos'}.pdos.zip", buf.getvalue(), lambda m=members: electronic.merge_pdos(m, fermi))
+    for name, raw in rest:
+        add(name, raw)
     db.commit()
     return [_out(d, user) for d in out]
 
