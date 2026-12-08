@@ -18,6 +18,7 @@ import { api, type Locale, type User } from '../api'
 import { useAuth } from '../auth'
 import CalendarLinkCard from '../components/CalendarLinkCard'
 import ChatEmailCard from '../components/ChatEmailCard'
+import TwoFactorCard from '../components/TwoFactorCard'
 
 export default function Profile() {
   const { t } = useTranslation()
@@ -116,6 +117,8 @@ export default function Profile() {
           </Stack>
         </form>
       </Paper>
+
+      <TwoFactorCard />
     </Stack>
   )
 }

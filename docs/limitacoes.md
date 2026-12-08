@@ -106,6 +106,12 @@ materiais, química, estatística). Falta:
 
 ## Geral / infraestrutura
 
+- **Limite de tentativas de login** (08/12/2026): o contador fica na memória do processo; reiniciar o servidor zera,
+  e com vários processos (vários workers) cada um conta separado. Atrás de proxy reverso, o endereço visto é o do
+  proxy (falta ler `X-Forwarded-For` de proxies confiáveis), então o limite por endereço vira um limite geral.
+- **Verificação em duas etapas**: só TOTP (aplicativo autenticador). Sem chaves físicas (WebAuthn/passkeys) nem
+  código por e-mail. O admin não é obrigado a usar; não há regra "todos os admins precisam de 2FA".
+
 - Módulos novos não foram reverificados no **PostgreSQL** (só SQLite nos testes).
 - `/opt/qe/qe-7.2/bin/pw.x` na máquina do usuário depende de links do MKL criados à mão (precisa de sudo).
 - App desktop (Tauri), Google Drive/OneDrive, OAuth da Microsoft para e-mail, federação de seminários e

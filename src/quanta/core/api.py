@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..config import Settings
 from .deps import COOKIE, audit, current_user, get_db, get_settings, require
 from ..db import utcnow
+from . import crypto, twofactor
 from .models import CalendarToken, Notification, User
 from .security import (
     MIN_PASSWORD,
@@ -37,6 +38,7 @@ class UserOut(BaseModel):
     role: Role
     locale: Locale
     active: bool
+    totp_enabled: bool = False
 
 
 class UserCreate(BaseModel):
@@ -78,6 +80,7 @@ class PasswordChange(BaseModel):
 class LoginIn(BaseModel):
     username: str
     password: str
+    code: str = Field("", max_length=40)  # 6-digit code from the authenticator app, or a recovery code
 
 
 def _set_cookie(response: Response, token: str, settings: Settings) -> None:
@@ -138,9 +141,23 @@ def login(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
-    user = db.scalar(select(User).where(User.username == data.username.strip().lower()))
+    username = data.username.strip().lower()
+    ip = request.client.host if request.client else "?"
+    if wait := twofactor.blocked_for(username, ip):
+        raise HTTPException(429, f"muitas tentativas erradas: tente de novo em {max(1, round(wait / 60))} min")
+    user = db.scalar(select(User).where(User.username == username))
     if not verify_password(user, data.password):
+        twofactor.failed(username, ip)
         raise HTTPException(401, "invalid username or password")
+    if user.totp_enabled:
+        if not data.code.strip():
+            raise HTTPException(401, "totp_required")  # the login page then asks for the code
+        if not twofactor.check_second_factor(settings, user, data.code):
+            twofactor.failed(username, ip)
+            audit(db, user, "user.login_bad_code", user)
+            db.commit()
+            raise HTTPException(401, "código inválido")
+    twofactor.succeeded(username)
     token = create_session(db, user, settings.session_days, request.headers.get("user-agent", ""))
     audit(db, user, "user.login", user)
     db.commit()
@@ -233,6 +250,65 @@ def admin_update_user(
     audit(db, admin, "user.update", user, fields=sorted(data.model_dump(exclude_none=True)))
     db.commit()
     return user
+
+
+# ---------------------------------------------------------------- two-factor login
+
+
+class CodeIn(BaseModel):
+    code: str = Field(max_length=40)
+
+
+class PasswordIn(BaseModel):
+    password: str
+
+
+@router.post("/auth/2fa/setup")
+def totp_setup(user: User = Depends(current_user), db: Session = Depends(get_db),
+               settings: Settings = Depends(get_settings)):
+    """Step 1: a new secret for the authenticator app (QR code). Only turned on after a correct code."""
+    if user.totp_enabled:
+        raise HTTPException(409, "a verificação em duas etapas já está ligada")
+    secret = twofactor.new_secret()
+    user.totp_secret = crypto.encrypt(settings, secret)
+    db.commit()
+    return {"secret": secret, "uri": twofactor.uri(secret, user)}
+
+
+@router.post("/auth/2fa/enable")
+def totp_enable(data: CodeIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+                settings: Settings = Depends(get_settings)):
+    """Step 2: the first code from the app proves it was set up right. Returns the recovery codes (shown once)."""
+    if user.totp_enabled:
+        raise HTTPException(409, "a verificação em duas etapas já está ligada")
+    if not twofactor.code_ok(twofactor.secret_of(settings, user), data.code):
+        raise HTTPException(400, "código inválido: confira a hora do celular e digite o código atual")
+    plain, hashed = twofactor.new_recovery_codes()
+    user.totp_enabled, user.recovery_codes = True, hashed
+    audit(db, user, "user.2fa_on", user)
+    db.commit()
+    return {"recovery_codes": plain}
+
+
+@router.post("/auth/2fa/disable", status_code=204)
+def totp_disable(data: PasswordIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not verify_password(user, data.password):
+        raise HTTPException(403, "senha errada")
+    user.totp_enabled, user.totp_secret, user.recovery_codes = False, "", []
+    audit(db, user, "user.2fa_off", user)
+    db.commit()
+
+
+@router.post("/users/{user_id}/2fa/reset", status_code=204)
+def totp_reset(user_id: int, admin: User = Depends(require("admin")), db: Session = Depends(get_db)):
+    """For someone who lost the phone and the recovery codes."""
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "user not found")
+    user.totp_enabled, user.totp_secret, user.recovery_codes = False, "", []
+    end_all_sessions(db, user.id)
+    audit(db, admin, "user.2fa_reset", user)
+    db.commit()
 
 
 # ---------------------------------------------------------------- notifications

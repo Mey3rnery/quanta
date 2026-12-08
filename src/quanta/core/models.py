@@ -27,6 +27,10 @@ class User(Base):
     # in here; they exist so bookings from partners reuse the normal approval flow.
     peer_id: Mapped[int | None] = mapped_column(ForeignKey("peers.id", ondelete="SET NULL"))
     remote_username: Mapped[str] = mapped_column(String(64), default="")
+    # two-factor login (core/twofactor.py): secret encrypted with the server key; recovery codes as SHA-256 hashes
+    totp_secret: Mapped[str] = mapped_column(String(300), default="")
+    totp_enabled: Mapped[bool] = mapped_column(default=False)
+    recovery_codes: Mapped[list] = mapped_column(JSON, default=list)
 
     @property
     def is_remote(self) -> bool:

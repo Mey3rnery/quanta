@@ -19,7 +19,8 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ Laboratórios com chefe, técnicos e membros; vários labs no mesmo servidor
 - ⬜ Grupos/equipes e permissões por projeto
 - ⬜ Login institucional (LDAP / OAuth / ORCID)
-- ⬜ Limite de tentativas de login; autenticação em dois fatores
+- ✅ Limite de tentativas de login (5 por usuário / 30 por endereço em 15 min); verificação em duas etapas (TOTP)
+  com códigos de recuperação; o admin desliga para quem perdeu o celular
 - ⬜ Backup e restauração pela interface
 - ⬜ App instalável no celular (PWA) para usar na bancada
 

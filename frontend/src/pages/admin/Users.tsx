@@ -98,6 +98,13 @@ export default function Users() {
                       </Menu.Target>
                       <Menu.Dropdown>
                         <Menu.Item onClick={() => setResetFor(u)}>{t('users.resetPassword')}</Menu.Item>
+                        {u.totp_enabled && (
+                          <Menu.Item onClick={async () => {
+                            await api(`/users/${u.id}/2fa/reset`, { method: 'POST' })
+                            qc.invalidateQueries({ queryKey: ['users'] })
+                            notifications.show({ message: t('twofa.resetDone') })
+                          }}>{t('twofa.reset')}</Menu.Item>
+                        )}
                         <Menu.Item
                           color={u.active ? 'red' : undefined}
                           onClick={() => update.mutate({ id: u.id, active: !u.active })}

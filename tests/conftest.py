@@ -7,6 +7,13 @@ from quanta.config import load_settings
 PASSWORD = "correct horse battery"
 
 
+@pytest.fixture(autouse=True)
+def _fresh_login_limits():
+    """The wrong-attempt counter lives in memory: start every test from zero."""
+    from quanta.core import twofactor
+    twofactor.reset_all()
+
+
 @pytest.fixture
 def app(tmp_path):
     return create_app(load_settings(tmp_path))

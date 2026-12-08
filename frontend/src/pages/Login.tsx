@@ -10,7 +10,9 @@ export default function Login() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const [error, setError] = useState<string | null>(null)
-  const form = useForm({ initialValues: { username: '', password: '' } })
+  const form = useForm({ initialValues: { username: '', password: '', code: '' } })
+  // with two-factor login on, the server answers "totp_required" and the page asks for the app's code
+  const [needCode, setNeedCode] = useState(false)
 
   const submit = form.onSubmit(async (values) => {
     setError(null)
@@ -18,7 +20,8 @@ export default function Login() {
       const user = await api<User>('/auth/login', { json: values })
       qc.setQueryData(['me'], user)
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 401 ? t('auth.invalid') : String(e))
+      if (e instanceof ApiError && e.message === 'totp_required') { setNeedCode(true); return }
+      setError(e instanceof ApiError && e.status === 401 ? (needCode ? t('auth.badCode') : t('auth.invalid')) : e instanceof Error ? e.message : String(e))
     }
   })
 
@@ -39,6 +42,10 @@ export default function Login() {
             {error && <Alert color="red">{error}</Alert>}
             <TextInput label={t('auth.username')} autoFocus autoComplete="username" required {...form.getInputProps('username')} />
             <PasswordInput label={t('auth.password')} autoComplete="current-password" required {...form.getInputProps('password')} />
+            {needCode && (
+              <TextInput label={t('auth.code')} description={t('auth.codeHelp')} autoFocus autoComplete="one-time-code" inputMode="numeric"
+                required {...form.getInputProps('code')} />
+            )}
             <Button type="submit" loading={form.submitting} fullWidth mt="xs">
               {t('auth.login')}
             </Button>

@@ -12,6 +12,7 @@ export interface User {
   role: Role
   locale: Locale
   active: boolean
+  totp_enabled?: boolean
 }
 
 export interface Project {
