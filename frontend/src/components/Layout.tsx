@@ -91,7 +91,7 @@ export default function Layout() {
       items: [
         { to: '/notebook', label: t('nav.notebook'), icon: IconBook2 },
         { to: '/data', label: t('nav.data'), icon: IconChartDots },
-        { to: '/soon/tools', label: t('nav.tools'), icon: IconAtom, soon: true },
+        { to: '/tools', label: t('nav.tools'), icon: IconAtom },
       ],
     },
     {

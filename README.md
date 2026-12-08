@@ -34,6 +34,8 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Conversas personalizáveis**: balões ou lista, cor das minhas mensagens, fundos (papel
   milimetrado, caderno pautado, quadro-negro, céu estrelado…) ou foto própria, tamanho do texto —
   para todas as conversas ou só uma
+- **Ferramentas**: assistente de input DFT — cole um CIF/POSCAR/XYZ e receba o `pw.x` do Quantum
+  ESPRESSO ou POSCAR/INCAR/KPOINTS do VASP (spin, +U, SOC, malha k pela densidade)
 - **Exportação**: entrada ou projeto em PDF (LaTeX), .tex, Markdown, .zip com anexos e prova de
   integridade, e `.eln` (formato aberto entre cadernos eletrônicos)
 - **Dados e medidas**: arraste arquivos de XRD (.xrdml, .ras, .xy), SQUID/PPMS (.dat), espectros

@@ -186,10 +186,14 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
 - ✅ Já existiam: CSV de inventário, computação e dados; iCal; etiquetas QR
 - ⬜ Relatório de equipamento (uso, manutenção) em PDF; importar `.eln` de outros cadernos
 
-## 9. Ferramentas científicas ⬜
+## 9. Ferramentas científicas 🔜 (começou)
 
-- Gerador de inputs: Quantum ESPRESSO, VASP (INCAR/KPOINTS/POSCAR), CP2K, LAMMPS — a partir de CIF/estrutura
-- Malhas de k-points, testes de convergência automatizados, leitura de resultados
-- Monte Carlo: modelos de Ising/Heisenberg, integração MC, propagação de incertezas por MC
-- Conversão de unidades, constantes físicas (CODATA), calculadoras de laboratório
-- Assistente com IA para ajudar a montar inputs e analisar resultados (opcional)
+- ✅ Assistente de input DFT: lê CIF (expande as operações de simetria), POSCAR/CONTCAR (escala,
+  volume, cartesiano/direto) e XYZ (molécula em caixa); gera `pw.x` do Quantum ESPRESSO (scf, relax,
+  vc-relax, nscf, bandas; PBE/PBEsol/LDA; smearing; spin; DFT+U no cartão `HUBBARD` do QE ≥ 7.1;
+  SOC; D3) e POSCAR/INCAR/KPOINTS do VASP (+U, MAGMOM, dica de POTCAR); malha k pela densidade
+- ✅ Validado rodando o `pw.x` 7.2 com inputs gerados (Si a partir de CIF; Fe bcc magnético com +U)
+- ⬜ Caminho de bandas na zona de Brillouin (k-path), DOS/bandas a partir das saídas, convergência
+  automática de corte e pontos k, enviar o cálculo ao cluster e acompanhar a fila
+- ⬜ Monte Carlo (Ising/Heisenberg) e outras ferramentas (ajuste de curvas não linear, conversão de unidades)
+
