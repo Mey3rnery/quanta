@@ -1,0 +1,161 @@
+# CLAUDE.md — Quanta
+
+Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório (LIMS) para grupos de física
+experimental e computacional. O `ROADMAP.md` tem a lista de módulos. Este arquivo guarda o que
+**não** dá para ver no código: decisões do dono do projeto, convenções e armadilhas.
+
+## Com quem você está trabalhando
+
+- O dono do projeto **não é programador**. Ele trabalha com física computacional (tem Quantum
+  ESPRESSO em `/opt/qe` e CUDA). Explique em **português simples**, sem jargão desnecessário, e diga
+  como ele pode testar cada coisa nova (menu, botão, arquivo de exemplo).
+- A visão dele é um app **"realmente completo"** e **muito intuitivo**. Interface simples vale mais
+  do que opções escondidas.
+- Os usuários são de vários tipos, e o projeto deve servir a todos:
+  - **químicos**: reagentes, GHS, substâncias controladas;
+  - **físicos experimentais**: fontes radioativas, terras raras, criogenia (LN₂/LHe), equipamentos;
+  - **teóricos e computacionais**: horas de cluster, licenças de software, DFT, Monte Carlo.
+- Ele testa em paralelo no próprio terminal (veja "Demo" abaixo).
+
+## Comandos
+
+```bash
+uv run pytest -q                        # backend (~2 min; testes de e-mail usam GreenMail via docker)
+cd frontend && npx tsc --noEmit -p .    # checagem de tipos
+cd frontend && npm run build            # gera src/quanta/static/dist (fica fora do git)
+uv run python scripts/demo.py           # demo: 2 servidores federados, portas 8701/8702, ./demo-data
+uv run python scripts/demo.py --dir /tmp/x --ports 8711,8712   # sua cópia, sem tocar na dele
+uv run python -m quanta.cli serve | create-user ...
+```
+
+- Sempre use `set -o pipefail` antes de `pytest | tail && git commit`. Já foi um commit para o ar
+  com teste falhando.
+- O banco é SQLite ou PostgreSQL. Para smoke test no Postgres use o `docker-compose.yml`.
+  **Pendência:** reverificar os módulos novos no PostgreSQL.
+- Para verificar a interface, use chromium headless via CDP: faça login pela API
+  (`/api/auth/login`), injete o cookie e tire o screenshot. Senha da demo: `demo1234`.
+
+## Demo: não atrapalhe a do usuário
+
+- Antes de subir qualquer servidor ou demo, rode `ss -ltnp` e veja quem é o dono das portas
+  8701/8702. Se for a demo dele, **não mate o processo e não apague o `demo-data/` dele**. Use
+  `--dir` num diretório temporário e outras portas (a demo recusa portas ocupadas).
+- Rodar `npm run build` troca o frontend que a demo dele já está servindo. Depois avise que ele
+  precisa reiniciar a demo.
+
+## Stack e convenções
+
+- **Backend:** FastAPI, SQLAlchemy 2, Alembic, sessão por cookie httpOnly e senhas com Argon2.
+  Papéis: admin, manager, member, guest. Um servidor hospeda vários laboratórios.
+- **Frontend:** React 19, TypeScript, Vite, Mantine 9, TanStack Query e i18next.
+- **Interface em pt-BR e en.** Toda string nova entra em `frontend/src/locales/pt-BR.ts` **e**
+  `en.ts`. Não deixe texto fixo em português dentro dos `.tsx`.
+- Mensagens de erro e avisos (`notes`) do backend saem em **português**.
+- Commits são escritos em **português**: título curto e lista com "- ". Terminam com
+  `Co-Authored-By: Claude …`.
+- **Python puro nos leitores e ferramentas científicas.** Nada de numpy, scipy, spglib ou h5py. O
+  motivo é o app desktop futuro, que precisa instalar em qualquer lugar. Por isso existem a álgebra
+  linear de `tools/symmetry.py` e os leitores de `data/readers.py` feitos à mão.
+- Entradas do caderno são **revisões só de acréscimo**, encadeadas por hash SHA-256. Nunca edite nem
+  apague uma revisão.
+- Os gráficos usam um único componente, `frontend/src/components/DataChart.tsx` (SVG próprio, sem
+  biblioteca). Ele tem rótulos de eixo k, linhas de referência e cor por série.
+
+### Alembic: revise sempre a migração gerada
+
+O `autogenerate` erra de três jeitos:
+
+- tenta apagar as tabelas FTS5, que já estão excluídas no `env.py`;
+- cria colunas NOT NULL sem `server_default`;
+- cria chaves estrangeiras sem nome, e o modo batch do SQLite precisa de nomes.
+
+## Decisões do dono do projeto
+
+- **Licença AGPL-3.0.** O repositório `github.com/Mey3rnery/quanta` é **público** desde 08/12/2026.
+  O histórico foi reescrito com o autor noreply. O `git config` local do repositório já aponta para
+  esse e-mail noreply: não troque. Push normal está liberado; push forçado só com pedido dele.
+- **Implantação:** servidor do laboratório ou nuvem, via Docker. Além disso, o objetivo é virar um
+  **app desktop de um clique** (sem Docker para o usuário final) em Linux, Windows e macOS, e depois
+  Android/iOS.
+  - Plano recomendado, ainda **não iniciado**: Tauri 2 com o backend Python embutido (SQLite);
+    modo "este PC é o hub do laboratório", com descoberta na rede local e pareamento por código;
+    sincronização local-first do caderno e do chat; o hub manda em reservas e inventário; celular
+    como cliente (primeiro PWA).
+  - Só comece quando ele pedir.
+- **Reservas:** o técnico aprova e o chefe do laboratório é avisado (e pode cancelar).
+- **Federação entre servidores:**
+  - pareamento por código de convite e requisições assinadas com HMAC;
+  - pessoas de outro servidor viram usuários-sombra;
+  - envios ficam numa outbox com novas tentativas;
+  - equipamento só é compartilhado se estiver marcado.
+  - **Pendência:** federar seminários e inventário.
+- **Medidores e sensores:** todo medidor precisa aceitar **leitura digitada à mão** e **entrada
+  automática**, porque muitos laboratórios não têm automação.
+  - Na leitura manual, o técnico define a grandeza, a unidade, o eixo e os limites, e pode colar
+    os valores direto do caderno.
+- **Agendas:**
+  - o feed iCal é o caminho sem configuração;
+  - a sincronização nos dois sentidos (CalDAV, Google, Microsoft) exige que cada instalação
+    registre o próprio app OAuth (veja `docs/agendas.md`).
+- **Ainda não feito:**
+  - Google Drive e OneDrive;
+  - e-mail via OAuth da Microsoft (hoje é IMAP/SMTP com senha criptografada por Fernet).
+
+## DFT, bandas e pós-processamento
+
+- `tools/structure.py` lê CIF (expande a simetria), POSCAR e XYZ. `tools/dft.py` gera as entradas
+  do `pw.x` e do VASP. **Pseudopotenciais e POTCAR não são distribuídos** (licença): o app só dá a
+  dica.
+- `tools/symmetry.py` acha a rede de Bravais e o caminho k na convenção de **Setyawan-Curtarolo**,
+  a mesma do Materials Project, AFLOW e pymatgen. Os rótulos devem continuar compatíveis com eles.
+  - Foi validado contra o pymatgen em 70 estruturas.
+  - A tolerância é 0,01 Å, mais rígida que a do pymatgen (que aceita 5° nos ângulos). Por isso
+    células com β ≈ 93° ficam monoclínicas aqui e viram ortorrômbicas lá. Isso é intencional.
+  - Para validar de novo, instale pymatgen num **venv temporário**, nunca como dependência do
+    projeto.
+- Por padrão a entrada é gerada na **célula primitiva padrão**. Avise que o scf e as bandas precisam
+  usar a mesma célula.
+- Ordem antiferromagnética ainda não funciona por rótulo de sítio: o parser guarda só o elemento.
+- **Armadilha do QE:** com 100 ou mais pontos k, o `pw.x` só imprime os autovalores com
+  `verbosity='high'`. O gerador já coloca isso em bands/nscf.
+- `data/electronic.py` lê:
+  - QE: saída do `pw.x` bands/nscf e do `dos.x`/`projwfc.x`;
+  - VASP: `vasprun.xml` e `DOSCAR`.
+  - Os rótulos de alta simetria saem casando os pontos k com o caminho da estrutura do próprio
+    arquivo.
+  - Os testes usam saídas **reais** do QE 7.2 (Si PBE, gap indireto de 0,57 eV) em `tests/data/`.
+- **Máquina do usuário:** o `/opt/qe/qe-7.2/bin/pw.x` está quebrado. O Intel MKL foi atualizado
+  para 2026.2 (`.so.3`) e os links `.so.2` ficaram órfãos.
+  - Para rodar testes, crie um diretório temporário com `libmkl_{gf_lp64,sequential,core}.so.2`
+    apontando para `/opt/intel/oneapi/mkl/2026.2/lib/*.so.3` e coloque-o no `LD_LIBRARY_PATH`.
+  - O conserto definitivo precisa do sudo dele.
+
+### O tipo de recurso que ele gosta (pedido em 08/12/2026)
+
+"Jogar a saída do programa e receber o gráfico ou o número pronto", como a estrutura de bandas a
+partir da saída do QE. Ele pediu que ideias assim entrem no roadmap. A lista está na seção 9 do
+`ROADMAP.md`:
+
+- PDOS e fat bands;
+- bandas e DOS lado a lado;
+- massa efetiva;
+- comparar bandas;
+- convergência de ecut e pontos k;
+- passos da relaxação;
+- equação de estado (Birch-Murnaghan);
+- fônons;
+- momentos por sítio;
+- propriedades ópticas;
+- visualizador 3D e zona de Brillouin;
+- superfície de Fermi.
+
+Os mais rápidos aproveitam o que já existe: PDOS (o `projwfc.x` já é lido), equação de estado,
+bandas + DOS lado a lado e comparar bandas. Ele ainda não escolheu por qual começar.
+
+## Pendências gerais (fora as do ROADMAP)
+
+- Monte Carlo (Ising/Heisenberg); ajuste não linear; conversão de unidades.
+- Leitores de dados: Bruker .raw/.brml, VAMAS (XPS), .spc/.wdf/OPUS, HDF5/NeXus, PROCAR, microscopia,
+  FITS.
+- Ligar os dados a amostras, reservas e entradas do caderno pela interface; gráficos dentro do
+  caderno.
