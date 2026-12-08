@@ -43,7 +43,7 @@ interface Dataset {
   filename: string
   size: number
   reader: string
-  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'phonons' | 'phonon_dos' | 'table'
+  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'phonons' | 'phonon_dos' | 'optics' | 'table'
   lab_id: number | null
   lab_code: string | null
   owner: { id: number; name: string } | null
@@ -57,7 +57,7 @@ interface Dataset {
   can_edit: boolean
   data?: (number | null)[][]
 }
-const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', phonons: 'lime', phonon_dos: 'green', table: 'gray' }
+const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', phonons: 'lime', phonon_dos: 'green', optics: 'red', table: 'gray' }
 const label = (c?: Col) => (c ? (c.unit ? `${c.name} (${c.unit})` : c.name) : '')
 
 // ================================================================ list + upload

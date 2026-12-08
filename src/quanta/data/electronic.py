@@ -235,6 +235,7 @@ def read_vasprun(raw: bytes, name: str) -> Parsed:
     if b"<modeling>" not in raw[:2000]:
         raise NotMine
     atoms, basis, pos, kpts, eig, dos, efermi, nelect, linemode = [], None, None, [], [], [], None, None, False
+    diel: dict = {}
     path: list[str] = []
     for ev, el in ET.iterparse(io.BytesIO(raw), events=("start", "end")):
         if ev == "start":
@@ -260,6 +261,8 @@ def read_vasprun(raw: bytes, name: str) -> Parsed:
             efermi = float(el.text)
         elif tag == "i" and el.get("name") == "NELECT":
             nelect = float(el.text)
+        elif tag in ("imag", "real") and "dielectricfunction" in path and tag not in diel:
+            diel[tag] = [_floats(r.text) for r in el.iter("r")]
         elif tag == "total" and "dos" in path:
             for spin in el.find("array/set").findall("set"):
                 dos.append([_floats(r.text) for r in spin.findall("r")])
@@ -278,6 +281,11 @@ def read_vasprun(raw: bytes, name: str) -> Parsed:
         if efermi is not None:
             p.notes.append("E_F do vasprun de bandas vem do cálculo não autoconsistente; prefira o do scf")
         return p
+    if "imag" in diel:  # LOPTICS / ALGO=CHI: xx yy zz xy yz zx per energy
+        im = diel["imag"]
+        re_ = diel.get("real")
+        return optics_parsed("vasp_vasprun", [r[0] for r in im], [r[1:4] for r in re_] if re_ and len(re_) == len(im) else None,
+                             [r[1:4] for r in im], meta)
     if dos:
         e = [r[0] for r in dos[0]]
         if len(dos) == 2:
@@ -879,3 +887,93 @@ def read_phonopy_band(text: str) -> Parsed:
     if s:
         meta["formula"] = s.formula
     return phonon_parsed("phonopy_band", x, fr, ticks, meta)
+
+
+# ---------------------------------------------------------------- optical properties
+
+EPS_NAME = re.compile(r"^(?P<what>epsr|epsi|eels|ieps)_(?P<prefix>.+)\.dat$")
+HBARC_EV_CM = 1.973269804e-5  # ħc in eV·cm
+
+
+def eps_prefix(name: str) -> str | None:
+    m = EPS_NAME.match(name.rsplit("/", 1)[-1])
+    return m.group("prefix") if m else None
+
+
+def optics_parsed(reader: str, e: list[float], e1: list[list[float]] | None, e2: list[list[float]], meta: dict,
+                  notes: list[str] | None = None) -> Parsed:
+    """ε₁, ε₂ (per point: xx, yy, zz) → averages, n, κ, absorption and normal-incidence reflectivity."""
+    notes = list(notes or [])
+    # the ω → 0 point of a smeared (metallic-occupation) run carries the intraband Drude term: drop it
+    keep = [i for i, w in enumerate(e) if w > 0.005]
+    if len(keep) < len(e):
+        notes.append("o ponto em ω ≈ 0 foi omitido (inclui o termo intrabanda e diverge)")
+    e = [e[i] for i in keep]
+    e2 = [e2[i] for i in keep]
+    e1 = [e1[i] for i in keep] if e1 else None
+    avg = lambda r: sum(r[:3]) / 3  # noqa: E731
+    cols = [Column("E", "eV", e)]
+    i2 = [avg(r) for r in e2]
+    if e1:
+        r1 = [avg(r) for r in e1]
+        cols.append(Column("ε₁", "", [round(v, 5) for v in r1]))
+    cols.append(Column("ε₂", "", [round(v, 5) for v in i2]))
+    y = [1, 2] if e1 else [1]
+    if e1:
+        n, k, a, R = [], [], [], []
+        for w, x1, x2 in zip(e, r1, i2):
+            mod = math.hypot(x1, x2)
+            nn = math.sqrt(max((mod + x1) / 2, 0))
+            kk = math.sqrt(max((mod - x1) / 2, 0))
+            n.append(round(nn, 5))
+            k.append(round(kk, 5))
+            a.append(round(2 * w * kk / HBARC_EV_CM, 2))
+            R.append(round(((nn - 1) ** 2 + kk ** 2) / ((nn + 1) ** 2 + kk ** 2), 5))
+        cols += [Column("n", "", n), Column("κ", "", k), Column("Absorção α", "cm⁻¹", a), Column("Refletividade R", "", R)]
+        meta["eps_static"] = round(r1[0], 3)
+        meta["n_static"] = round(n[0], 3)
+    # anisotropy: keep the three directions when they differ
+    spread = max(abs(r[0] - r[2]) + abs(r[1] - r[2]) for r in e2)
+    if spread > 0.02 * max(max(abs(v) for v in r[:3]) for r in e2):
+        for j, ax in enumerate("xyz"):
+            cols.append(Column(f"ε₂ {ax}{ax}", "", [round(r[j], 5) for r in e2]))
+            if e1:
+                cols.append(Column(f"ε₁ {ax}{ax}", "", [round(r[j], 5) for r in e1]))
+        meta["anisotropic"] = True
+    # absorption onset: first energy where ε₂ reaches 1% of its maximum
+    top = max(i2)
+    onset = next((w for w, v in zip(e, i2) if v > 0.01 * top), None)
+    if onset is not None:
+        meta["absorption_onset_eV"] = round(onset, 3)
+    meta["eps2_peak_eV"] = round(e[i2.index(top)], 3)
+    if not e1:
+        notes.append("só ε₂ (parte imaginária): envie também o epsr_*.dat para n, κ, absorção e refletividade")
+    return Parsed(reader, "optics", cols, meta, 0, y, notes=notes)
+
+
+def _eps_table(text: str) -> tuple[list[float], list[list[float]]]:
+    rows = [[float(v) for v in ln.split()] for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+    rows = [r for r in rows if len(r) >= 2]
+    return [r[0] for r in rows], [(r[1:4] if len(r) >= 4 else [r[1]] * 3) for r in rows]
+
+
+def merge_epsilon(files: list[tuple[str, bytes]]) -> Parsed:
+    """epsilon.x files of one calculation (epsr_, epsi_, eels_ … _prefix.dat)."""
+    got = {}
+    for name, raw in files:
+        m = EPS_NAME.match(name.rsplit("/", 1)[-1])
+        if m:
+            got[m.group("what")] = _eps_table(raw.decode("utf-8", "replace"))
+    if "epsi" not in got:
+        raise ValueError("falta o epsi_*.dat (parte imaginária da função dielétrica) do epsilon.x")
+    e, e2 = got["epsi"]
+    e1 = None
+    if "epsr" in got and len(got["epsr"][0]) == len(e):
+        e1 = got["epsr"][1]
+    p = optics_parsed("qe_epsilon", e, e1, e2, {"code": "Quantum ESPRESSO", "program": "epsilon.x"},
+                      ["epsilon.x: aproximação de partícula independente (sem efeitos de campo local nem excitônicos); "
+                       "o gap do DFT costuma ser menor que o experimental"])
+    if "eels" in got and len(got["eels"][0]) == len(e):
+        keep = [i for i, w in enumerate(e) if w > 0.005]
+        p.columns.append(Column("Perda de energia (EELS)", "", [round(sum(got["eels"][1][i]) / 3, 5) for i in keep]))
+    return p

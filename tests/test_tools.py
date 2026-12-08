@@ -145,3 +145,25 @@ def test_generate_endpoint_uses_primitive_cell(app, admin):
     assert "nat = 2" in out["files"]["si.bands.in"] and any("FCC" in n for n in out["notes"])
     r = c.post("/api/tools/generate", json={"text": SI_CIF, "filename": "Si.cif", "primitive": False})
     assert "nat = 8" in r.json()["files"]["calc.scf.in"]
+
+
+def test_brillouin_zone_shapes_and_view(admin):
+    from quanta.tools.structure import parse_structure
+    from quanta.tools.symmetry import kpath
+    from quanta.tools.view import view
+
+    def bz(text):
+        s = parse_structure(text, "POSCAR")
+        return view(s, kpath(s))["bz"]
+
+    fcc = bz("Si\n5.43\n0 0.5 0.5\n0.5 0 0.5\n0.5 0.5 0\nSi\n2\nDirect\n0 0 0\n0.25 0.25 0.25\n")
+    assert len(fcc["vertices"]) == 24 and sorted(len(f) for f in fcc["faces"]) == [4] * 6 + [6] * 8  # truncated octahedron
+    bcc = bz("Fe\n2.87\n-0.5 0.5 0.5\n0.5 -0.5 0.5\n0.5 0.5 -0.5\nFe\n1\nDirect\n0 0 0\n")
+    assert len(bcc["vertices"]) == 14 and len(bcc["faces"]) == 12  # rhombic dodecahedron
+    hexa = bz("C\n1\n2.46 0 0\n-1.23 2.1304 0\n0 0 6.7\nC\n2\nDirect\n0 0 0.25\n0.3333333 0.6666667 0.25\n")
+    assert len(hexa["vertices"]) == 12 and len(hexa["faces"]) == 8  # hexagonal prism
+    assert {"Γ", "X", "L", "W", "K", "U"} <= set(fcc["points"])
+    out = admin.post("/api/tools/structure", json={"text": "Si\n5.43\n0 0.5 0.5\n0.5 0 0.5\n0.5 0.5 0\nSi\n2\nDirect\n0 0 0\n0.25 0.25 0.25\n",
+                                                   "filename": "POSCAR"}).json()
+    c = out["view"]["crystal"]
+    assert len(c["atoms"]) == 9 and len(c["bonds"]) == 4  # 8 corners + 1 inside, the 4 tetrahedral bonds

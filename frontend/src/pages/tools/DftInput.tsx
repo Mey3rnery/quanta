@@ -23,6 +23,7 @@ import {
 import { notifications } from '@mantine/notifications'
 import { IconAtom, IconCopy, IconDownload, IconFileUpload } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
+import { BzViewer, CrystalViewer, type BzView, type CrystalView } from '../../components/Viewer3D'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
 import { api } from '../../api'
@@ -40,6 +41,7 @@ interface Struct {
   notes: string[]
   suggest?: { magnetic: string[]; hubbard: Record<string, string>; kgrid: Record<string, number[]>; kgrid_primitive?: Record<string, number[]> }
   symmetry?: Symmetry | null
+  view?: { crystal: CrystalView; bz?: BzView }
 }
 interface Symmetry {
   system: string
@@ -167,6 +169,13 @@ export default function DftInput() {
                   a, b, c = {st.abc.map((x) => x.toFixed(4)).join(', ')} Å · α, β, γ = {st.angles.map((x) => x.toFixed(2)).join(', ')}°
                 </Text>
                 {st.notes.map((n) => <Text key={n} size="xs" c="orange">{n}</Text>)}
+                {st.view && (
+                  <SimpleGrid cols={st.view.bz ? 2 : 1} spacing="xs" mt={4}>
+                    <Stack gap={0} align="center"><CrystalViewer v={st.view.crystal} /><Text size="xs" c="dimmed">{t('tools.viewCell')}</Text></Stack>
+                    {st.view.bz && <Stack gap={0} align="center"><BzViewer v={st.view.bz} /><Text size="xs" c="dimmed">{t('tools.viewBz')}</Text></Stack>}
+                  </SimpleGrid>
+                )}
+                {st.view && <Text size="xs" c="dimmed" ta="center">{t('tools.viewHelp')}</Text>}
                 {sym && (
                   <Paper bg="var(--mantine-color-default-hover)" p="xs" mt={4}>
                     <Group gap="xs">

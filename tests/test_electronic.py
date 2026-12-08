@@ -431,3 +431,33 @@ def test_phonopy_band_yaml_and_imaginary_modes():
     assert [lab for _, lab in p.meta["kpath_labels"]] == ["Γ", "X"]
     assert abs(p.meta["max_freq_cm"] - 15.5 * 33.3564) < 0.1  # THz → cm⁻¹
     assert p.meta["min_freq_cm"] < -39 and any("imaginárias" in n for n in p.notes)
+
+
+# ---------------------------------------------------------------- optics
+
+
+def test_optics_epsilon_x_grouped(app, admin):
+    """Real QE 7.2: Si, nscf 10×10×10 + epsilon.x. The three files become one optics dataset."""
+    o = DATA / "optics_si"
+    out = admin.post("/api/data", files=[("files", (n, (o / n).read_bytes())) for n in ("epsr_si.dat", "epsi_si.dat", "eels_si.dat")]).json()
+    assert len(out) == 1 and out[0]["kind"] == "optics" and out[0]["filename"] == "si.optics.zip"
+    d = admin.get(f"/api/data/{out[0]['id']}").json()
+    names = [c["name"] for c in d["columns"]]
+    assert names[:7] == ["E", "ε₁", "ε₂", "n", "κ", "Absorção α", "Refletividade R"]
+    m = d["meta"]
+    assert 3.3 < m["eps2_peak_eV"] < 4.3 and 3.3 < m["n_static"] < 4.2  # Si: E₁/E₂ peaks, n ≈ 3.4–4
+    col = dict(zip(names, d["data"]))
+    assert all(0 <= r < 1 for r in col["Refletividade R"]) and min(col["Absorção α"]) >= 0
+    alone = admin.post("/api/data", files=[("files", ("epsr_si.dat", (o / "epsr_si.dat").read_bytes()))]).json()
+    assert "epsi" in alone[0]["error"]
+
+
+def test_optics_vasprun():
+    xml = _vasprun(False).replace(b"</calculation>", b"""<dielectricfunction><imag><array><set>
+<r>0.0 0 0 0 0 0 0</r><r>1.0 0.5 0.5 0.5 0 0 0</r><r>2.0 4.0 4.0 4.0 0 0 0</r><r>3.0 1.0 1.0 1.0 0 0 0</r></set></array></imag>
+<real><array><set><r>0.0 12 12 12 0 0 0</r><r>1.0 13 13 13 0 0 0</r><r>2.0 8 8 8 0 0 0</r><r>3.0 -2 -2 -2 0 0 0</r></set></array></real>
+</dielectricfunction></calculation>""")
+    p = parse(xml, "vasprun.xml")
+    assert p.kind == "optics" and p.meta["eps2_peak_eV"] == 2.0 and abs(p.meta["eps_static"] - 13) < 1e-9
+    n = p.columns[3].values
+    assert abs(n[0] - (((13 ** 2 + 0.25) ** 0.5 + 13) / 2) ** 0.5) < 1e-4

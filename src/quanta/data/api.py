@@ -186,6 +186,7 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
     # become a single PDOS dataset, whose original is a .zip with all of them
     groups: dict[str, list[tuple[str, bytes]]] = {}
     rest, projections = [], []
+    eps: dict[str, list[tuple[str, bytes]]] = {}
     for name, raw in batch:
         members = _zip_pdos(raw, limit) if name.lower().endswith(".zip") else None
         if members:
@@ -193,6 +194,8 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
                 groups.setdefault(electronic.pdos_prefix(n), []).append((n, r))
         elif electronic.pdos_prefix(name) is not None:
             groups.setdefault(electronic.pdos_prefix(name), []).append((name, raw))
+        elif electronic.eps_prefix(name) is not None:
+            eps.setdefault(electronic.eps_prefix(name), []).append((name, raw))
         elif electronic.is_projection(raw, name):
             projections.append((name, raw))
         else:
@@ -203,6 +206,15 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
             for n, r in members:
                 z.writestr(n, r)
         add(f"{prefix or 'pdos'}.pdos.zip", buf.getvalue(), lambda m=members: electronic.merge_pdos(m, fermi))
+    for prefix, members in eps.items():  # epsilon.x: epsr/epsi/eels of one calculation → one optics dataset
+        if len(members) == 1:
+            add(members[0][0], members[0][1], lambda m=members: electronic.merge_epsilon(m))
+            continue
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for n, r in members:
+                z.writestr(n, r)
+        add(f"{prefix}.optics.zip", buf.getvalue(), lambda m=members: electronic.merge_epsilon(m))
     # projections (projwfc.x output, PROCAR) go into the band structure sent with them: one dataset, fat bands
     for name, raw in rest:
         if projections and _is_bands(raw, name):

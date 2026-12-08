@@ -235,12 +235,12 @@ export default function DataChart({
             </g>
           ))}
           {fat.map((g, gi) => (
-            <g key={`fat${gi}`} fill={g.color} fillOpacity={0.55}>
+            <g key={`fat${gi}`} fill={g.color} fillOpacity={0.4}>
               {series.map((s, i) => hidden.includes(i) || !g.w[i] ? null : s.xs.map((x, j) => {
                 const y = s.ys[j]
                 const w = g.w[i]![j]
                 if (x === null || y === null || w === null || w < 0.03 || (range && (x < range[0] || x > range[1]))) return null
-                return <circle key={`${i}-${j}`} cx={X(x)} cy={Y(y)} r={1 + 6 * w} />
+                return <circle key={`${i}-${j}`} cx={X(x)} cy={Y(y)} r={0.5 + 4.5 * w} />
               }))}
             </g>
           ))}

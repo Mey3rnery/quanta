@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from ..core.deps import current_user
-from . import convergence, dft, eos
+from . import convergence, dft, eos, view
 from .structure import HUBBARD_SHELL, MAGNETIC, kgrid, parse_structure
 from .symmetry import kpath, standard_structure
 
@@ -67,6 +67,7 @@ def structure(data: StructureIn):
     }
     kp = _kpath(s)
     out["symmetry"] = kp.to_dict() if kp else None
+    out["view"] = view.view(s, kp)
     if kp:
         prim = standard_structure(kp)
         out["suggest"]["kgrid_primitive"] = {str(sp): kgrid(prim.cell, sp) for sp in (0.4, 0.3, 0.25, 0.2, 0.15)}
