@@ -34,6 +34,8 @@ Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grup
 - **Conversas personalizáveis**: balões ou lista, cor das minhas mensagens, fundos (papel
   milimetrado, caderno pautado, quadro-negro, céu estrelado…) ou foto própria, tamanho do texto —
   para todas as conversas ou só uma
+- **Exportação**: entrada ou projeto em PDF (LaTeX), .tex, Markdown, .zip com anexos e prova de
+  integridade, e `.eln` (formato aberto entre cadernos eletrônicos)
 - **Dados e medidas**: arraste arquivos de XRD (.xrdml, .ras, .xy), SQUID/PPMS (.dat), espectros
   (JCAMP-DX), CSV/Excel, saídas do QE e do VASP — gráfico automático, comparação de curvas, ajuste
   linear (Curie-Weiss, Arrhenius) e picos com Scherrer

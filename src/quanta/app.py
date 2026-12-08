@@ -26,6 +26,7 @@ from .compute.api import ingest_router as compute_ingest_router
 from .compute.api import router as compute_router
 from .gases.api import router as gases_router
 from .data.api import router as data_router
+from .export.api import router as export_router
 from .seminars.api import router as seminars_router
 from .inventory.api import router as inventory_router
 from .inventory.api import start_inventory_worker
@@ -89,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(compute_ingest_router)
     app.include_router(seminars_router)
     app.include_router(data_router)
+    app.include_router(export_router)
 
     @app.get("/api/health", include_in_schema=False)
     def health():

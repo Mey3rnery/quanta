@@ -174,11 +174,17 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
 | Simulação | QE (.in/.out/.xml), VASP (POSCAR, OUTCAR, vasprun.xml), CUBE, XYZ, LAMMPS dump, CASTEP, Gaussian .log |
 
 
-## 8. Exportação ⬜
+## 8. Exportação ✅ (primeira versão)
 
-- PDF (entrada, projeto, relatório de equipamento), LaTeX, Markdown, CSV/Excel
-- Formato `.eln` (padrão aberto ELN File Format / RO-Crate, troca entre cadernos eletrônicos)
-- iCal (agenda), etiquetas para impressão
+- ✅ Entrada do caderno em PDF (compilado com LaTeX no servidor quando houver xelatex/pdflatex),
+  LaTeX (.tex), Markdown com metadados, e pacote .zip (tex, md, anexos e registro de integridade)
+- ✅ Sem LaTeX no servidor: "Imprimir / salvar como PDF" no navegador, com as fórmulas renderizadas
+- ✅ Projeto inteiro em PDF/LaTeX (sumário, uma seção por entrada) e no formato aberto `.eln`
+  (RO-Crate 1.1) para levar a eLabFTW, Kadi4Mat, RSpace e outros
+- ✅ Segurança: fórmulas com comandos que leem/escrevem arquivos são recusadas; compilação sem
+  shell, sem Lua e sem caminhos absolutos
+- ✅ Já existiam: CSV de inventário, computação e dados; iCal; etiquetas QR
+- ⬜ Relatório de equipamento (uso, manutenção) em PDF; importar `.eln` de outros cadernos
 
 ## 9. Ferramentas científicas ⬜
 

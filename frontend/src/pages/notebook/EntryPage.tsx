@@ -28,6 +28,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
+import ExportMenu from '../../components/ExportMenu'
 import { api, type Attachment, type Entry, type Revision, type RevisionDetail, type VerifyResult } from '../../api'
 import { useAuth } from '../../auth'
 import Markdown from '../../components/Markdown'
@@ -112,11 +113,14 @@ export default function EntryPage() {
             ))}
           </Group>
         </div>
-        {canEdit && !viewingOld && (
-          <Button variant="default" leftSection={<IconPencil size={16} />} component={Link} to={`/notebook/entries/${id}/edit`}>
-            {t('common.edit')}
-          </Button>
-        )}
+        <Group gap="xs" wrap="nowrap" className="no-print">
+          {!viewingOld && <ExportMenu kind="entries" id={id} />}
+          {canEdit && !viewingOld && (
+            <Button variant="default" leftSection={<IconPencil size={16} />} component={Link} to={`/notebook/entries/${id}/edit`}>
+              {t('common.edit')}
+            </Button>
+          )}
+        </Group>
       </Group>
 
       <Grid gap="xl">

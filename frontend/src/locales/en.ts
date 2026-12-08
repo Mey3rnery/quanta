@@ -1159,6 +1159,16 @@ const en: Messages = {
       table: "Table",
     },
   },
+  export: {
+    button: "Export",
+    pdf: "PDF (LaTeX)",
+    print: "Print / save as PDF",
+    latex: "LaTeX (.tex)",
+    markdown: "Markdown (.md)",
+    zip: "Full package (.zip: .tex, .md, attachments, integrity)",
+    eln: ".eln format (exchange with other notebooks)",
+    noLatex: "LaTeX PDF unavailable on this server",
+  },
 }
 
 export default en

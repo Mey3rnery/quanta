@@ -314,3 +314,12 @@ mark { background: #ffe58a; color: #000; border-radius: 2px; padding: 0 1px; }
   --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263; }
 .drop-zone { border-style: dashed !important; transition: background .15s; }
 .drop-zone.over { background: var(--mantine-primary-color-light); }
+
+/* printing an entry (browser "Save as PDF" when the server has no LaTeX) */
+@media print {
+  .mantine-AppShell-navbar, .mantine-AppShell-header, .no-print, .mantine-Breadcrumbs-root { display: none !important; }
+  .mantine-AppShell-main { padding: 0 !important; }
+  .mantine-Paper-root { border: none !important; box-shadow: none !important; }
+  .mantine-Grid-col { flex: 0 0 100% !important; max-width: 100% !important; }
+  body { background: #fff !important; color: #000 !important; }
+}

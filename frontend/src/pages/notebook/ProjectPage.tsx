@@ -4,6 +4,7 @@ import { IconPencil, IconPlus } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
+import ExportMenu from '../../components/ExportMenu'
 import { api, type EntrySummary } from '../../api'
 import { useAuth } from '../../auth'
 import EntryList, { KIND_COLOR, useProjects } from './EntryList'
@@ -48,6 +49,7 @@ export default function ProjectPage() {
         </div>
         {can('member') && (
           <Group>
+            <ExportMenu kind="projects" id={project.id} />
             <Button variant="default" leftSection={<IconPencil size={16} />} onClick={editModal.open}>
               {t('common.edit')}
             </Button>

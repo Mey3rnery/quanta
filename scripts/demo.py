@@ -399,6 +399,38 @@ def seed() -> None:
         ("files", ("Fe3O4_bulk_scf.out", qe.encode(), "text/plain")),
     ]))
 
+    # ---------------- notebook on server A
+    proj = ok(joao.post("/projects", json={"name": "Filmes finos de Fe3O4", "kind": "experimental",
+                                          "description": "Síntese sol-gel, XRD e magnetometria de filmes de magnetita."}))
+    entry_body = r"""## Síntese (lote 12)
+
+Precursor: Fe(NO₃)₃·9H₂O (8,08 g, 20 mmol) em etanol, ácido oleico como surfactante. Três camadas por
+*spin coating* (3000 rpm, 30 s) sobre Si(100), recozimento a 400 °C por 2 h em Ar/H₂ 5 %.
+
+- [x] limpar substratos (acetona → isopropanol → N₂)
+- [x] depositar 3 camadas
+- [ ] medir espessura no perfilômetro
+
+## XRD
+
+Picos de espinélio indexados; o (311) em $2\theta = 35{,}45^\circ$ com FWHM de 0,35°. Pelo Scherrer,
+
+$$D = \frac{K\lambda}{\beta\cos\theta} \approx 24\ \text{nm}$$
+
+| pico | 2θ (°) | d (Å) |
+|---|---|---|
+| (220) | 30,12 | 2,965 |
+| (311) | 35,46 | 2,530 |
+| (400) | 43,10 | 2,097 |
+
+## Magnetometria
+
+Transição de Verwey em $T_V \approx 125$ K. Acima dela, $M(T) = M_0\left[1 - (T/T_C)^{3/2}\right]$ ajusta bem com
+$T_C = 858$ K. Próximo passo: medir $\expval{S_z}$ por XMCD.
+"""
+    ok(joao.post("/entries", json={"project_id": proj["id"], "title": "Fe3O4 #12: síntese, XRD e M(T)",
+                                   "body": entry_body, "tags": ["Fe3O4", "sol-gel", "XRD"]}))
+
     # ---------------- seminars on server A
     def sem_at(days, hour, minute=0):
         return (datetime.now(TZ) + timedelta(days=days)).replace(hour=hour, minute=minute, second=0, microsecond=0)

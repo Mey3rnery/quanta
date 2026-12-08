@@ -1157,6 +1157,16 @@ const ptBR = {
       table: "Tabela",
     },
   },
+  export: {
+    button: "Exportar",
+    pdf: "PDF (LaTeX)",
+    print: "Imprimir / salvar como PDF",
+    latex: "LaTeX (.tex)",
+    markdown: "Markdown (.md)",
+    zip: "Pacote completo (.zip: .tex, .md, anexos, integridade)",
+    eln: "Formato .eln (troca com outros cadernos)",
+    noLatex: "PDF via LaTeX indisponível neste servidor",
+  },
 }
 
 export default ptBR
