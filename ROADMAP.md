@@ -246,6 +246,9 @@ RosettaSciIO, xylib, h5py, astropy, galvani, brukeropus, ASE e pymatgen cobrem b
   validado contra Onsager (Ising 2D) e T_c da literatura (Ising 3D, Heisenberg 3D)
 - ✅ **Ajuste não linear** (Gaussiana, Lorentziana, Voigt, Curie-Weiss, Arrhenius, Bloch, fórmula livre) e
   **conversor de unidades**
-- ⬜ Densidade de carga (.cube) no visualizador; acompanhar a fila do cluster direto (hoje via importação do sacct);
-  Monte Carlo com algoritmo de cluster (Wolff) e redes triangular/fcc/bcc
+- ✅ **Monte Carlo no navegador** com Wolff, modelo XY e redes triangular, favo de mel, ccc e cfc (T_c conferidas)
+- ✅ **RASPA3** (adsorção de gases em zeólitas e MOFs): gera a entrada, roda aqui (raspalib) ou no cluster, e a
+  isoterma sai pronta das saídas; **VAMPIRE** (temperatura de Curie): gera a entrada e lê a saída com T_c
+- ⬜ Acompanhar a fila do cluster direto (hoje via importação do sacct); misturas de gases e Henry no RASPA3;
+  histerese e Jᵢⱼ do TB2J no VAMPIRE; icet/smol, OpenMC, NetKet (conferir licenças)
 

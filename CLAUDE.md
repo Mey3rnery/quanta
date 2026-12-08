@@ -187,7 +187,12 @@ Seção 9 concluída em 08/12/2026:
   normalizado e reduzido, que o 3Dmol desenha);
 - superfície de Fermi (`data/fermi.py`, endpoint `/api/data/{id}/fermi-surface`, calculada do original sob demanda);
 - série de convergência + Slurm (`tools/api.py: _series, _slurm`, `/api/tools/generate/zip`);
-- Monte Carlo no navegador (`pages/tools/mc.worker.ts`, Web Worker).
+- Monte Carlo no navegador (`pages/tools/mc.worker.ts`, Web Worker: 6 redes, Ising/XY/Heisenberg, Metropolis/Wolff).
+- Monte Carlo com programas (`tools/montecarlo.py`, `pages/tools/McExternal.tsx`): RASPA3 roda dentro do servidor
+  pelo `raspalib` (PyPI, MIT, wheels para os 3 sistemas); VAMPIRE só gera entrada e lê `output`, e roda aqui se
+  `vampire-serial` estiver no PATH. Cálculos em segundo plano: `tools/jobs.py` (em memória, máx. 2); o resultado
+  entra por `data.api.ingest`, o mesmo caminho do upload. Saídas reais nos testes: `tests/data/vampire_co`,
+  `raspa_mfi_methane.zip` (metano em silicalita).
 - `_labels` casa pontos k também pela estrela de simetria (caminhos escritos à mão), mas prefere o próprio ponto
   da convenção (K e U são equivalentes no fcc e o caminho os chama de nomes diferentes).
 - O phonopy não foi instalado (bloqueado pela permissão automática): o teste do `band.yaml` é sintético.

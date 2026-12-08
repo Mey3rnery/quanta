@@ -5,29 +5,31 @@ item for resolvido, apague a linha e registre no commit. Ordem: o que mais atrap
 
 ## Monte Carlo (Ferramentas → Monte Carlo)
 
-A versão atual é a **básica**: Metropolis, spins clássicos, redes quadrada e cúbica simples, só vizinhos mais
-próximos. O dono do projeto quer que sirva a **vários tipos de cientistas** (quântica, estado sólido, materiais,
-química, estatística). Falta:
+Três caminhos desde 08/12/2026: **rápido no navegador** (Ising, XY, Heisenberg em 6 redes, Metropolis ou Wolff;
+T_c conferidas pelo cruzamento de Binder contra a literatura, dentro de ~1 %), **VAMPIRE** (magnetismo atomístico)
+e **RASPA3** (adsorção). O dono do projeto quer que sirva a **vários tipos de cientistas** (quântica, estado sólido,
+materiais, química, estatística). Falta:
 
-- **Algoritmos:** cluster (Wolff, Swendsen-Wang) perto de T_c; parallel tempering / replica exchange (vidros e
-  sistemas frustrados); Wang-Landau (densidade de estados → C(T) em qualquer T); sobre-relaxação para Heisenberg.
-- **Monte Carlo quântico:** Heisenberg/XXZ de spin ½ e 1 (SSE ou loop), modelo de Ising em campo transverso
-  (integral de caminho), Hubbard e bósons (determinante/worm). Provavelmente precisa rodar no servidor ou no
-  cluster, ou gerar entrada para códigos prontos (ALPS, QMC++, ALF) em vez de rodar no navegador.
-- **Modelos:** XY, Potts, relógio (clock), Blume-Capel, Ising de spin S; anisotropia de íon único (D),
-  Dzyaloshinskii-Moriya (skyrmions), troca anisotrópica, dipolar de longo alcance, J1-J2-J3 (frustração),
-  vidros de spin (±J, Edwards-Anderson), campo aleatório e diluição.
-- **Redes:** triangular, kagome, favo de mel, bcc, fcc, pirocloro, escada, cadeia 1D; **estrutura real** a partir de
-  um CIF com a lista de Jᵢⱼ por distância (ou importada do TB2J / Wannier a partir do DFT); condições de contorno
-  abertas e filmes finos.
-- **Medidas e análise:** barras de erro (binning/jackknife) e tempo de autocorrelação; cruzamento do cumulante de
-  Binder entre vários L e escala de tamanho finito (expoentes críticos); fator de estrutura S(q); correlação
-  espacial; histerese M × H (varredura de campo); calor específico em K com o número de átomos por fórmula.
-- **Dinâmica:** Landau-Lifshitz-Gilbert (dinâmica de spins, magnons), Monte Carlo cinético (difusão, crescimento,
-  adsorção), MC de partículas (Lennard-Jones NVT/NPT, gás de rede, ligas/ordem-desordem com cluster expansion).
-- **Execução:** hoje roda só no navegador (bom para L pequeno). Para produção: rodar no servidor em segundo plano
-  ou gerar o job para o cluster (como a série de convergência), salvar estados, continuar uma simulação.
-- Os resultados salvos em "Dados" viram tabela simples: sem os parâmetros da simulação nos metadados.
+- **RASPA3 (adsorção):**
+  - conferido com dados reais só para metano em silicalita (0,64 mol/kg e 20 kJ/mol a 300 K e 1 bar, como na
+    literatura). CO₂ em MOF não foi conferido contra experimento.
+  - sem cargas no CIF, elas vêm do equilíbrio de cargas (QEq), que no teste com CO₂/MFI deu 3,4 mol/kg contra
+    ~1,5-2 medidos: o app avisa e recomenda CIF com cargas (DDEC, REPEAT).
+  - campo de força genérico: DREIDING (C, H, O, N, halogênios) + UFF (29 metais da tabela do RASPA2); faltam
+    lantanídeos, alcalinos, Pd/Pt/Au etc. (o app diz quais faltam). Zeólitas com Al: sem os cátions.
+  - só gás puro (sem misturas), só isoterma (sem Henry/Widom separado, sem calor por pressão no gráfico além da
+    coluna, sem área superficial/volume de poro), sem estrutura flexível.
+  - "Rodar aqui": no máximo 2 cálculos ao mesmo tempo no servidor; a lista vive na memória (reiniciar o servidor
+    perde o acompanhamento, a pasta fica em `data_dir/jobs`). Sem fila, sem prioridade, sem limite por pessoa.
+- **VAMPIRE:** não tem instalador pronto (precisa compilar, GPL-2): o app gera a entrada e o job.sh; roda aqui só
+  se `vampire-serial` estiver no PATH (ou `QUANTA_VAMPIRE`). Só um material, troca isotrópica de primeiros vizinhos,
+  só "curie-temperature" (falta histerese, dinâmica LLG, arquivo de célula com Jᵢⱼ do TB2J). Testado com uma saída
+  real do VAMPIRE 7 (Co fcc): T_c ≈ 2700 K do modelo, β = 0,38.
+- **Navegador:** sem barras de erro (binning/jackknife), autocorrelação, Binder entre vários L na própria tela,
+  Potts/relógio/Blume-Capel, DM, dipolar, J1-J2, vidros de spin, kagome/pirocloro; Wolff só sem campo.
+- **Ainda não usados (licenças a conferir antes):** icet/smol (cluster expansion de ligas), OpenMC (transporte de
+  nêutrons), NetKet (quântico variacional), ALPS/ALF (Monte Carlo quântico).
+- **Dinâmica:** Landau-Lifshitz-Gilbert, Monte Carlo cinético, MC de partículas (Lennard-Jones NVT/NPT).
 
 ## DFT e pós-processamento (seção 9)
 

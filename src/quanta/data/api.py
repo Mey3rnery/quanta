@@ -19,6 +19,7 @@ from ..inventory.models import Item
 from ..labs.api import is_lab_staff, lab_role
 from ..labs.models import Lab, LabMembership
 from ..notebook import storage
+from ..tools import montecarlo
 from . import analysis, electronic, fermi, images, nlfit
 from .models import Dataset
 from .readers import MAX_POINTS, formats, parse, parse_all
@@ -151,6 +152,16 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
         if len(raw) > limit:
             raise HTTPException(413, f"{f.filename}: file too large")
         batch.append(((f.filename or "dados").replace("\\", "/").rsplit("/", 1)[-1][:255], raw))
+    out = ingest(db, user, settings, batch, lab_id=lab_id, item_id=item_id, equipment_id=equipment_id, entry_id=entry_id)
+    db.commit()
+    return [_out(d, user) for d in out]
+
+
+def ingest(db: Session, user: User, settings: Settings, batch: list[tuple[str, bytes]], lab_id: int | None = None,
+           item_id: int | None = None, equipment_id: int | None = None, entry_id: int | None = None) -> list[Dataset]:
+    """Files → datasets, grouping the ones that belong together (PDOS, optics, fat bands, RASPA isotherms).
+    Used by the upload and by calculations run on this server. The caller commits."""
+    limit = settings.max_upload_mb * 1024 * 1024
     out = []
     fermi = _batch_fermi(batch)
     structure = _batch_structure(batch)
@@ -184,7 +195,7 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
                 d.columns = [{"name": c.name, "unit": c.unit, "values": c.values} for c in p.columns]
                 # XPS binding energy and IR wavenumber are drawn decreasing, as in every paper
                 rev = p.columns[p.x].name in ("Energia de ligação", "Número de onda")
-                d.plot = {"x": p.x, "y": p.y, "log_x": False, "log_y": p.log_y, "reverse_x": rev}
+                d.plot = {"x": p.x, "y": p.y, "log_x": p.kind == "isotherm", "log_y": p.log_y, "reverse_x": rev}
                 if len(ps) > 1:  # one file, several curves (XPS regions…): "file — region"
                     d.title = f"{stem} — {p.meta.get('title') or ps.index(p) + 1}"[:300]
                 elif p.meta.get("sample") or p.meta.get("title"):
@@ -201,7 +212,17 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
     groups: dict[str, list[tuple[str, bytes]]] = {}
     rest, projections = [], []
     eps: dict[str, list[tuple[str, bytes]]] = {}
+    isotherms: dict[str, list[tuple[str, bytes]]] = {}
     for name, raw in batch:
+        if name.lower().endswith(".zip"):
+            outs = montecarlo.raspa_zip_outputs(raw, limit)
+            if outs:
+                for n, r in outs:
+                    isotherms.setdefault(montecarlo.raspa_key(r), []).append((n, r))
+                continue
+        if montecarlo.is_raspa_output(raw, name):
+            isotherms.setdefault(montecarlo.raspa_key(raw), []).append((name, raw))
+            continue
         members = _zip_pdos(raw, limit) if name.lower().endswith(".zip") else None
         if members:
             for n, r in members:
@@ -252,8 +273,14 @@ def upload(files: list[UploadFile], lab_id: int | None = None, item_id: int | No
         def alone():
             raise ValueError("projeções sem as bandas: envie junto com a saída de bandas do pw.x (ou o vasprun.xml)")
         add(pname, praw, alone)
-    db.commit()
-    return [_out(d, user) for d in out]
+    for key, members in isotherms.items():  # RASPA3: one output per pressure → one isotherm
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for n, r in members:
+                z.writestr(n, r)
+        add(f"isoterma_{key}.raspa.zip" if len(members) > 1 else members[0][0], buf.getvalue() if len(members) > 1 else members[0][1],
+            lambda m=members: montecarlo.raspa_isotherm(m))
+    return out
 
 
 @router.get("")

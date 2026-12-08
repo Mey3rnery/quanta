@@ -1,21 +1,40 @@
-import { Alert, Badge, Button, Group, NumberInput, Paper, Progress, SegmentedControl, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
+import { Alert, Badge, Button, Group, NumberInput, Paper, Progress, SegmentedControl, Select, SimpleGrid, Stack, Table, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconDeviceFloppy, IconPlayerPlay, IconPlayerStop } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import DataChart from '../../components/DataChart'
-import type { McMsg, McParams, McRow } from './mc.worker'
+import { LATTICES, type Lattice, type McMsg, type McParams, type McRow, type Model } from './mc.worker'
+import { McHeader, RaspaPanel, VampirePanel } from './McExternal'
 
 const KB_MEV = 0.08617333262 // k_B in meV/K
-// best known critical temperatures (k_B T_c / |J|) for the default lattices
-const TC_REF: Record<string, number> = { 'ising-2': 2.269185, 'ising-3': 4.511528, 'heisenberg-3': 1.442929 }
+// best known critical temperatures k_B T_c / |J| (ferromagnet, h = 0); XY square: Berezinskii–Kosterlitz–Thouless
+const TC_REF: Record<string, number> = {
+  'ising-square': 2.269185, 'ising-triangular': 3.640957, 'ising-honeycomb': 1.518651, 'ising-sc': 4.511528,
+  'ising-bcc': 6.35435, 'ising-fcc': 9.79712, 'xy-square': 0.8929, 'xy-sc': 2.20184, 'heisenberg-sc': 1.442929, 'heisenberg-bcc': 2.0542,
+}
 
 export default function MonteCarlo() {
   const { t } = useTranslation()
+  const [mode, setMode] = useState<'quick' | 'vampire' | 'raspa'>('quick')
+  return (
+    <Stack gap="lg">
+      <McHeader title={t(`tools.mcx.title_${mode}`)} subtitle={t(`tools.mcx.sub_${mode}`)} />
+      <SegmentedControl value={mode} onChange={(v) => setMode(v as typeof mode)} style={{ alignSelf: 'flex-start' }}
+        data={[{ value: 'quick', label: t('tools.mcx.tabQuick') }, { value: 'vampire', label: t('tools.mcx.tabVampire') }, { value: 'raspa', label: t('tools.mcx.tabRaspa') }]} />
+      {mode === 'quick' ? <QuickMc /> : mode === 'vampire' ? <VampirePanel /> : <RaspaPanel />}
+    </Stack>
+  )
+}
+
+function QuickMc() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
-  const [model, setModel] = useState<'ising' | 'heisenberg'>('ising')
-  const [dim, setDim] = useState<2 | 3>(2)
+  const [model, setModel] = useState<Model>('ising')
+  const [lattice, setLattice] = useState<Lattice>('square')
+  const [algo, setAlgo] = useState<'metropolis' | 'wolff'>('wolff')
+  const dim = LATTICES[lattice].dim
   const [sign, setSign] = useState<'fm' | 'afm'>('fm')
   const [L, setL] = useState(24)
   const [h, setH] = useState(0)
@@ -30,16 +49,17 @@ export default function MonteCarlo() {
   const [progress, setProgress] = useState<number | null>(null)
   const worker = useRef<Worker | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const key = `${model}-${dim}`
-  const ref = TC_REF[key]
+  const ref = sign === 'fm' ? TC_REF[`${model}-${lattice}`] : LATTICES[lattice].bipartite ? TC_REF[`${model}-${lattice}`] : undefined
+  const nSites = LATTICES[lattice].basis * L ** dim
+  const snapshot = lattice === 'square' || lattice === 'triangular'
 
   // sensible temperature window when the model changes
   useEffect(() => {
-    const tc = TC_REF[`${model}-${dim}`] ?? 2
+    const tc = TC_REF[`${model}-${lattice}`] ?? LATTICES[lattice].z / 2
     setTMin(+(tc * 0.6).toFixed(2))
     setTMax(+(tc * 1.5).toFixed(2))
     setL(dim === 2 ? 24 : model === 'ising' ? 10 : 8)
-  }, [model, dim])
+  }, [model, lattice, dim])
 
   useEffect(() => () => worker.current?.terminate(), [])
 
@@ -50,7 +70,7 @@ export default function MonteCarlo() {
     const n = Math.round(Math.sqrt(snap.length))
     const img = g.createImageData(n, n)
     for (let i = 0; i < snap.length; i++) {
-      const v = Math.max(-1, Math.min(1, snap[i] / (model === 'ising' ? 1 : 100)))
+      const v = Math.max(-1, Math.min(1, snap[i] / 100))
       // up = blue, down = orange, in between (Heisenberg) fades to white
       const [r, gg, b] = v >= 0 ? [255 - 196 * v, 255 - 125 * v, 255 - 9 * v] : [255 + 6 * v, 255 + 140 * v, 255 + 233 * v]
       img.data.set([r, gg, b, 255], i * 4)
@@ -78,7 +98,7 @@ export default function MonteCarlo() {
         w.terminate()
       }
     }
-    const p: McParams = { model, dim, L, J: sign === 'fm' ? 1 : -1, h, tMin, tMax, nT, therm, meas, seed: (Math.random() * 2 ** 31) | 0 }
+    const p: McParams = { model, lattice, algo, L, J: sign === 'fm' ? 1 : -1, h, tMin, tMax, nT, therm, meas, seed: (Math.random() * 2 ** 31) | 0 }
     w.postMessage(p)
   }
   const stop = () => { worker.current?.terminate(); setProgress(null) }
@@ -98,7 +118,7 @@ export default function MonteCarlo() {
   const save = async () => {
     const head = 'T (|J|/kB),E/N (|J|),M,chi,C (kB),U4,aceitacao'
     const csv = [head, ...sorted.map((r) => [r.T, r.E, r.M, r.chi, r.C, r.U4, r.acc].map((v) => +v.toPrecision(6)).join(','))].join('\n')
-    const name = `mc_${model}_${dim}d_L${L}_${sign}.csv`
+    const name = `mc_${model}_${lattice}_L${L}_${sign}_${algo}.csv`
     const fd = new FormData()
     fd.append('files', new File([csv], name, { type: 'text/csv' }))
     const r = await fetch('/api/data', { method: 'POST', credentials: 'include', body: fd })
@@ -110,21 +130,20 @@ export default function MonteCarlo() {
 
   return (
     <Stack gap="lg">
-      <div>
-        <Title order={2}>{t('tools.mcTitle')}</Title>
-        <Text c="dimmed" size="sm">{t('tools.mcSubtitle')}</Text>
-      </div>
       <SimpleGrid cols={{ base: 1, lg: 3 }} spacing="lg">
         <Paper withBorder p="md">
           <Stack gap="sm">
-            <SegmentedControl value={model} onChange={(v) => { setModel(v as typeof model); if (v === 'heisenberg') setDim(3) }}
-              data={[{ value: 'ising', label: 'Ising' }, { value: 'heisenberg', label: 'Heisenberg' }]} />
-            <SegmentedControl value={String(dim)} onChange={(v) => setDim(Number(v) as 2 | 3)}
-              data={[{ value: '2', label: t('tools.mcSquare') }, { value: '3', label: t('tools.mcCubic') }]} />
+            <SegmentedControl value={model} onChange={(v) => setModel(v as Model)}
+              data={[{ value: 'ising', label: 'Ising' }, { value: 'xy', label: 'XY' }, { value: 'heisenberg', label: 'Heisenberg' }]} />
+            <Select label={t('tools.mcx.lattice')} value={lattice} onChange={(v) => v && setLattice(v as Lattice)} allowDeselect={false}
+              data={(Object.keys(LATTICES) as Lattice[]).map((k) => ({ value: k, label: t(`tools.mcx.lat_${k}`) }))} />
+            <SegmentedControl value={algo} onChange={(v) => setAlgo(v as typeof algo)}
+              data={[{ value: 'wolff', label: t('tools.mcx.wolff') }, { value: 'metropolis', label: 'Metropolis' }]} />
+            {algo === 'wolff' && h !== 0 && <Text size="xs" c="orange">{t('tools.mcx.wolffField')}</Text>}
             <SegmentedControl value={sign} onChange={(v) => setSign(v as typeof sign)}
               data={[{ value: 'fm', label: t('tools.mcFm') }, { value: 'afm', label: t('tools.mcAfm') }]} />
             <SimpleGrid cols={2} spacing="xs">
-              <NumberInput size="xs" label={t('tools.mcL')} description={`N = ${dim === 2 ? L * L : L ** 3}`} value={L} min={4} max={dim === 2 ? 128 : 32} onChange={(v) => setL(Number(v) || 4)} />
+              <NumberInput size="xs" label={t('tools.mcL')} description={`N = ${nSites}`} value={L} min={4} max={dim === 2 ? 128 : 32} onChange={(v) => setL(Number(v) || 4)} />
               <NumberInput size="xs" label={t('tools.mcField')} description="h / |J|" value={h} step={0.1} decimalScale={3} onChange={(v) => setH(Number(v) || 0)} />
               <NumberInput size="xs" label={t('tools.mcTmin')} value={tMin} step={0.1} decimalScale={3} min={0.01} onChange={(v) => setTMin(Number(v) || 0.01)} />
               <NumberInput size="xs" label={t('tools.mcTmax')} value={tMax} step={0.1} decimalScale={3} min={0.02} onChange={(v) => setTMax(Number(v) || 1)} />
@@ -157,9 +176,11 @@ export default function MonteCarlo() {
                 </Table>
               ) : <Text size="sm" c="dimmed">{t('tools.mcEmpty')}</Text>}
               {sorted.length > 2 && <Text size="xs" c="dimmed">{t('tools.mcFinite')}</Text>}
-              {sign === 'afm' && <Alert variant="light" py={4}><Text size="xs">{t('tools.mcAfmNote')}</Text></Alert>}
+              {sign === 'afm' && <Alert variant="light" py={4}><Text size="xs">{LATTICES[lattice].bipartite ? t('tools.mcAfmNote') : t('tools.mcx.frustrated')}</Text></Alert>}
+              {model === 'xy' && dim === 2 && <Text size="xs" c="dimmed">{t('tools.mcx.bkt')}</Text>}
+              {model === 'heisenberg' && dim === 2 && <Text size="xs" c="dimmed">{t('tools.mcx.merminWagner')}</Text>}
             </Stack>
-            {dim === 2 && (
+            {snapshot && (
               <Stack gap={2} align="center">
                 <canvas ref={canvas} style={{ width: 180, height: 180, imageRendering: 'pixelated', border: '1px solid var(--mantine-color-default-border)', background: 'var(--mantine-color-default-hover)' }} />
                 <Text size="xs" c="dimmed">{rows.length ? `${t('tools.mcSnap')} T = ${rows[rows.length - 1].T.toFixed(2)}` : t('tools.mcSnap')}</Text>

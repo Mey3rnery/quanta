@@ -1,0 +1,24 @@
+output:column-headers = true
+create:crystal-structure=fcc
+create:periodic-boundaries-x
+create:periodic-boundaries-y
+create:periodic-boundaries-z
+dimensions:unit-cell-size = 3.54 !A
+dimensions:system-size-x = 2.5 !nm
+dimensions:system-size-y = 2.5 !nm
+dimensions:system-size-z = 2.5 !nm
+material:file = Co.mat
+sim:integrator = monte-carlo
+sim:program = curie-temperature
+sim:minimum-temperature = 0
+sim:maximum-temperature = 3200
+sim:temperature-increment = 100
+sim:equilibration-time-steps = 1000
+sim:loop-time-steps = 2000
+sim:time-steps-increment = 1
+output:temperature
+output:mean-magnetisation-length
+output:mean-susceptibility
+output:mean-specific-heat
+screen:temperature
+screen:mean-magnetisation-length

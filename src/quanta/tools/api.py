@@ -1,4 +1,4 @@
-"""Calculation helpers: structure → Quantum ESPRESSO / VASP inputs."""
+"""Calculation helpers: structure → Quantum ESPRESSO / VASP inputs; Monte Carlo with RASPA3 and VAMPIRE."""
 
 import io
 import re
@@ -6,11 +6,12 @@ import zipfile
 from dataclasses import fields, replace
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from ..core.deps import current_user
-from . import convergence, dft, eos, view
+from ..core.models import User
+from . import convergence, dft, eos, jobs, montecarlo, view
 from .structure import HUBBARD_SHELL, MAGNETIC, kgrid, parse_structure
 from .symmetry import kpath, standard_structure
 
@@ -267,3 +268,175 @@ def convergence_test(data: ConvIn):
         raise HTTPException(422, str(e)) from None
     except AttributeError:
         raise HTTPException(422, "saída incompleta: faltam o corte, a malha k ou o número de átomos") from None
+
+
+# ---------------------------------------------------------------- Monte Carlo with external programs
+
+class RaspaIn(StructureIn):
+    gas: Literal[tuple(montecarlo.GASES)] = "methane"  # type: ignore[valid-type]
+    temperature: float = Field(298.0, gt=0, le=2000)
+    pressures: list[float] = Field(default_factory=lambda: [0.1, 0.5, 1, 2, 5, 10], min_length=1, max_length=40)  # bar
+    quality: Literal["quick", "normal", "precise"] = "normal"
+
+
+class VampireIn(BaseModel):
+    name: str = Field("material", max_length=40)
+    crystal: Literal["sc", "bcc", "fcc", "hcp"] = "bcc"
+    a: float = Field(2.87, gt=0.5, le=50)  # Å
+    size: float = Field(3.0, gt=0.5, le=50)  # nm
+    J: float = Field(10.0, ge=-1000, le=1000)  # meV per bond
+    moment: float = Field(2.2, gt=0, le=20)  # μB
+    Ku: float = Field(0.0, ge=-100, le=100)  # meV per atom
+    tmin: float = Field(0, ge=0)
+    tmax: float = Field(1500, gt=0, le=20000)
+    tstep: float = Field(50, gt=0)
+    equilibration: int = Field(2000, ge=10, le=10_000_000)
+    loops: int = Field(5000, ge=10, le=10_000_000)
+
+
+def _raspa(data: RaspaIn):
+    try:
+        plan = montecarlo.raspa_plan(data.text, data.filename, data.gas, data.temperature, data.pressures, data.quality)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    return plan, montecarlo.raspa_files(plan, data.text)
+
+
+def _zip(folder: str, files: dict[str, str], readme: str) -> Response:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, body in files.items():
+            z.writestr(f"{folder}/{name}", body)
+        z.writestr(f"{folder}/LEIA-ME.txt", readme)
+    return Response(buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{folder}.zip"'})
+
+
+@router.get("/mc/status")
+def mc_status():
+    """Which programs can run on this server."""
+    return {"raspa": jobs.raspa_available(), "vampire": jobs.vampire_executable() is not None,
+            "gases": {k: v["label"] for k, v in montecarlo.GASES.items()}}
+
+
+@router.post("/mc/raspa/plan")
+def raspa_plan(data: RaspaIn):
+    plan, files = _raspa(data)
+    return {**plan, "files": {k: v for k, v in files.items() if k != "framework.cif"}}
+
+
+@router.post("/mc/raspa/zip")
+def raspa_zip(data: RaspaIn):
+    plan, files = _raspa(data)
+    readme = ("Isoterma de adsorção com RASPA3\n\n1. pip install raspalib\n2. python run.py   (ou sbatch job.sh no cluster)\n"
+              "3. envie a pasta output (ou um .zip dela) para o Quanta, em Dados e medidas: a isoterma sai pronta.\n\n"
+              + "\n".join(plan["notes"]) + "\n")
+    return _zip(f"raspa_{data.gas}_{data.temperature:g}K", files, readme)
+
+
+@router.post("/mc/vampire/zip")
+def vampire_zip(data: VampireIn):
+    try:
+        files = montecarlo.vampire_files(data.model_dump())
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    readme = ("Temperatura de Curie com VAMPIRE (https://vampire.york.ac.uk)\n\n1. rode vampire-serial nesta pasta "
+              "(ou sbatch job.sh no cluster)\n2. envie o arquivo output para o Quanta, em Dados e medidas: o gráfico de "
+              "m, χ e C × T sai pronto, com a T_c estimada.\n")
+    return _zip(f"vampire_{data.name or 'material'}", files, readme)
+
+
+def _finish(request: Request, user: User, label: str):
+    def finish(job: jobs.Job, outs: list[tuple[str, bytes]]) -> list[int]:
+        from ..data.api import ingest
+
+        if not outs:
+            raise RuntimeError("o cálculo terminou sem gerar resultado")
+        with request.app.state.sessionmaker() as db:
+            u = db.get(User, user.id)
+            ds = ingest(db, u, request.app.state.settings, outs)
+            for d in ds:
+                if label:
+                    d.title = f"{label} — {d.title}"[:300]
+            db.commit()
+            return [d.id for d in ds]
+    return finish
+
+
+def _jobs_root(request: Request):
+    return request.app.state.settings.data_dir / "jobs"
+
+
+@router.post("/mc/raspa/run", status_code=201)
+def raspa_run(data: RaspaIn, request: Request, user: User = Depends(current_user)):
+    if not jobs.raspa_available():
+        raise HTTPException(503, "o RASPA3 (raspalib) não está instalado neste servidor")
+    plan, files = _raspa(data)
+
+    def collect(folder):
+        return [(p.name, p.read_bytes()) for p in sorted((folder / "output").glob("output_*.json"))]
+
+    def progress(folder):
+        return len(list((folder / "output").glob("output_*.json")))
+
+    label = f"{montecarlo.GASES[data.gas]['label']} a {data.temperature:g} K"
+    try:
+        job = jobs.start(user_id=user.id, kind="raspa", title=label, root=_jobs_root(request), files=files,
+                         cmd=[jobs.python(), "run.py"], total=len(plan["pressures"]), collect=collect, progress=progress,
+                         finish=_finish(request, user, ""))
+    except RuntimeError as e:
+        raise HTTPException(429, str(e)) from None
+    return job.out()
+
+
+@router.post("/mc/vampire/run", status_code=201)
+def vampire_run(data: VampireIn, request: Request, user: User = Depends(current_user)):
+    exe = jobs.vampire_executable()
+    if not exe:
+        raise HTTPException(503, "o VAMPIRE não está instalado neste servidor (baixe os arquivos e rode no cluster)")
+    try:
+        files = montecarlo.vampire_files(data.model_dump())
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    n = int((data.tmax - data.tmin) // data.tstep) + 1
+
+    def collect(folder):
+        p = folder / "output"
+        return [("output", p.read_bytes())] if p.exists() else []
+
+    def progress(folder):
+        p = folder / "output"
+        if not p.exists():
+            return 0
+        return sum(1 for ln in p.read_text("latin-1").splitlines() if ln[:1].isdigit())
+
+    try:
+        job = jobs.start(user_id=user.id, kind="vampire", title=data.name, root=_jobs_root(request), files=files, cmd=[exe],
+                         total=n, collect=collect, progress=progress, finish=_finish(request, user, data.name))
+    except RuntimeError as e:
+        raise HTTPException(429, str(e)) from None
+    return job.out()
+
+
+@router.get("/jobs")
+def list_jobs(user: User = Depends(current_user)):
+    mine = [j for j in jobs.JOBS.values() if j.user_id == user.id]
+    return [j.out() for j in sorted(mine, key=lambda j: -j.started)[:20]]
+
+
+def _job(jid: str, user: User) -> jobs.Job:
+    j = jobs.JOBS.get(jid)
+    if j is None or (j.user_id != user.id and not user.can("admin")):
+        raise HTTPException(404, "cálculo não encontrado")
+    return j
+
+
+@router.get("/jobs/{jid}")
+def get_job(jid: str, user: User = Depends(current_user)):
+    return _job(jid, user).out()
+
+
+@router.post("/jobs/{jid}/cancel")
+def cancel_job(jid: str, user: User = Depends(current_user)):
+    j = _job(jid, user)
+    jobs.cancel(j)
+    return j.out()

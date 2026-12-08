@@ -26,7 +26,7 @@ class Column:
 @dataclass
 class Parsed:
     reader: str  # e.g. "xrdml"
-    kind: str  # xrd | magnetometry | transport | spectrum | dft | bands | dos | relax | phonons | phonon_dos | optics | fermi_surface | image | electrochem | density | table
+    kind: str  # xrd | magnetometry | transport | spectrum | dft | bands | dos | relax | phonons | phonon_dos | optics | fermi_surface | image | electrochem | density | montecarlo | isotherm | table
     columns: list[Column]
     meta: dict = field(default_factory=dict)
     x: int = 0  # default x column
@@ -589,6 +589,12 @@ def read_density(raw: bytes, name: str) -> Parsed:
     return _read(raw, name)
 
 
+def read_vampire(raw: bytes, name: str) -> Parsed:
+    from ..tools.montecarlo import read_vampire as _read
+
+    return _read(raw, name)
+
+
 def read_library(raw: bytes, name: str) -> list[Parsed]:
     """Specialised libraries first (bridge.py): curves and images of the file, in order."""
     from . import bridge, images
@@ -648,6 +654,7 @@ READERS = [
     (read_fits, (".fits", ".fit", ".fts"), "FITS (imagens, tabelas e espectros 1D)"),
     (read_quantum_design, (".dat",), "Quantum Design MPMS/PPMS/SQUID (.dat)"),
     (read_jcamp, (".jdx", ".dx", ".jcamp"), "JCAMP-DX (IR, Raman, UV-Vis, RMN)"),
+    (read_vampire, ("output",), "VAMPIRE: arquivo output (magnetização, χ e calor específico × T, com T_c estimada)"),
     (read_density, (".cube", ".cub", "chgcar", "parchg", "aeccar", "elfcar", "locpot"), "Densidade de carga, orbitais e potencial: .cube (QE pp.x, Gaussian) e VASP CHGCAR/PARCHG/ELFCAR/LOCPOT (3D com isosuperfície e média planar)"),
     (read_qe_bands, (".out", ".log", ".txt"), "Quantum ESPRESSO pw.x bands/nscf (estrutura de bandas)"),
     (read_qe_out, (".out", ".log", ".txt"), "Quantum ESPRESSO pw.x (saída)"),
