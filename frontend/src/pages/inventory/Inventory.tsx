@@ -28,6 +28,7 @@ import { DateInput } from '@mantine/dates'
 import { useDebouncedValue, useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
 import {
+  IconFileSpreadsheet,
   IconAlertTriangle,
   IconBomb,
   IconBottle,
@@ -57,6 +58,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Backlinks, NewEntryButton } from '../../components/links'
 import { api, qs } from '../../api'
+import ImportSheet from './ImportSheet'
 import { useLabs } from '../../components/common'
 import i18n, { fmtSize } from '../../i18n'
 
@@ -185,6 +187,7 @@ export default function Inventory() {
   const alert = params.get('alert')
   const [scanOpen, scan] = useDisclosure()
   const [locOpen, locs] = useDisclosure()
+  const [importing, setImporting] = useState(false)
   const summary = useInventorySummary()
   const items = useQuery({
     queryKey: ['inv-items', debouncedQ, labId, kind, alert],
@@ -218,6 +221,7 @@ export default function Inventory() {
             </Menu.Dropdown>
           </Menu>
           {canManage && <Button variant="default" onClick={locs.open}>{t('inventory.locations')}</Button>}
+          {canManage && <Button variant="default" leftSection={<IconFileSpreadsheet size={16} />} onClick={() => setImporting(true)}>{t('inventory.import.button')}</Button>}
           {canManage && <Button component={Link} to="/inventory/new" leftSection={<IconPlus size={16} />}>{t('inventory.new')}</Button>}
         </Group>
       </Group>
@@ -239,6 +243,9 @@ export default function Inventory() {
           ))}
         </SimpleGrid>
       )}
+
+      <StorageConflicts labId={labId} />
+      <ImportSheet opened={importing} onClose={() => setImporting(false)} />
 
       <Group grow preventGrowOverflow={false} wrap="wrap">
         <TextInput leftSection={<IconSearch size={16} />} placeholder={t('inventory.search')} value={q} onChange={(e) => { setQ(e.currentTarget.value); set('q', e.currentTarget.value) }} style={{ flex: 3, minWidth: 240 }} />
@@ -447,6 +454,8 @@ export function ItemPage() {
         </Group>
       </Group>
 
+      <StorageConflicts itemId={i.id} />
+
       <Grid gap="lg">
         <Grid.Col span={{ base: 12, md: 4 }}>
           <Paper withBorder p="lg">
@@ -604,6 +613,31 @@ function LabelModal({ item, opened, onClose }: { item: InvItem; opened: boolean;
   )
 }
 
+// ================================================================ storage compatibility
+
+interface Conflict { location_id: number; location: string; a: { id: number; name: string; code: string }; b: { id: number; name: string; code: string }; reason: string }
+
+/** Incompatible chemicals in the same cabinet/shelf (inventory/storage.py). */
+export function StorageConflicts({ labId, itemId }: { labId?: string | null; itemId?: number }) {
+  const { t } = useTranslation()
+  const q = useQuery({ queryKey: ['inv-storage', labId ?? '', itemId ?? 0], queryFn: () => api<Conflict[]>('/inventory/storage-check' + qs({ lab_id: labId ?? undefined, item_id: itemId })) })
+  const list = q.data ?? []
+  if (!list.length) return null
+  return (
+    <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title={t('inventory.storage.title', { n: list.length })}>
+      <Stack gap={4}>
+        {list.slice(0, 12).map((c, i) => (
+          <Text key={i} size="sm">
+            <b>{c.location}</b>: <Anchor component={Link} to={`/inventory/${c.a.id}`} size="sm">{c.a.name}</Anchor> × <Anchor component={Link} to={`/inventory/${c.b.id}`} size="sm">{c.b.name}</Anchor> — {c.reason}
+          </Text>
+        ))}
+        {list.length > 12 && <Text size="xs" c="dimmed">{t('inventory.storage.more', { n: list.length - 12 })}</Text>}
+        <Text size="xs" c="dimmed">{t('inventory.storage.help')}</Text>
+      </Stack>
+    </Alert>
+  )
+}
+
 // ================================================================ create / edit
 
 export function ItemForm() {
@@ -626,9 +660,11 @@ export function ItemForm() {
 
   const lookup = async () => {
     try {
-      const r = await api<{ name: string; formula: string; molar_mass: number | null }>(`/inventory/pubchem?q=${encodeURIComponent(String(v.cas || v.name || ''))}`)
-      setV((o) => ({ ...o, name: o.name || r.name, formula: r.formula, molar_mass: r.molar_mass }))
-      notifications.show({ color: 'green', message: `PubChem: ${r.name} · ${r.formula}` })
+      const r = await api<{ name: string; formula: string; molar_mass: number | null; hazards: string[]; hazard_statements: string; ghs_source: string }>(`/inventory/pubchem?q=${encodeURIComponent(String(v.cas || v.name || ''))}`)
+      // GHS label too, unless the item already has one (what is on the bottle wins)
+      setV((o) => ({ ...o, name: o.name || r.name, formula: r.formula, molar_mass: r.molar_mass,
+        ...((o.hazards as string[] | undefined)?.length || o.hazard_statements ? {} : { hazards: r.hazards, hazard_statements: r.hazard_statements }) }))
+      notifications.show({ color: 'green', message: `PubChem: ${r.name} · ${r.formula}${r.hazards.length ? ` · ${r.hazards.join(' ')} ${r.hazard_statements}` : ''}` })
     } catch (e) {
       notifications.show({ color: 'orange', message: (e as Error).message })
     }

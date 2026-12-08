@@ -1,4 +1,6 @@
 import io
+import json
+from pathlib import Path
 from datetime import date, timedelta
 
 import httpx
@@ -125,14 +127,22 @@ def test_files_reports_and_controlled(lab):
 
 
 def test_pubchem_lookup(app, lab):
+    ghs = json.loads((Path(__file__).parent / "data" / "pubchem_ghs_acetone.json").read_text())  # real PubChem record
+
     def handler(req: httpx.Request) -> httpx.Response:
-        assert req.url.host == "pubchem.ncbi.nlm.nih.gov" and "67-64-1" in str(req.url)
+        assert req.url.host == "pubchem.ncbi.nlm.nih.gov"
+        if "pug_view" in str(req.url):
+            assert "/compound/180/" in str(req.url)
+            return httpx.Response(200, json=ghs)
+        assert "67-64-1" in str(req.url)
         return httpx.Response(200, json={"PropertyTable": {"Properties": [
             {"CID": 180, "Title": "Acetone", "IUPACName": "propan-2-one", "MolecularFormula": "C3H6O", "MolecularWeight": "58.08"}]}})
 
     app.state.federation_transport = httpx.MockTransport(handler)
     r = lab["tec"].get("/api/inventory/pubchem", params={"q": "67-64-1"}).json()
-    assert r == {"cid": 180, "name": "Acetone", "iupac": "propan-2-one", "formula": "C3H6O", "molar_mass": 58.08}
+    assert r == {"cid": 180, "name": "Acetone", "iupac": "propan-2-one", "formula": "C3H6O", "molar_mass": 58.08,
+                 "hazards": ["GHS02", "GHS07"], "hazard_statements": "H225 H319 H336", "signal": "Danger",
+                 "ghs_source": "Regulation (EC) No 1272/2008 of the European Parliament and of the Council"}
     app.state.federation_transport = httpx.MockTransport(lambda req: httpx.Response(404, json={}))
     assert lab["tec"].get("/api/inventory/pubchem", params={"q": "nada"}).status_code == 404
 
@@ -178,3 +188,84 @@ def test_materials_and_software_licenses(lab):
                                                  "extra": {"version": "6.4.3", "seats": 4, "holders": "grupo de teoria"}}).json()
     assert vasp["alerts"] == ["expiring"] and vasp["extra"]["seats"] == 4
     assert tec.post("/api/inventory/items", json={"lab_id": lid, "kind": "software", "name": "x", "extra": {"seats": "many"}}).status_code == 422
+
+
+def test_storage_compatibility(lab):
+    tec = lab["tec"]
+    arm = lab["arm"]["id"]
+    other = tec.post("/api/inventory/locations", json={"lab_id": lab["lab"]["id"], "name": "Armário de bases", "kind": "cabinet"}).json()
+
+    def add(name, hazards, h="", loc=arm, formula=""):
+        return tec.post("/api/inventory/items", json={"lab_id": lab["lab"]["id"], "name": name, "quantity": 1, "unit": "L",
+                                                     "hazards": hazards, "hazard_statements": h, "location_id": loc,
+                                                     "formula": formula}).json()
+
+    acetona = add("Acetona P.A.", ["GHS02", "GHS07"], "H225 H319 H336")
+    nitrico = add("Ácido nítrico 65%", ["GHS03", "GHS05"], "H272 H314", formula="HNO3")
+    naoh = add("Hidróxido de sódio", ["GHS05"], "H314", formula="NaOH")
+    add("Cloreto de sódio", [], loc=arm)
+    got = tec.get("/api/inventory/storage-check").json()
+    pairs = {(c["a"]["name"], c["b"]["name"], c["reason"].split(":")[0]) for c in got}
+    assert pairs == {("Acetona P.A.", "Ácido nítrico 65%", "inflamável junto de oxidante"),
+                     ("Ácido nítrico 65%", "Hidróxido de sódio", "ácido junto de base")}
+    assert len(tec.get("/api/inventory/storage-check", params={"item_id": acetona["id"]}).json()) == 1
+    # moving the base to its own cabinet solves that conflict
+    tec.put(f"/api/inventory/items/{naoh['id']}", json={**naoh, "location_id": other["id"], "owner_id": None, "parent_id": None})
+    assert [c["reason"][:10] for c in tec.get("/api/inventory/storage-check").json()] == ["inflamável"]
+    assert tec.get("/api/inventory/storage-check", params={"item_id": nitrico["id"]}).json()[0]["b"]["name"] == "Ácido nítrico 65%"
+
+
+def _sheet(rows) -> bytes:
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    for r in rows:
+        wb.active.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_import_spreadsheet(lab):
+    from datetime import datetime
+
+    tec = lab["tec"]
+    raw = _sheet([
+        ["Inventário de reagentes - LMM 2026"],
+        ["Reagente", "Nº CAS", "Quantidade", "Validade", "Local", "Pictogramas", "Controlado (PF)", "Marca", "Obs."],
+        ["Acetona P.A.", "67-64-1", "500 mL", "31/12/2027", "Armário de inflamáveis", "GHS02, GHS07", "sim", "Synth", ""],
+        ["Ácido sulfúrico 98%", "7664-93-9", "2,5 L", datetime(2028, 6, 30), "Armário de ácidos", "GHS05", "", "Merck", "frasco novo"],
+        ["Etanol absoluto", "64-17-4", 1000, "", "", "", "não", "", ""],
+        ["", "", "", "", "", "", "", "", "linha só com observação"],
+        ["Sulfato de cobre", "", "dez gramas", "", "", "", "", "", ""],
+    ])
+    files = {"file": ("estoque.xlsx", raw)}
+    lab_id = str(lab["lab"]["id"])
+    prev = tec.post("/api/inventory/import", data={"lab_id": lab_id}, files=files).json()
+    assert [c["field"] for c in prev["columns"]] == ["name", "cas", "quantity", "expiry_date", "location", "hazards",
+                                                     "controlled", "supplier", "notes"]
+    assert prev["ok"] == 3 and prev["errors"] == 2 and prev["created"] == 0
+    assert prev["new_locations"] == ["Armário de ácidos"]
+    acet, acido, etanol = (r["item"] for r in prev["rows"][:3])
+    assert (acet["quantity"], acet["unit"], acet["expiry_date"], acet["hazards"]) == (500, "mL", "2027-12-31", ["GHS02", "GHS07"])
+    assert (acido["quantity"], acido["unit"], acido["expiry_date"]) == (2.5, "L", "2028-06-30")
+    assert etanol["cas"] == "" and "CAS 64-17-4 inválido" in prev["rows"][2]["warnings"][0]
+    assert "sem unidade" in prev["rows"][2]["warnings"][1]
+    assert [(r["line"], r["error"][:10]) for r in prev["rows"][3:]] == [(6, "sem nome"), (7, "quantidade")]
+    assert tec.get("/api/inventory/items").json() == []  # the preview saves nothing
+
+    # the user says "Obs." is not notes but the lot, then imports
+    done = tec.post("/api/inventory/import", data={"lab_id": lab_id, "dry_run": "false", "mapping": json.dumps({"8": "lot"})},
+                    files=files).json()
+    assert done["created"] == 3
+    items = {i["name"]: i for i in tec.get("/api/inventory/items").json()}
+    assert items["Acetona P.A."]["location"].endswith("Armário de inflamáveis") and items["Acetona P.A."]["controlled"] is True
+    assert items["Ácido sulfúrico 98%"]["lot"] == "frasco novo" and items["Ácido sulfúrico 98%"]["location"] == "Armário de ácidos"
+    assert tec.get(f"/api/inventory/items/{items['Acetona P.A.']['id']}/movements").json()[0]["note"] == "importado de estoque.xlsx"
+
+    csv_raw = "Nome;Quantidade;Unidade;Validade\nNitrogênio líquido;30;L;\nCloreto de sódio;1,5;kg;01/02/2029\n".encode("cp1252")
+    r = tec.post("/api/inventory/import", data={"lab_id": lab_id}, files={"file": ("velho.csv", csv_raw)}).json()
+    assert [(x["item"]["name"], x["item"]["quantity"], x["item"]["unit"]) for x in r["rows"]] == [
+        ("Nitrogênio líquido", 30, "L"), ("Cloreto de sódio", 1.5, "kg")]
+    assert lab["outro"].post("/api/inventory/import", data={"lab_id": lab_id}, files=files).status_code == 403
+    assert tec.post("/api/inventory/import", data={"lab_id": lab_id}, files={"file": ("x.pdf", b"%PDF")}).status_code == 422

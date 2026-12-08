@@ -1,12 +1,13 @@
 import csv
 import io
+import json
 import logging
 import re
 import threading
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select
@@ -21,6 +22,7 @@ from ..db import utcnow
 from ..labs.api import is_lab_staff, lab_role
 from ..labs.models import Lab
 from ..notebook import storage
+from .api_utils import cas_valid  # noqa: F401  (re-exported: tests and other modules import it from here)
 from .models import GHS, Item, ItemFile, Location, StockMovement
 from .physics import current_activity, validate_extra
 
@@ -31,15 +33,6 @@ EXPIRY_WARN_DAYS = 30
 
 
 # ---------------------------------------------------------------- helpers
-
-
-def cas_valid(cas: str) -> bool:
-    """CAS Registry Number check digit: 7732-18-5 (water) → valid."""
-    m = re.fullmatch(r"(\d{2,7})-(\d{2})-(\d)", cas)
-    if not m:
-        return False
-    digits = (m.group(1) + m.group(2))[::-1]
-    return sum((i + 1) * int(d) for i, d in enumerate(digits)) % 10 == int(m.group(3))
 
 
 def _member(lab: Lab, user: User) -> bool:
@@ -263,6 +256,107 @@ def list_items(
     return items
 
 
+@router.get("/storage-check")
+def storage_check(lab_id: int | None = None, location_id: int | None = None, item_id: int | None = None,
+                  db: Session = Depends(get_db)):
+    """Incompatible chemicals stored together (inventory/storage.py). With item_id: only that item's conflicts."""
+    from .storage import check
+
+    stmt = select(Item).where(Item.status == "active", Item.location_id.is_not(None))
+    if lab_id:
+        stmt = stmt.where(Item.lab_id == lab_id)
+    if item_id:
+        it = _item_or_404(db, item_id)
+        stmt = stmt.where(Item.location_id == it.location_id) if it.location_id else stmt.where(False)
+    elif location_id:
+        stmt = stmt.where(Item.location_id == location_id)
+    out = check(list(db.scalars(stmt)))
+    if item_id:
+        out = [c for c in out if item_id in (c["a"]["id"], c["b"]["id"])]
+    return out
+
+
+@router.post("/import")
+async def import_sheet(file: UploadFile, lab_id: int = Form(), mapping: str = Form(""), dry_run: bool = Form(True),
+                       user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The lab's existing spreadsheet → items. dry_run (default) only shows what would be created."""
+    from .importer import FIELDS, guess_field, parse_row, read_table
+
+    lab = _lab_or_404(db, lab_id)
+    if not _member(lab, user):
+        raise HTTPException(403, "only members of the lab can add items to its inventory")
+    raw = await file.read()
+    if len(raw) > 20 * 1024 * 1024:
+        raise HTTPException(413, "planilha grande demais (máx. 20 MB)")
+    try:
+        header, rows = read_table(file.filename or "", raw)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    except Exception:  # noqa: BLE001 (broken file)
+        raise HTTPException(422, "não consegui abrir a planilha (arquivo corrompido ou protegido por senha?)") from None
+    fields = [guess_field(h) for h in header]
+    if mapping:  # the user's choice per column: {"0": "name", "3": ""}
+        try:
+            for k, v in json.loads(mapping).items():
+                if int(k) < len(fields) and (v in FIELDS or v == ""):
+                    fields[int(k)] = v
+        except (ValueError, AttributeError):
+            raise HTTPException(422, "mapping inválido") from None
+    if "name" not in fields:
+        raise HTTPException(422, "nenhuma coluna com o nome do item: escolha qual coluna é o nome")
+    if len(rows) > 5000:
+        raise HTTPException(422, "no máximo 5000 linhas por vez")
+
+    locations = {_fold(loc.name): loc for loc in db.scalars(select(Location).where(Location.lab_id == lab.id))}
+    new_locations: list[str] = []
+    out_rows, created = [], 0
+    for n, row in rows:
+        values: dict = {}
+        for f, cell in zip(fields, row, strict=False):
+            if f and values.get(f) in (None, ""):
+                values[f] = cell
+        if not any(v not in (None, "") for v in values.values()):
+            continue
+        try:
+            item, warn = parse_row(values)
+        except ValueError as e:
+            out_rows.append({"line": n, "error": str(e), "item": None, "warnings": []})
+            continue
+        loc_name = item.pop("location", "")
+        if loc_name and _fold(loc_name) not in locations:
+            new_locations.append(loc_name)
+            locations[_fold(loc_name)] = None if dry_run else Location(lab_id=lab.id, name=loc_name, kind="")
+            if not dry_run:
+                db.add(locations[_fold(loc_name)])
+                db.flush()
+        try:
+            data = ItemIn(lab_id=lab.id, **item)
+        except Exception as e:  # noqa: BLE001 (pydantic validation)
+            out_rows.append({"line": n, "error": str(e).splitlines()[-1][:200], "item": None, "warnings": warn})
+            continue
+        out_rows.append({"line": n, "error": "", "warnings": warn,
+                         "item": {**data.model_dump(mode="json", include={"name", "cas", "quantity", "unit", "expiry_date",
+                                                                         "hazards", "supplier", "lot", "kind"}),
+                                  "location": loc_name}})
+        if not dry_run:
+            loc = locations.get(_fold(loc_name)) if loc_name else None
+            it = Item(**data.model_dump(exclude={"owner_id", "location_id"}), location_id=loc.id if loc else None,
+                      code=_new_code(db, lab), created_by_id=user.id, owner_id=user.id)
+            db.add(it)
+            db.flush()
+            if data.quantity:
+                db.add(StockMovement(item_id=it.id, user_id=user.id, kind="in", delta=data.quantity,
+                                     quantity_after=data.quantity, note=f"importado de {file.filename}"))
+            created += 1
+    if not dry_run:
+        audit(db, user, "inventory.import", lab, file=file.filename, created=created)
+        db.commit()
+    return {"columns": [{"header": h, "field": f} for h, f in zip(header, fields, strict=True)], "fields": FIELDS,
+            "rows": out_rows, "ok": sum(1 for r in out_rows if not r["error"]),
+            "errors": sum(1 for r in out_rows if r["error"]), "new_locations": sorted(set(new_locations)),
+            "created": created}
+
+
 @router.get("/summary")
 def summary(lab_id: int | None = None, db: Session = Depends(get_db)):
     items = list_items(lab_id=lab_id, db=db)
@@ -483,8 +577,53 @@ def pubchem(q: str, request: Request):
     if r.status_code >= 400:
         raise HTTPException(502, f"PubChem error {r.status_code}")
     p = r.json()["PropertyTable"]["Properties"][0]
-    return {"cid": p.get("CID"), "name": p.get("Title") or p.get("IUPACName", ""), "iupac": p.get("IUPACName", ""),
-            "formula": p.get("MolecularFormula", ""), "molar_mass": float(p["MolecularWeight"]) if p.get("MolecularWeight") else None}
+    out = {"cid": p.get("CID"), "name": p.get("Title") or p.get("IUPACName", ""), "iupac": p.get("IUPACName", ""),
+           "formula": p.get("MolecularFormula", ""), "molar_mass": float(p["MolecularWeight"]) if p.get("MolecularWeight") else None,
+           "hazards": [], "hazard_statements": "", "signal": "", "ghs_source": ""}
+    if p.get("CID"):  # GHS label: pictograms and H statements (best effort: the item is still filled without them)
+        try:
+            with http_client(request) as http:
+                g = http.get(f"https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/{p['CID']}/JSON",
+                             params={"heading": "GHS Classification"})
+            if g.status_code == 200:
+                out.update(ghs_from_pubchem(g.json()))
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def ghs_from_pubchem(doc: dict) -> dict:
+    """GHS classification from a PubChem PUG-View record. PubChem lists one block per source (EU CLP regulation,
+    ECHA notifications, Japan…); mixing them over-states the hazards, so the first source that has pictograms is
+    used, the same choice PubChem shows at the top of the page."""
+    rec = doc.get("Record", {})
+    names = {r.get("ReferenceNumber"): r.get("SourceName", "") for r in rec.get("Reference", [])}
+    groups: dict[int, dict] = {}
+
+    def infos(x):
+        if isinstance(x, dict):
+            yield from x.get("Information", [])
+            for k, v in x.items():
+                if k != "Information":
+                    yield from infos(v)
+        elif isinstance(x, list):
+            for v in x:
+                yield from infos(v)
+
+    for info in infos(rec):
+        g = groups.setdefault(info.get("ReferenceNumber"), {"pict": [], "h": [], "signal": ""})
+        text = json.dumps(info.get("Value", {}))
+        if info.get("Name") == "Pictogram(s)":
+            g["pict"] = list(dict.fromkeys(g["pict"] + re.findall(r"GHS0\d", text)))
+        elif info.get("Name") == "GHS Hazard Statements":
+            g["h"] = list(dict.fromkeys(g["h"] + re.findall(r"\bH\d{3}[A-Za-z]{0,2}\b", text)))
+        elif info.get("Name") == "Signal":
+            g["signal"] = (re.findall(r'"String": "([^"]+)"', text) or [""])[0]
+    for ref, g in groups.items():
+        if g["pict"] or g["h"]:
+            return {"hazards": [c for c in g["pict"] if c in GHS], "hazard_statements": " ".join(g["h"]),
+                    "signal": g["signal"], "ghs_source": names.get(ref, "")}
+    return {}
 
 
 # ---------------------------------------------------------------- alerts
