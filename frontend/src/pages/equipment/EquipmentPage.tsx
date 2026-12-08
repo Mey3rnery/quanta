@@ -18,7 +18,7 @@ import {
 } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import { IconAlertTriangle, IconCalendarPlus, IconCalendarTime, IconPencil, IconShieldCheck, IconTool, IconX } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCalendarPlus, IconCalendarTime, IconPencil, IconQrcode, IconShieldCheck, IconTool, IconX } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useState } from 'react'
@@ -28,6 +28,7 @@ import { Backlinks, NewEntryButton } from '../../components/links'
 import { api, qs, type Booking, type Equipment, type UsageRow } from '../../api'
 import { useAuth } from '../../auth'
 import BookingModal from '../../components/BookingModal'
+import QrLabel from '../../components/QrLabel'
 import { EquipmentBadge, useLabs, useUsers } from '../../components/common'
 import EquipmentMaintenance, { useEquipmentMaintenance } from '../maintenance/EquipmentMaintenance'
 import { ReportModal } from '../maintenance/parts'
@@ -54,6 +55,7 @@ export default function EquipmentPage() {
   const [week, setWeek] = useState(() => startOfWeek(dayjs()))
   const [bookOpen, book] = useDisclosure()
   const [pickedStart, setPickedStart] = useState<Dayjs | null>(null)
+  const [label, setLabel] = useState(false)
   const [trainee, setTrainee] = useState<string | null>(null)
   const users = useUsers()
   const labs = useLabs()
@@ -109,6 +111,7 @@ export default function EquipmentPage() {
           </Text>
         </div>
         <Group>
+          <Button variant="default" leftSection={<IconQrcode size={16} />} onClick={() => setLabel(true)}>{t('inventory.label')}</Button>
           {can('member') && (
             <Button variant="subtle" color="orange" leftSection={<IconAlertTriangle size={16} />} onClick={report.open}>
               {t('maintenance.report')}
@@ -290,6 +293,8 @@ export default function EquipmentPage() {
 
       )}
 
+      <QrLabel opened={label} onClose={() => setLabel(false)} path={`/equipment/${e.id}`} title={e.name}
+        lines={[[e.lab_code, e.location].filter(Boolean).join(' · '), e.responsible ? `${t('equipment.responsible')}: ${e.responsible.name}` : '']} />
       <BookingModal equipment={e} opened={bookOpen} onClose={book.close} initialStart={pickedStart} />
       <ReportModal
         opened={reportOpen}

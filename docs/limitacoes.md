@@ -106,6 +106,12 @@ materiais, química, estatística). Falta:
 
 ## Geral / infraestrutura
 
+- **App no celular (PWA)** (08/12/2026): instalar exige HTTPS (ou localhost); num servidor de laboratório acessado por
+  `http://192.168…` o navegador não oferece instalar. Sem internet o app abre, mas sem dados (nada é guardado para uso
+  offline) e não há notificações push no celular (só o sino dentro do app e o e-mail). Testado só no Chromium sem
+  janela (manifesto e service worker servidos); falta testar instalando num Android e num iPhone de verdade.
+- **Menções**: `@usuario` precisa do nome de usuário exato (o menu sugere); menção dentro de entrada só avisa quem
+  é citado pela primeira vez naquela entrada. Comentários não têm edição (só apagar) nem respostas em fio.
 - **Limite de tentativas de login** (08/12/2026): o contador fica na memória do processo; reiniciar o servidor zera,
   e com vários processos (vários workers) cada um conta separado. Atrás de proxy reverso, o endereço visto é o do
   proxy (falta ler `X-Forwarded-For` de proxies confiáveis), então o limite por endereço vira um limite geral.

@@ -32,6 +32,7 @@ import { Link, useParams } from 'react-router-dom'
 import ExportMenu from '../../components/ExportMenu'
 import { Backlinks } from '../../components/links'
 import { Signatures } from '../../components/Signatures'
+import Comments from '../../components/Comments'
 import { api, type Attachment, type Entry, type Revision, type RevisionDetail, type VerifyResult } from '../../api'
 import { useAuth } from '../../auth'
 import Markdown from '../../components/Markdown'
@@ -140,6 +141,7 @@ export default function EntryPage() {
               <Markdown html={viewingOld ? oldRev.data!.html : e.html} />
             </Paper>
           )}
+          {!viewingOld && <Comments entryId={id} />}
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, md: 3.5 }}>

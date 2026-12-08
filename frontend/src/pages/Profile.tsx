@@ -19,6 +19,7 @@ import { useAuth } from '../auth'
 import CalendarLinkCard from '../components/CalendarLinkCard'
 import ChatEmailCard from '../components/ChatEmailCard'
 import TwoFactorCard from '../components/TwoFactorCard'
+import InstallCard from '../components/InstallCard'
 
 export default function Profile() {
   const { t } = useTranslation()
@@ -119,6 +120,8 @@ export default function Profile() {
       </Paper>
 
       <TwoFactorCard />
+
+      <InstallCard />
     </Stack>
   )
 }

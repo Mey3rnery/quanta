@@ -2,7 +2,7 @@
 // The server keeps what each entry cites (notebook/refs.py); these components only show and create links.
 import { Anchor, Button, Group, Loader, Modal, Paper, Select, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { IconCalendarEvent, IconChartLine, IconFlask, IconMicroscope, IconNotebook, IconPencilPlus } from '@tabler/icons-react'
+import { IconCalendarEvent, IconChartLine, IconFlask, IconMicroscope, IconNotebook, IconPencilPlus, IconUser } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,13 +11,13 @@ import { api } from '../api'
 import { fmtDate } from '../i18n'
 import { useProjects } from '../pages/notebook/EntryList'
 
-export type RefKind = 'item' | 'equipment' | 'dataset' | 'booking' | 'entry'
-export interface RefHit { kind: RefKind; id: number; label: string; sub?: string; item_kind?: string; data_kind?: string }
+export type RefKind = 'item' | 'equipment' | 'dataset' | 'booking' | 'entry' | 'user'
+export interface RefHit { kind: RefKind; id: number; label: string; sub?: string; item_kind?: string; data_kind?: string; username?: string }
 
 export const refUrl = (kind: string, id: number) =>
   ({ item: `/inventory/${id}`, equipment: `/equipment/${id}`, dataset: `/data/${id}`, booking: `/bookings/${id}`, entry: `/notebook/entries/${id}` } as Record<string, string>)[kind] ?? '#'
 
-export const REF_ICON: Record<RefKind, typeof IconFlask> = { item: IconFlask, equipment: IconMicroscope, dataset: IconChartLine, booking: IconCalendarEvent, entry: IconNotebook }
+export const REF_ICON: Record<RefKind, typeof IconFlask> = { item: IconFlask, equipment: IconMicroscope, dataset: IconChartLine, booking: IconCalendarEvent, entry: IconNotebook, user: IconUser }
 
 export function RefIcon({ kind, size = 14 }: { kind: string; size?: number }) {
   const I = REF_ICON[kind as RefKind] ?? IconNotebook

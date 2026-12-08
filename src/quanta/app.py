@@ -1,4 +1,5 @@
 import logging
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -39,12 +40,14 @@ from .labs.api import router as labs_router
 from .notebook.api import router as notebook_router
 from .notebook.refs import router as refs_router
 from .notebook.signing import router as signing_router
+from .notebook.comments import router as comments_router
 
 # uvicorn.error is the logger uvicorn prints to the terminal
 log = logging.getLogger("uvicorn.error")
 
 # Built React app (frontend/ → `npm run build` writes here).
 DIST = Path(__file__).parent / "static" / "dist"
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -79,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notebook_router)
     app.include_router(refs_router)
     app.include_router(signing_router)
+    app.include_router(comments_router)
     app.include_router(labs_router)
     app.include_router(equipment_router)
     app.include_router(ical_router)

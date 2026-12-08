@@ -23,7 +23,7 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
   com códigos de recuperação; o admin desliga para quem perdeu o celular
 - ✅ Backup automático diário (banco + anexos + chave, com hashes), página do admin para fazer/baixar/apagar;
   restauração conferida por `quanta restore` (servidor parado)
-- ⬜ App instalável no celular (PWA) para usar na bancada
+- ✅ App instalável no celular e no computador (PWA: manifesto, ícones, service worker; instruções no Perfil)
 
 ## 1. Caderno ✅ (base) → expandir
 
@@ -38,7 +38,7 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ⬜ Assinatura com certificado digital ICP-Brasil / PAdES no PDF exportado
 - ✅ Citar com `@` no editor: amostras e itens do inventário, equipamentos, dados, reservas e outras entradas;
   cada página mostra "Citado no caderno" e os dados ligados
-- ⬜ Comentários e menções de pessoas (@pessoa avisando quem foi citado)
+- ✅ Comentários nas entradas (fora da cadeia assinada) e menções `@pessoa` que avisam, no texto e nos comentários
 - ⬜ Busca full-text nativa no PostgreSQL (tsvector)
 
 ## 2. Equipamentos ✅ (base) → expandir
@@ -58,7 +58,7 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ✅ Calibrações: certificado, empresa, validade
 - ⬜ Relatórios de custo e disponibilidade por equipamento/período; anexos (fotos, notas fiscais)
 - ⬜ Coleta de sensores por MQTT/Modbus/OPC-UA; detecção de anomalias além da tendência linear
-- ⬜ QR code no equipamento → abre a página dele no celular
+- ✅ Etiqueta com QR code no equipamento → abre a página dele no celular
 - ✅ Integração com o caderno: na reserva, "Registrar no caderno" (entrada já citando reserva e equipamento) e
   "Enviar dados desta medida" (dados ligados à reserva e ao equipamento)
 

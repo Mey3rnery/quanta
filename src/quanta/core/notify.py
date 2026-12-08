@@ -53,6 +53,14 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
             "Você foi habilitado em {equipment}",
             "{by} registrou que você tem treinamento para usar {equipment}.",
         ),
+        "entry.mentioned": (
+            "{by} citou você: {title}",
+            "{by} citou você na entrada \"{title}\" do caderno.",
+        ),
+        "entry.commented": (
+            "Comentário na sua entrada: {title}",
+            "{by} comentou a sua entrada \"{title}\".",
+        ),
         "entry.witness_requested": (
             "Pedido de assinatura como testemunha: {title}",
             "{by} assinou a entrada \"{title}\" do caderno e pediu que você a leia e assine como testemunha.",
@@ -170,6 +178,14 @@ EMAIL_TEXT: dict[str, dict[str, tuple[str, str]]] = {
         "training.granted": (
             "You are now authorized on {equipment}",
             "{by} recorded that you are trained to use {equipment}.",
+        ),
+        "entry.mentioned": (
+            "{by} mentioned you: {title}",
+            "{by} mentioned you in the notebook entry \"{title}\".",
+        ),
+        "entry.commented": (
+            "Comment on your entry: {title}",
+            "{by} commented on your entry \"{title}\".",
         ),
         "entry.witness_requested": (
             "Asked to witness: {title}",

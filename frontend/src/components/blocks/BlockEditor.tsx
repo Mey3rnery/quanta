@@ -249,7 +249,8 @@ export default function BlockEditor({ initial, markdown, editable = true, onRead
         subtext: [h.item_kind ? t(`inventory.kinds.${h.item_kind}`) : h.data_kind ? t(`data.kinds.${h.data_kind}`) : '', h.sub].filter(Boolean).join(' · '),
         group: t(`links.kinds.${h.kind}`),
         icon: <RefIcon kind={h.kind} size={18} />,
-        onItemClick: () => editor.insertInlineContent([{ type: 'ref', props: { kind: h.kind, id: h.id, label: h.label } }, ' ']),
+        // people go in as plain @username: the server warns them when the entry is saved (notebook/comments.py)
+        onItemClick: () => editor.insertInlineContent(h.kind === 'user' ? [`@${h.username} `] : [{ type: 'ref', props: { kind: h.kind, id: h.id, label: h.label } }, ' ']),
       }))} />
     </BlockNoteView>
   )

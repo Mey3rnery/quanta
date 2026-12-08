@@ -175,3 +175,19 @@ class Signature(Base):
     tsa_url: Mapped[str] = mapped_column(String(300), default="")
     tsa_token: Mapped[bytes | None] = mapped_column(LargeBinary)
     tsa_time: Mapped[datetime | None]
+
+
+class EntryComment(Base):
+    """Discussion under an entry. Not part of the signed record: comments never change the revisions or their hash."""
+
+    __tablename__ = "entry_comments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("entries.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    revision_number: Mapped[int] = mapped_column(Integer)  # the revision on screen when it was written
+    body: Mapped[str] = mapped_column(Text)
+    deleted: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    user: Mapped[User | None] = relationship()

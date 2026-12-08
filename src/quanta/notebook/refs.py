@@ -103,6 +103,13 @@ def search(q: str = "", user: User = Depends(current_user), db: Session = Depend
         for e in db.scalars(select(Entry).where(Entry.created_by_id == user.id).order_by(Entry.updated_at.desc()).limit(n)):
             out.append({"kind": "entry", "id": e.id, "label": _entry_title(e), "sub": e.created_by.username})
 
+    if q:  # people: typing @ana in the editor warns Ana (notebook/comments.py)
+        for u in db.scalars(select(User).where(User.active.is_(True), User.peer_id.is_(None),
+                                               or_(User.username.ilike(like), User.full_name.ilike(like)))
+                            .order_by(User.username).limit(n)):
+            out.append({"kind": "user", "id": u.id, "label": u.display_name, "sub": f"@{u.username}",
+                        "username": u.username})
+
     bk = select(Booking).join(Equipment).where(Booking.status.in_(("approved", "pending")))
     if q:
         bk = bk.where(or_(Equipment.name.ilike(like), Booking.id == int(q)) if q.isdigit() else Equipment.name.ilike(like))

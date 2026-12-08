@@ -47,3 +47,10 @@ createRoot(document.getElementById('root')!).render(
     </MantineProvider>
   </StrictMode>,
 )
+
+// installable app (PWA): the service worker lives in public/sw.js; only in the built app, not in `npm run dev`
+// the browser offers installing once; keep the offer for the "Install" button in the profile
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); (window as unknown as { quantaInstall?: Event }).quantaInstall = e })
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
+}

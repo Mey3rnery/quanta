@@ -28,6 +28,7 @@ from .schemas import (
     TemplateOut,
     VerifyOut,
 )
+from .comments import notify_new_mentions
 from .refs import set_entry_refs
 from .signing import verify_signatures
 from .search import index_entry, search_entries
@@ -200,6 +201,8 @@ def create_entry(data: EntryCreate, user: User = Depends(writer), db: Session = 
     db.add(entry)
     db.flush()  # assigns entry.id, needed in the revision hash
     _append_revision(db, entry, data.title, data.body, user, data.blocks)
+    db.flush()
+    notify_new_mentions(db, entry, "", data.body, user)
     audit(db, user, "entry.create", entry)
     db.commit()
     db.refresh(entry)
@@ -221,7 +224,10 @@ def update_entry(
     head = entry.head
     entry.tags = _tags(db, data.tags)
     if (data.title, data.body, data.blocks) != (head.title, head.body, head.blocks or ""):
+        old_body = head.body
         rev = _append_revision(db, entry, data.title, data.body, user, data.blocks)
+        db.flush()
+        notify_new_mentions(db, entry, old_body, data.body, user)
         audit(db, user, "entry.revise", entry, revision=rev.number)
     db.commit()
     db.refresh(entry)
