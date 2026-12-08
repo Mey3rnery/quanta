@@ -12,6 +12,7 @@ import Profile from './pages/Profile'
 import Setup from './pages/Setup'
 import Soon from './pages/Soon'
 import Network from './pages/admin/Network'
+import Backups from './pages/admin/Backups'
 import Chat from './pages/chat/Chat'
 import PdfAnnotator from './pages/chat/PdfAnnotator'
 import Inventory, { ByCode, ItemForm, ItemPage } from './pages/inventory/Inventory'
@@ -126,6 +127,7 @@ function AuthedRoutes() {
         <Route path="profile" element={<Profile />} />
         {can('admin') && <Route path="admin/users" element={<Users />} />}
         {can('admin') && <Route path="admin/network" element={<Network />} />}
+        {can('admin') && <Route path="admin/backups" element={<Backups />} />}
         <Route path="soon/:module" element={<Soon />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

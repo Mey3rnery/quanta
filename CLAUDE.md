@@ -80,6 +80,9 @@ uv run python -m quanta.cli serve | create-user ...
   para a página no Markdown. O servidor lê as referências **do Markdown** de cada revisão nova (`notebook/refs.py`,
   tabela `entry_refs`) e mostra "Citado no caderno" com `components/links.tsx: Backlinks`. Os dados guardam
   `item_id`, `equipment_id`, `booking_id`, `entry_id` (cartão "Onde e em quê foi medido").
+- **Backup (08/12/2026):** `core/backup.py` (zip com manifest + SHA-256; worker diário em `<data dir>/backups`;
+  `QUANTA_BACKUP_HOURS`, `QUANTA_BACKUP_KEEP`); `quanta backup` / `quanta restore` no `cli.py`. Login: `core/twofactor.py`
+  (limite de tentativas em memória + TOTP com pyotp); os testes zeram o contador (fixture autouse no conftest).
 - **Assinaturas (08/12/2026):** `notebook/signing.py` (tabela `entry_signatures`; pedido de testemunha = linha
   `pending`). `sig_hash` cobre o hash da revisão + quem + papel + significado + hora; a verificação da cadeia confere.
   Carimbo de tempo RFC 3161 opcional (`QUANTA_TSA_URL`, `notebook/timestamp.py` com asn1crypto). O freetsa.org recusava

@@ -30,6 +30,7 @@ import {
   IconGasStation,
   IconBuildingCommunity,
   IconWorld,
+  IconDatabaseExport,
   IconMessages,
   IconMail,
   type Icon,
@@ -115,6 +116,7 @@ export default function Layout() {
       items: [
         { to: '/admin/users', label: t('nav.users'), icon: IconUsers },
         { to: '/admin/network', label: t('nav.network'), icon: IconWorld },
+        { to: '/admin/backups', label: t('nav.backups'), icon: IconDatabaseExport },
       ],
     })
   }

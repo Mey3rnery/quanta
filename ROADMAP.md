@@ -21,7 +21,8 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
 - ⬜ Login institucional (LDAP / OAuth / ORCID)
 - ✅ Limite de tentativas de login (5 por usuário / 30 por endereço em 15 min); verificação em duas etapas (TOTP)
   com códigos de recuperação; o admin desliga para quem perdeu o celular
-- ⬜ Backup e restauração pela interface
+- ✅ Backup automático diário (banco + anexos + chave, com hashes), página do admin para fazer/baixar/apagar;
+  restauração conferida por `quanta restore` (servidor parado)
 - ⬜ App instalável no celular (PWA) para usar na bancada
 
 ## 1. Caderno ✅ (base) → expandir

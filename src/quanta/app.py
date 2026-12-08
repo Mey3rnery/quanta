@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from .config import Settings, load_settings
 from .core.api import router as core_router
+from .core.backup import start_backup_worker
 from .db import make_engine, make_sessionmaker, migrate, set_aside_legacy_sqlite
 from .equipment.api import router as equipment_router
 from .equipment.ical import router as ical_router
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             start_maintenance_worker(app),  # reminders for due/overdue maintenance plans
             start_calendar_worker(app),  # two-way sync with people's own calendars
             start_inventory_worker(app),  # low stock / expiry alerts
+            start_backup_worker(app),  # daily backup zip in <data dir>/backups
         ]
         yield
         for stop in stops:

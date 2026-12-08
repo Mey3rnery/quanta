@@ -53,6 +53,37 @@ def cmd_create_user(args) -> None:
     print(f"created {user.role} '{user.username}'")
 
 
+def cmd_backup(args) -> None:
+    from .core import backup
+
+    settings = _settings(args)
+    try:
+        p = backup.make_backup(settings)
+    except backup.BackupError as e:
+        sys.exit(str(e))
+    print(f"backup criado: {p}")
+
+
+def cmd_restore(args) -> None:
+    from pathlib import Path
+
+    from .core import backup
+
+    settings = _settings(args)
+    zip_path = Path(args.file)
+    try:
+        manifest = backup.check(zip_path)
+    except backup.BackupError as e:
+        sys.exit(str(e))
+    print(f"backup de {manifest['created_at']} (Quanta {manifest['quanta']}), {len(manifest['files'])} arquivos, íntegro.")
+    print(f"Os dados atuais em {settings.data_dir} serão movidos para uma pasta ao lado (nada é apagado).")
+    print("Pare o servidor do Quanta antes de continuar.")
+    if not args.yes and input("Restaurar agora? [s/N] ").strip().lower() not in ("s", "sim", "y", "yes"):
+        sys.exit("nada foi feito")
+    aside = backup.restore(settings, zip_path)
+    print(f"restaurado. Os dados anteriores estão em {aside}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="quanta", description="Quanta lab notebook & manager")
     parser.add_argument("--data-dir", help="where data is stored "
@@ -72,6 +103,14 @@ def main() -> None:
     cu.add_argument("--name")
     cu.add_argument("--email")
     cu.set_defaults(func=cmd_create_user)
+
+    bk = sub.add_parser("backup", help="make a backup zip now (database, attachments, key) in <data dir>/backups")
+    bk.set_defaults(func=cmd_backup)
+
+    rs = sub.add_parser("restore", help="restore a backup zip (stop the server first)")
+    rs.add_argument("file")
+    rs.add_argument("--yes", action="store_true", help="don't ask for confirmation")
+    rs.set_defaults(func=cmd_restore)
 
     args = parser.parse_args()
     args.func(args)

@@ -109,6 +109,11 @@ materiais, química, estatística). Falta:
 - **Limite de tentativas de login** (08/12/2026): o contador fica na memória do processo; reiniciar o servidor zera,
   e com vários processos (vários workers) cada um conta separado. Atrás de proxy reverso, o endereço visto é o do
   proxy (falta ler `X-Forwarded-For` de proxies confiáveis), então o limite por endereço vira um limite geral.
+- **Backup** (08/12/2026): cópia completa a cada vez (sem incremental), então com muitos anexos o .zip fica grande e
+  7 cópias ocupam 7× o espaço. Só SQLite pela interface (PostgreSQL: pg_dump). Restaurar só pelo terminal, com o
+  servidor parado (de propósito: restaurar com gente usando perderia o que foi feito no meio). Não envia o backup
+  para outro lugar sozinho (nuvem, outro disco); o backup inclui o `secret.key`, então quem tiver o arquivo lê as
+  senhas de e-mail guardadas.
 - **Verificação em duas etapas**: só TOTP (aplicativo autenticador). Sem chaves físicas (WebAuthn/passkeys) nem
   código por e-mail. O admin não é obrigado a usar; não há regra "todos os admins precisam de 2FA".
 

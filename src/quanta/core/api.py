@@ -311,6 +311,64 @@ def totp_reset(user_id: int, admin: User = Depends(require("admin")), db: Sessio
     db.commit()
 
 
+# ---------------------------------------------------------------- backups (admin)
+
+
+@router.get("/admin/backups")
+def get_backups(_: User = Depends(require("admin")), settings: Settings = Depends(get_settings)):
+    from . import backup
+    import os as _os
+
+    sqlite = settings.database_url.startswith("sqlite:///")
+    return {"backups": backup.list_backups(settings) if sqlite else [], "sqlite": sqlite,
+            "folder": str(backup.backups_dir(settings)),
+            "every_hours": float(_os.environ.get("QUANTA_BACKUP_HOURS", "24")),
+            "keep": int(_os.environ.get("QUANTA_BACKUP_KEEP", "7"))}
+
+
+@router.post("/admin/backups", status_code=201)
+def create_backup(admin: User = Depends(require("admin")), db: Session = Depends(get_db),
+                  settings: Settings = Depends(get_settings)):
+    from . import backup
+
+    try:
+        p = backup.make_backup(settings)
+    except backup.BackupError as e:
+        raise HTTPException(400, str(e)) from e
+    audit(db, admin, "backup.create", None, file=p.name)
+    db.commit()
+    return {"name": p.name, "size": p.stat().st_size}
+
+
+@router.get("/admin/backups/{name}")
+def download_backup(name: str, admin: User = Depends(require("admin")), db: Session = Depends(get_db),
+                    settings: Settings = Depends(get_settings)):
+    from fastapi.responses import FileResponse
+
+    from . import backup
+
+    try:
+        p = backup.backup_file(settings, name)
+    except backup.BackupError as e:
+        raise HTTPException(404, str(e)) from e
+    audit(db, admin, "backup.download", None, file=name)
+    db.commit()
+    return FileResponse(p, media_type="application/zip", filename=name)
+
+
+@router.delete("/admin/backups/{name}", status_code=204)
+def delete_backup(name: str, admin: User = Depends(require("admin")), db: Session = Depends(get_db),
+                  settings: Settings = Depends(get_settings)):
+    from . import backup
+
+    try:
+        backup.backup_file(settings, name).unlink()
+    except backup.BackupError as e:
+        raise HTTPException(404, str(e)) from e
+    audit(db, admin, "backup.delete", None, file=name)
+    db.commit()
+
+
 # ---------------------------------------------------------------- notifications
 
 
