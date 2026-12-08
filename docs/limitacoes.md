@@ -1,0 +1,68 @@
+# Limitações conhecidas (para revisitar)
+
+Lista viva: tudo o que foi feito "pela metade", simplificado ou não testado com dados reais entra aqui. Quando um
+item for resolvido, apague a linha e registre no commit. Ordem: o que mais atrapalha o uso real vem primeiro.
+
+## Monte Carlo (Ferramentas → Monte Carlo)
+
+A versão atual é a **básica**: Metropolis, spins clássicos, redes quadrada e cúbica simples, só vizinhos mais
+próximos. O dono do projeto quer que sirva a **vários tipos de cientistas** (quântica, estado sólido, materiais,
+química, estatística). Falta:
+
+- **Algoritmos:** cluster (Wolff, Swendsen-Wang) perto de T_c; parallel tempering / replica exchange (vidros e
+  sistemas frustrados); Wang-Landau (densidade de estados → C(T) em qualquer T); sobre-relaxação para Heisenberg.
+- **Monte Carlo quântico:** Heisenberg/XXZ de spin ½ e 1 (SSE ou loop), modelo de Ising em campo transverso
+  (integral de caminho), Hubbard e bósons (determinante/worm). Provavelmente precisa rodar no servidor ou no
+  cluster, ou gerar entrada para códigos prontos (ALPS, QMC++, ALF) em vez de rodar no navegador.
+- **Modelos:** XY, Potts, relógio (clock), Blume-Capel, Ising de spin S; anisotropia de íon único (D),
+  Dzyaloshinskii-Moriya (skyrmions), troca anisotrópica, dipolar de longo alcance, J1-J2-J3 (frustração),
+  vidros de spin (±J, Edwards-Anderson), campo aleatório e diluição.
+- **Redes:** triangular, kagome, favo de mel, bcc, fcc, pirocloro, escada, cadeia 1D; **estrutura real** a partir de
+  um CIF com a lista de Jᵢⱼ por distância (ou importada do TB2J / Wannier a partir do DFT); condições de contorno
+  abertas e filmes finos.
+- **Medidas e análise:** barras de erro (binning/jackknife) e tempo de autocorrelação; cruzamento do cumulante de
+  Binder entre vários L e escala de tamanho finito (expoentes críticos); fator de estrutura S(q); correlação
+  espacial; histerese M × H (varredura de campo); calor específico em K com o número de átomos por fórmula.
+- **Dinâmica:** Landau-Lifshitz-Gilbert (dinâmica de spins, magnons), Monte Carlo cinético (difusão, crescimento,
+  adsorção), MC de partículas (Lennard-Jones NVT/NPT, gás de rede, ligas/ordem-desordem com cluster expansion).
+- **Execução:** hoje roda só no navegador (bom para L pequeno). Para produção: rodar no servidor em segundo plano
+  ou gerar o job para o cluster (como a série de convergência), salvar estados, continuar uma simulação.
+- Os resultados salvos em "Dados" viram tabela simples: sem os parâmetros da simulação nos metadados.
+
+## DFT e pós-processamento (seção 9)
+
+- **phonopy:** a leitura do `band.yaml` foi testada só com arquivo sintético (a instalação do phonopy foi bloqueada
+  pela permissão automática). Testar com um `band.yaml` real; ler também `total_dos.dat`/`projected_dos.dat`.
+- **Fat bands:** QE só pelo `projwfc.x` rodado em cima das bandas; VASP só PROCAR colinear (não colinear e
+  `LORBIT=11` com fase ignorados); no máximo 3 orbitais ao mesmo tempo; sem projeção por átomo individual (só
+  por elemento), sem PROCAR de spin ↑/↓ testado.
+- **Fônons:** sem leitura direta do `dynmat`/`.dyn` do ph.x nem do `phonopy.yaml` completo; sem modos (autovetores)
+  animados; DOS de fônons só do matdyn.x; propriedades termodinâmicas (F, S, C_v) não calculadas.
+- **Ópticas:** média xx/yy/zz como isotrópica; sem efeitos excitônicos (limitação do epsilon.x, avisada); VASP
+  pega o primeiro bloco `dielectricfunction` (density-density); sem ε de BSE/GW.
+- **Superfície de Fermi:** só `.bxsf`; grade com no máximo ~24 pontos por lado (decimada); triângulos que cruzam a
+  borda da zona são dobrados pelo centro (bordas um pouco serrilhadas); sem cor por velocidade de Fermi nem
+  por caráter orbital; spin ↑/↓ (dois arquivos do fs.x) não testado.
+- **Visualizador 3D:** só a célula do arquivo (sem supercélula, poliedros de coordenação, densidade de carga
+  .cube, momentos magnéticos como setas); raios covalentes fixos definem ligações.
+- **Momentos magnéticos:** QE só colinear (não colinear / SOC: vetores não lidos); OUTCAR pega a última tabela.
+- **Slurm:** o servidor não envia nem acompanha o job (só gera `job.sh`); PBS/SGE/LSF não suportados.
+- **Massa efetiva:** só sem spin e com gap; massa só ao longo do caminho (não o tensor completo).
+- **Antiferromagnetismo no gerador de inputs:** o parser de CIF guarda só o elemento, não o rótulo do sítio.
+- **Simetria:** tolerância rígida (0,01 Å) — células levemente distorcidas ficam numa rede de simetria menor
+  que a do pymatgen (intencional, mas pode confundir).
+
+## Dados e medidas
+
+- Leitores que faltam: Bruker .raw/.brml, VAMAS (XPS), .spc/.wdf/OPUS, HDF5/NeXus, microscopia, FITS e outros da
+  tabela do ROADMAP (seção 7).
+- Ajuste não linear: sem vínculos (parâmetro fixo ou limitado), sem soma de vários picos de uma vez, sem
+  subtração de fundo (Shirley/Tougaard para XPS).
+- Dados não se ligam ainda a amostras, reservas ou entradas do caderno pela interface; sem gráfico dentro do caderno.
+
+## Geral / infraestrutura
+
+- Módulos novos não foram reverificados no **PostgreSQL** (só SQLite nos testes).
+- `/opt/qe/qe-7.2/bin/pw.x` na máquina do usuário depende de links do MKL criados à mão (precisa de sudo).
+- App desktop (Tauri), Google Drive/OneDrive, OAuth da Microsoft para e-mail, federação de seminários e
+  inventário: ainda não começados (ver CLAUDE.md e ROADMAP).

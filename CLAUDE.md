@@ -17,6 +17,13 @@ experimental e computacional. O `ROADMAP.md` tem a lista de módulos. Este arqui
   - **teóricos e computacionais**: horas de cluster, licenças de software, DFT, Monte Carlo.
 - Ele testa em paralelo no próprio terminal (veja "Demo" abaixo).
 
+## Limitações: anote sempre
+
+Pedido dele (08/12/2026): toda limitação, simplificação ou coisa não testada com dado real vai para
+`docs/limitacoes.md`, na hora em que aparecer, para revisitar depois. Ele prefere **seguir em frente** com o
+roadmap e só voltar a uma limitação antes se ela atrapalhar o que vem a seguir. O Monte Carlo deve crescer para
+atender cientistas de várias áreas (quântica, estado sólido, materiais, química), não só o Ising/Heisenberg básico.
+
 ## Comandos
 
 ```bash
