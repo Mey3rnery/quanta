@@ -1,10 +1,11 @@
 import csv
 import io
 import re
+import sys
 import zipfile
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
@@ -19,7 +20,7 @@ from ..inventory.models import Item
 from ..labs.api import is_lab_staff, lab_role
 from ..labs.models import Lab, LabMembership
 from ..notebook import storage
-from . import analysis, electronic, fermi, nlfit
+from . import analysis, electronic, fermi, images, nlfit
 from .models import Dataset
 from .readers import MAX_POINTS, formats, parse, parse_all
 from .vendors import ANODE_WL
@@ -458,6 +459,27 @@ def effective_mass(did: int, user: User = Depends(current_user), db: Session = D
     x = d.columns[0]["values"]
     bands = [c["values"] for c in d.columns[1:1 + int(m.get("bands", 0)) * int(m.get("spins", 1))]]
     return electronic.effective_masses(x, bands, m.get("kpath_labels", []), m["vbm_eV"], m["cbm_eV"])
+
+
+@router.get("/{did}/image")
+def image_pixels(did: int, frame: int = 0, max_side: int = Query(1024, ge=16, le=4096), user: User = Depends(current_user),
+                 db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+    """Pixels of an image dataset, block-averaged to max_side: float32 little-endian, row-major (size in headers)."""
+    d = _get(db, did, user)
+    if d.kind != "image":
+        raise HTTPException(422, "só para imagens")
+    raw = storage.path_for(settings.attachments_dir, d.sha256).read_bytes()
+    img = images.open_image(raw, d.filename) or (images.read_fits_image(raw, d.filename) if raw[:9] == b"SIMPLE  =" else None)
+    if img is None:
+        raise HTTPException(422, "não consegui abrir a imagem de novo")
+    if not 0 <= frame < img.frames:
+        raise HTTPException(422, f"quadro {frame} fora da pilha (0–{img.frames - 1})")
+    w, h, px = images.downsample(img, frame, max_side)
+    if sys.byteorder != "little":
+        px.byteswap()
+    return Response(px.tobytes(), media_type="application/octet-stream",
+                    headers={"X-Width": str(w), "X-Height": str(h), "X-Scale": str(img.width / w),
+                             "Access-Control-Expose-Headers": "X-Width, X-Height, X-Scale"})
 
 
 @router.get("/{did}/fermi-surface")

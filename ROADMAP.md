@@ -159,7 +159,9 @@ Legenda: ✅ pronto · 🔜 próximo · ⬜ planejado
   Galactic/Thermo .spc (IR, Raman, NIR, UV-Vis, massa); Renishaw .wdf (Raman, média de mapas); Bruker OPUS (FTIR);
   FITS (tabelas e espectros 1D). Eixo x invertido sozinho para energia de ligação e número de onda; Scherrer
   usa o comprimento de onda do arquivo
-- ⬜ Imagens (microscopia .dm3/.dm4/.tif/.emd, AFM, FITS 2D, mapas Raman) com visualizador próprio
+- ✅ Imagens: TIFF (ImageJ, FEI/Thermo, Zeiss, DM; LZW/Deflate/PackBits; pilhas), Gatan DM3/DM4, FITS 2D, com
+  visualizador (mapas de cor, contraste automático, barra de escala, valor sob o cursor, perfil de linha, quadros)
+- ⬜ Mais imagens: .emd (Velox), .ser/.emi, Nanonis .sxm, Gwyddion/AFM, mapas Raman; FFT e medidas na imagem
 - ⬜ Próximos leitores: Bruker .brml e .raw v1/v2/v4, HDF5/NeXus, BioLogic .mpr, Horiba/Jobin Yvon, OMNIC .spa
 - ⬜ Ligar dados a amostras, reservas e entradas do caderno pela interface; gráficos dentro do caderno
 

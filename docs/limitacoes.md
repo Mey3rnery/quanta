@@ -55,8 +55,21 @@ química, estatística). Falta:
 ## Dados e medidas
 
 - Leitores que faltam: Bruker .brml (sem arquivo de exemplo) e .raw v1/v2/v4 (só a v3 "RAW1.01" é lida),
-  HDF5/NeXus, microscopia e os outros da tabela do ROADMAP (seção 7).
-- **Imagens não são mostradas** (FITS 2D, mapas Raman do .wdf, microscopia): o modelo de dados é de colunas.
+  HDF5/NeXus e os outros da tabela do ROADMAP (seção 7).
+- **Imagens (TIFF, DM3/DM4, FITS 2D):**
+  - Não lidos: TIFF com JPEG (ex.: Olympus SIS do exemplo), BigTIFF, 1/4/12 bits, paleta de cores; DM com imagem
+    complexa (FFT) ou RGB; .emd (Velox, é HDF5), .ser/.emi (TIA), Nanonis .sxm, Gwyddion .gwy, Bruker/Park AFM,
+    mapas Raman do .wdf.
+  - Cor (RGB) vira luminância: o visualizador mostra em tons/mapas de cor, não as cores originais.
+  - Tamanho do pixel: ImageJ, FEI/Thermo ([Scan] PixelWidth), Zeiss (tag 34118), DM e TIFF salvo pelo DM. O
+    Zeiss AxioVision (óptico) do exemplo não traz escala que eu saiba ler; Olympus SIS tem código, não testado.
+  - Os exemplos FEI da RosettaSciIO têm a imagem zerada (só a barra de dados): a leitura da escala foi conferida
+    (512 px × 3,3724 µm = 1,73 mm, igual ao HFW impresso na barra), mas não uma imagem de MEV real com conteúdo.
+  - Pixels são relidos do original a cada visualização (Python puro): imagens muito grandes (>16 Mpx) ficam
+    lentas; limite de 64 Mpx por quadro.
+  - Falta: FFT/difratograma e medida de distâncias interplanares, calibração manual da escala (quando o arquivo não
+    tem), medir distância/ângulo/área, histograma interativo, filtros (mediana, fundo), anotações, contagem de
+    partículas, ver duas imagens lado a lado, exportar PNG com barra de escala, STM/AFM com nivelamento de plano.
 - **XPS:** energia de ligação = hν − KE conferida em Kratos (VAMAS) e SPECS com picos conhecidos; outros fabricantes
   (Thermo, PHI) não conferidos. VAMAS com lista de inclusão de parâmetros ou eixo irregular não é lido. Falta o
   essencial da análise de XPS: fundo Shirley/Tougaard, ajuste de vários picos com vínculos (dubletos, razão de
@@ -66,8 +79,9 @@ química, estatística). Falta:
 - **WDF:** mapas e linhas viram média + até 8 espectros; posições (ORGN/WMAP), imagem branca e mapas não lidos.
 - **OPUS:** só o espectro principal (absorbância/transmitância, ou canal único); interferograma e fase ignorados;
   testado com arquivos reais do spectrochempy mas o teste automático usa arquivo sintético (licença dos exemplos).
-- **FITS:** tabelas só com colunas numéricas escalares; espectro 1D só com WCS linear (CRVAL/CDELT); imagens e
-  cubos não mostrados; arquivos comprimidos (.fz) não lidos.
+- **FITS:** tabelas só com colunas numéricas escalares; espectro 1D só com WCS linear (CRVAL/CDELT); imagens
+  e cubos aparecem como imagem/pilha, mas sem coordenadas do céu (só arcsec/pixel); arquivos comprimidos (.fz) não
+  lidos.
 - Ajuste não linear: sem vínculos (parâmetro fixo ou limitado), sem soma de vários picos de uma vez, sem
   subtração de fundo (Shirley/Tougaard para XPS).
 - Dados não se ligam ainda a amostras, reservas ou entradas do caderno pela interface; sem gráfico dentro do caderno.

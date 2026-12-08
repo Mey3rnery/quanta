@@ -114,15 +114,9 @@ def test_bruker_opus_absorbance():
     assert p.meta["scans"] == 64
 
 
-def test_fits_table_and_image_message():
+def test_fits_table():
     t = parse((TP / "table.fits").read_bytes(), "table.fits")
     assert t.reader == "fits" and t.columns[0].name == "V_mag" and t.columns[0].values == [11.1, 12.3, 15.2]
-    msg = None
-    try:
-        parse((TP / "test0.fits").read_bytes(), "test0.fits")
-    except ValueError as e:
-        msg = str(e)
-    assert msg and "imagem" in msg
 
 
 def test_fits_1d_spectrum():

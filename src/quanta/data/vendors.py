@@ -667,8 +667,9 @@ def read_fits(raw: bytes, name: str):
                 return _fits_spectrum(raw, cards, axes, data, meta_all)
             images.append((cards, axes, data))
     if images:
-        raise ValueError(f"FITS com imagem ({'×'.join(map(str, images[0][1]))} pixels): a visualização de imagens "
-                         "ainda não existe; o arquivo fica guardado para baixar")
+        from . import images as img
+
+        return img.parsed(img.read_fits_image(raw, name))
     raise ValueError("FITS sem tabela nem espectro legível")
 
 

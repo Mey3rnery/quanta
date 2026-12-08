@@ -26,7 +26,7 @@ class Column:
 @dataclass
 class Parsed:
     reader: str  # e.g. "xrdml"
-    kind: str  # xrd | magnetometry | transport | spectrum | dft | bands | dos | relax | phonons | phonon_dos | optics | fermi_surface | table
+    kind: str  # xrd | magnetometry | transport | spectrum | dft | bands | dos | relax | phonons | phonon_dos | optics | fermi_surface | image | table
     columns: list[Column]
     meta: dict = field(default_factory=dict)
     x: int = 0  # default x column
@@ -557,6 +557,17 @@ read_opus = _vendor("read_opus")
 read_fits = _vendor("read_fits")
 
 
+def read_image(raw: bytes, name: str) -> Parsed:
+    from . import images
+
+    if not name.lower().endswith((".tif", ".tiff", ".dm3", ".dm4")):
+        raise NotMine
+    im = images.open_image(raw, name)
+    if im is None:
+        raise NotMine
+    return images.parsed(im)
+
+
 def read_matdyn_freq(raw: bytes, name: str) -> Parsed:
     from .electronic import read_matdyn_freq as f
 
@@ -594,7 +605,8 @@ READERS = [
     (read_spc, (".spc",), "Galactic/Thermo GRAMS .spc (IR, Raman, NIR, UV-Vis, massa)"),
     (read_wdf, (".wdf",), "Renishaw WiRE .wdf (Raman)"),
     (read_opus, (".0", ".1", ".2", ".3", ".4", ".5", ".6", ".7", ".8", ".9"), "Bruker OPUS (FTIR): absorbância, transmitância ou canal único"),
-    (read_fits, (".fits", ".fit", ".fts"), "FITS (tabelas e espectros 1D)"),
+    (read_image, (".tif", ".tiff", ".dm3", ".dm4"), "Imagens: TIFF (ImageJ, FEI/Thermo, Zeiss, DM), Gatan DM3/DM4"),
+    (read_fits, (".fits", ".fit", ".fts"), "FITS (imagens, tabelas e espectros 1D)"),
     (read_quantum_design, (".dat",), "Quantum Design MPMS/PPMS/SQUID (.dat)"),
     (read_jcamp, (".jdx", ".dx", ".jcamp"), "JCAMP-DX (IR, Raman, UV-Vis, RMN)"),
     (read_qe_bands, (".out", ".log", ".txt"), "Quantum ESPRESSO pw.x bands/nscf (estrutura de bandas)"),

@@ -30,6 +30,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useEffect, useRef, useState } from 'react'
 import { FERMI_COLORS, FermiViewer, type FermiData } from '../../components/Viewer3D'
+import ImageView, { type ImageMeta } from '../../components/ImageView'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, qs } from '../../api'
@@ -45,7 +46,7 @@ interface Dataset {
   filename: string
   size: number
   reader: string
-  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'phonons' | 'phonon_dos' | 'optics' | 'fermi_surface' | 'table'
+  kind: 'xrd' | 'magnetometry' | 'transport' | 'spectrum' | 'dft' | 'bands' | 'dos' | 'relax' | 'phonons' | 'phonon_dos' | 'optics' | 'fermi_surface' | 'image' | 'table'
   lab_id: number | null
   lab_code: string | null
   owner: { id: number; name: string } | null
@@ -59,7 +60,7 @@ interface Dataset {
   can_edit: boolean
   data?: (number | null)[][]
 }
-const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', phonons: 'lime', phonon_dos: 'green', optics: 'red', fermi_surface: 'blue', table: 'gray' }
+const KIND_COLOR = { xrd: 'violet', magnetometry: 'indigo', transport: 'teal', spectrum: 'pink', dft: 'orange', bands: 'grape', dos: 'yellow', relax: 'cyan', phonons: 'lime', phonon_dos: 'green', optics: 'red', fermi_surface: 'blue', image: 'dark', table: 'gray' }
 const label = (c?: Col) => (c ? (c.unit ? `${c.name} (${c.unit})` : c.name) : '')
 
 // ================================================================ list + upload
@@ -256,6 +257,8 @@ export function DatasetPage() {
       {Array.isArray(d.meta.site_moments) && <SiteMoments sites={d.meta.site_moments as unknown as SiteMoment[]} />}
       {d.error ? (
         <Alert color="gray">{t('data.unreadable')}</Alert>
+      ) : d.kind === 'image' ? (
+        <ImageView id={d.id} meta={d.meta as unknown as ImageMeta} />
       ) : d.kind === 'fermi_surface' ? (
         <FermiView d={d} />
       ) : d.kind === 'phonons' && d.data ? (
