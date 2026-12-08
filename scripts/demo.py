@@ -38,12 +38,22 @@ PW = "demo1234"
 TZ = ZoneInfo("America/Sao_Paulo")
 
 
-def start(name: str, url: str, port: int) -> subprocess.Popen:
+def lan_ip() -> str:
+    """This PC's address on the local network (no packet is actually sent)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
+def start(name: str, url: str, port: int, host: str = "127.0.0.1") -> subprocess.Popen:
     env = {**os.environ, "QUANTA_PUBLIC_URL": url}
     env.pop("QUANTA_DATABASE_URL", None)
     log = open(DATA / f"{name}.log", "a")
     return subprocess.Popen(
-        [sys.executable, "-m", "quanta.cli", "--data-dir", str(DATA / name), "serve", "--port", str(port)],
+        [sys.executable, "-m", "quanta.cli", "--data-dir", str(DATA / name), "serve", "--host", host, "--port", str(port)],
         env=env, stdout=log, stderr=log,
     )
 
@@ -461,6 +471,7 @@ def main() -> None:
     ap.add_argument("--keep", action="store_true", help="keep data from the previous demo")
     ap.add_argument("--dir", help="where to keep demo data (default: ./demo-data)")
     ap.add_argument("--ports", default=f"{PORT_A},{PORT_B}", help="ports for servers A and B")
+    ap.add_argument("--lan", action="store_true", help="let phones/PCs on the same network open server A")
     args = ap.parse_args()
     global DATA, A, B
     if args.dir:
@@ -481,12 +492,18 @@ def main() -> None:
     if fresh and DATA.exists():
         shutil.rmtree(DATA)
     DATA.mkdir(exist_ok=True)
-    procs = [start("server-a", A, pa), start("server-b", B, pb)]
+    lan = f"http://{lan_ip()}:{pa}" if args.lan else None
+    procs = [start("server-a", lan or A, pa, "0.0.0.0" if args.lan else "127.0.0.1"), start("server-b", B, pb)]
     try:
         wait(A)
         wait(B)
         if fresh:
             seed()
+        if lan:
+            print(f"""
+  📱 No celular (mesma rede Wi-Fi), abra:  {lan}
+     Microfone (mensagens de voz) e câmera (ler QR) exigem HTTPS: pelo
+     endereço da rede eles ficam bloqueados pelo navegador; o resto funciona.""")
         print(f"""
   Demo do Quanta rodando: dois laboratórios em dois servidores diferentes.
 
