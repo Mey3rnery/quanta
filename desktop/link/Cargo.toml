@@ -2,7 +2,7 @@
 name = "quanta-link"
 version = "0.1.0"
 edition = "2021"
-license = "AGPL-3.0-or-later"
+license = "AGPL-3.0-only"
 description = "Connects a device to the lab's Quanta hub, encrypted, on the same network or away from it"
 
 [dependencies]

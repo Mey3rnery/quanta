@@ -1,0 +1,16 @@
+name: "Idea · Ideia"
+description: "Something your lab needs · Algo que falta no seu laboratório"
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: "What do you need to do? · O que você precisa fazer?"
+      description: "Tell us about the task in the lab, and how you do it today. · Conte a tarefa no laboratório e como você faz hoje."
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: "How could Quanta help? · Como o Quanta poderia ajudar?" }
+  - type: input
+    id: area
+    attributes: { label: "Your field · Sua área", placeholder: "Chemistry, experimental physics, DFT… · Química, física experimental, DFT…" }

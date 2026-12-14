@@ -1,0 +1,22 @@
+# The tests, on every change of the public repository (there they cost nothing; the private one runs them on the owner's computer).
+name: Tests
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: 'tests-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  tests:
+    if: github.repository == 'Mey3rnery/quanta' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: pipx install uv
+      - run: uv run pytest -q
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: frontend

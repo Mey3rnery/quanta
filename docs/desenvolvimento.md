@@ -1,5 +1,7 @@
 # Quanta para quem programa
 
+[English](development.md) · [Como contribuir](../CONTRIBUTING.md)
+
 Caderno de laboratório eletrônico (ELN) **e** gestor de laboratório para grupos de
 **física experimental e computacional**. Veja também a [apresentação](../README.pt-BR.md).
 
@@ -122,7 +124,7 @@ Na nuvem, coloque atrás de um proxy HTTPS (Caddy, Nginx, Traefik) e use
 antes de expor o servidor:
 
 ```bash
-docker compose exec app quanta create-user pedro --role admin --name "Pedro"
+docker compose exec app quanta create-user ana --role admin --name "Ana"
 ```
 
 ## Conectar laboratórios em servidores diferentes

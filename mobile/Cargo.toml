@@ -2,7 +2,7 @@
 name = "quanta-mobile"
 version = "0.1.0"
 edition = "2021"
-license = "AGPL-3.0-or-later"
+license = "AGPL-3.0-only"
 description = "The phone app's side of the hub link: Java asks, quanta-link does"
 
 [lib]

@@ -7,6 +7,8 @@
 **The lab notebook and lab manager for physics, chemistry and materials groups.**<br>
 Write, draw, measure, book, calculate and buy, all in one place. On your own computers.
 
+[![Tests](https://github.com/Mey3rnery/quanta/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Mey3rnery/quanta/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/Mey3rnery/quanta?color=3b5bdb)](https://github.com/Mey3rnery/quanta/releases/latest)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-5f3dc4)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-3b5bdb)
 ![Linux](https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-3b5bdb)
@@ -119,11 +121,15 @@ All of them are in **[Releases](../../releases/latest)**. Start with the compute
 - Away from the hub only the notebook works; chat, bookings and stock wait for it.
 - Keep backups. Quanta makes one a day by itself, on the same computer: copy it somewhere else from time to time.
 
-Found a problem or have an idea? [Open an issue](../../issues).
+Found a problem or have an idea? [Tell us](../../issues/new/choose).
 
 ## For developers
 
-Python (FastAPI, SQLAlchemy), React with TypeScript, Tauri and a little Rust. See [docs/desenvolvimento.md](docs/desenvolvimento.md) (in Portuguese) and the [commands](docs/install.md#commands).
+Python (FastAPI, SQLAlchemy), React with TypeScript, Tauri and a little Rust. See the [developer guide](docs/development.md) and [how to contribute](CONTRIBUTING.md).
+
+## Cite
+
+If Quanta helped your research, use **Cite this repository**, on the right side of this page.
 
 ## License
 

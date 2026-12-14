@@ -7,6 +7,8 @@
 **O caderno e o gestor de laboratório para grupos de física, química e materiais.**<br>
 Escreva, desenhe, meça, reserve, calcule e compre, tudo num lugar só. Nos seus computadores.
 
+[![Tests](https://github.com/Mey3rnery/quanta/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Mey3rnery/quanta/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/Mey3rnery/quanta?color=3b5bdb)](https://github.com/Mey3rnery/quanta/releases/latest)
 [![License: AGPL v3](https://img.shields.io/badge/licença-AGPL--3.0-5f3dc4)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-3b5bdb)
 ![Linux](https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-3b5bdb)
@@ -119,11 +121,15 @@ Todos estão em **[Releases](../../releases/latest)**. Comece pelo app de comput
 - Longe do hub só o caderno funciona; conversas, reservas e estoque esperam por ele.
 - Guarde cópias de segurança. O Quanta faz uma por dia, no mesmo computador: copie para outro lugar de vez em quando.
 
-Achou um problema ou tem uma ideia? [Abra uma issue](../../issues).
+Achou um problema ou tem uma ideia? [Conte para a gente](../../issues/new/choose).
 
 ## Para quem programa
 
-Python (FastAPI, SQLAlchemy), React com TypeScript, Tauri e um pouco de Rust. Veja [docs/desenvolvimento.md](docs/desenvolvimento.md) e os [comandos](docs/instalar.md#comandos).
+Python (FastAPI, SQLAlchemy), React com TypeScript, Tauri e um pouco de Rust. Veja o [guia para quem programa](docs/desenvolvimento.md) e [como contribuir](CONTRIBUTING.md).
+
+## Citar
+
+Se o Quanta ajudou na sua pesquisa, use **Cite this repository**, no lado direito da página do projeto.
 
 ## Licença
 

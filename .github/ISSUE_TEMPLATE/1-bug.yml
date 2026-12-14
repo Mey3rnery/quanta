@@ -1,0 +1,31 @@
+name: "Problem · Problema"
+description: "Something doesn't work · Algo não funciona"
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened? · O que aconteceu?"
+      description: "What you did, what you expected and what appeared. Pictures help; hide private data. · O que você fez, o que esperava e o que apareceu. Prints ajudam; esconda dados privados."
+    validations: { required: true }
+  - type: dropdown
+    id: system
+    attributes:
+      label: "Where? · Onde?"
+      multiple: true
+      options: ["Windows", "Linux", "Android", "Browser · Navegador", "Server (Docker) · Servidor (Docker)"]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: "Quanta version · Versão do Quanta", placeholder: "1.0.0" }
+    validations: { required: true }
+  - type: dropdown
+    id: often
+    attributes:
+      label: "How often? · Com que frequência?"
+      options: ["Always · Sempre", "Sometimes · Às vezes", "Only once · Só uma vez"]
+  - type: textarea
+    id: more
+    attributes:
+      label: "Anything else? · Algo mais?"
+      description: "Tablet and pen model, Linux distribution, the instrument or program that made the file… · Modelo do tablet e da caneta, distribuição Linux, equipamento ou programa que gerou o arquivo…"

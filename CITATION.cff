@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If Quanta helped your research, please cite it."
+title: "Quanta: lab notebook and lab manager"
+type: software
+authors:
+  - name: "Mey3rnery"
+version: "1.0.0"
+date-released: "2026-12-14"
+license: AGPL-3.0-only
+repository-code: "https://github.com/Mey3rnery/quanta"
+keywords: [electronic lab notebook, LIMS, physics, chemistry, materials science, density functional theory]
