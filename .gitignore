@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+node_modules/
+# local notebook data (never commit lab data by accident)
+quanta-data/
+*.sqlite3
+src/quanta/static/dist/
+.env
+demo-data/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/link/target/
+desktop/work/
+desktop/dist/
+mobile/target/
+mobile/work/
+mobile/dist/
+*.p12
+*.jks

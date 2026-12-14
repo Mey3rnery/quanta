@@ -1,0 +1,60 @@
+.ink-block, .ink-pages { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ink-block { width: 100%; }
+.ink-tools { display: flex; align-items: center; padding: 3px 6px; border: 1px solid var(--mantine-color-default-border); border-radius: 12px; background: var(--mantine-color-body); box-shadow: var(--mantine-shadow-xs); }
+.ink-block .ink-tools { position: sticky; top: 50px; z-index: 3; width: fit-content; max-width: 100%; margin: 0 auto 6px; }
+.ink-bar { width: 1px; height: 22px; margin: 0 4px; background: var(--mantine-color-default-border); }
+.ink-color { width: 22px; height: 22px; margin: 4px 3px; border-radius: 50%; border: 1px solid #0002; }
+.ink-color[data-on] { outline: 2px solid var(--mantine-primary-color-filled); outline-offset: 2px; }
+/* paper stays white in the dark theme: the ink colors were chosen on it */
+.ink-frame { position: relative; }
+.ink-sheet { position: relative; width: 100%; isolation: isolate; overflow: hidden; border: 1px solid var(--mantine-color-default-border); border-radius: 8px; background: #fff; }
+.ink-sheet[data-tool] { cursor: crosshair; }
+.ink-sheet > canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.ink-wet { position: absolute; left: 0; width: 100%; pointer-events: none; }
+.ink-wet canvas { position: absolute; }
+
+.ink-picked { position: absolute; z-index: 2; border: 1.5px dashed var(--mantine-color-indigo-5); border-radius: 4px; pointer-events: none; }
+.ink-picked-bar { position: absolute; bottom: calc(100% + 6px); display: flex; align-items: center; gap: 2px; padding: 2px 4px; white-space: nowrap; pointer-events: auto; border: 1px solid var(--mantine-color-default-border); border-radius: 10px; background: var(--mantine-color-body); box-shadow: var(--mantine-shadow-sm); }
+.ink-picked-bar[data-below] { bottom: auto; top: calc(100% + 6px); }
+
+/* the notebook takes the whole window below the bar, and only the sheets scroll */
+.nb-main:has(.ink-book) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+.nb-main:has(.ink-book) .nb-bar { flex-shrink: 0; backdrop-filter: none; background: var(--mantine-color-body); }
+.ink-book { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--nb-side); }
+.ink-dock { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 6px; }
+.ink-zoom { padding: 0 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ink-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: 30vh; }
+.ink-pages { --zoom: 1; width: calc(min(100% - 20px, 900px) * var(--zoom)); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.ink-pages[data-edit] { touch-action: none; }
+.ink-leaf { position: relative; width: 100%; aspect-ratio: 800 / 1131; flex-shrink: 0; scroll-margin-top: 12px; background: #fff; border-radius: 4px; box-shadow: 0 1px 5px #0003; }
+.ink-leaf .ink-sheet { height: 100%; border: 0; border-radius: 4px; }
+.ink-over { position: absolute; inset: 0; margin: auto; }
+.ink-foot { position: absolute; right: 14px; bottom: 8px; font-size: 12px; color: #868e96; pointer-events: none; }
+.ink-more { position: absolute; top: 6px; right: 6px; z-index: 1; }
+.ink-chip { position: absolute; z-index: 1; display: flex; align-items: center; gap: 2px; max-width: 60%; padding: 2px 4px; border-radius: 8px; background: #fffffff0; color: #1c2a6b; box-shadow: 0 0 0 1px #4c6ef540; touch-action: none; }
+.ink-chip button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: #868e96; cursor: pointer; }
+.ink-mark { position: absolute; z-index: 1; margin: -8px; padding: 8px; box-sizing: content-box; border-radius: 8px; background: #ffd43b55; pointer-events: none; animation: ink-mark 4s forwards; }
+@keyframes ink-mark { 60% { opacity: 1; } to { opacity: 0; } }
+.ink-hit { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: 6px; font-size: 14px; }
+.ink-hit:hover { background: var(--mantine-color-default-hover); }
+.ink-hit span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ink-hit small { color: var(--mantine-color-dimmed); }
+
+@media print {
+  .ink-sheet { break-inside: avoid; border: 0; }
+  .ink-book, .ink-scroll { display: block; overflow: visible; background: none; padding: 0; }
+  .ink-pages { width: 100%; display: block; }
+  .ink-leaf { box-shadow: none; break-inside: avoid; break-after: page; }
+}
+
+/* a small head: the sheets are what matters */
+.ink-scroll .nb-icon { padding-top: 14px; }
+.ink-scroll .nb-icon[data-over] { padding-top: 0; }
+.ink-scroll .nb-emoji { font-size: 40px; }
+.ink-scroll .nb-cover { height: 120px; }
+
+.nb-annotate { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; font-size: 12px; color: var(--mantine-primary-color-filled); }
+.nb-annotate:hover { background: var(--mantine-primary-color-light); }
+/* Android turns pen writing over a text field into typed text, and then keeps the pen for itself for a while: the next strokes
+   never reach the sheet. Around a writing book the fields don't take the pen (a tap still opens the keyboard). */
+body:has(.ink-book) .nb-title-input textarea, body:has(.ink-book) .mantine-TagsInput-inputField { touch-action: none; }

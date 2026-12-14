@@ -1,0 +1,90 @@
+<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>quanta</title>
+<style>
+:root{color-scheme:light dark;font:16px system-ui,sans-serif;--a:#4c6ef5;--line:light-dark(#dee2e6,#424242);--soft:light-dark(#f1f3f5,#2e2e2e);--dim:light-dark(#868e96,#909296)}
+*{box-sizing:border-box}body{min-height:100vh;margin:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:24px;background:light-dark(#fff,#242424)}
+h1{font-family:monospace;color:var(--a);margin:0 0 4px;font-size:2rem}p{margin:0;text-align:center;max-width:460px;line-height:1.5}.dim{color:var(--dim);font-size:.9rem}
+button,input{font:inherit}button{cursor:pointer;border:1px solid var(--line);background:none;border-radius:10px;color:inherit}
+.big{width:min(460px,90vw);text-align:left;padding:18px 20px;display:block;margin-top:10px}.big:hover,.hub:hover{border-color:var(--a)}.big b{display:block;font-size:1.05rem;margin-bottom:3px}
+.main{background:var(--a);color:#fff;border-color:var(--a);padding:10px 22px;font-weight:600}.main:disabled{opacity:.45;cursor:default}.link{border:0;color:var(--a);padding:8px}
+form{width:min(460px,90vw);display:grid;gap:12px}label{font-weight:600;font-size:.92rem}input{width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;letter-spacing:.04em}
+.hub{display:flex;width:100%;align-items:center;gap:10px;padding:12px 14px;margin-top:6px}.hub[aria-pressed=true]{border-color:var(--a);background:color-mix(in srgb,var(--a) 10%,transparent)}.hub i{width:9px;height:9px;border-radius:50%;background:#12b886}
+.err{color:light-dark(#c92a2a,#ff8787);font-size:.92rem;text-align:left}.row{display:flex;justify-content:space-between;align-items:center}
+.scan{width:100%;border-radius:14px;background:#000;max-height:60vh;object-fit:cover}.qr{width:100%;padding:14px}
+.spin{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--a);border-radius:50%;animation:s 1s linear infinite;margin:8px}@keyframes s{to{transform:rotate(1turn)}}
+</style><body><h1>quanta</h1><div id="at" style="display:contents"></div>
+<script>
+const pt={opening:'Abrindo o seu caderno…',looking:'Procurando o hub {lab}…',lookingHelp:'Confira se o computador do hub está ligado. Esta janela entra sozinha assim que ele aparecer.',without:'Escrever sem o hub',
+ refused:'O hub {lab} não reconhece mais este aparelho.',refusedHelp:'Ele foi removido da lista de aparelhos. Peça um código novo para entrar de novo.',
+ failed:'O servidor não abriu.',failedHelp:'O motivo está no arquivo servidor.log, na pasta de dados do Quanta.',
+ who:'Como você vai usar o Quanta neste computador?',here:'Começar neste computador',hereHelp:'Um caderno só seu, ou o primeiro computador de um laboratório novo. Os outros podem entrar nele depois.',
+ join:'Entrar num laboratório que já usa o Quanta',joinHelp:'Você vai precisar de um código, que aparece no computador do laboratório.',
+ hubs:'Laboratórios encontrados na sua rede',none:'Procurando na rede…',noneHelp:'Está em outro lugar, ou nada aparece? Cole abaixo o link do convite, que começa com “quanta:”.',
+ code:'Código ou link do convite',codeHelp:'No computador do laboratório: Aparelhos › Conectar um aparelho.',scan:'Ler o QR code',scanning:'Aponte para o QR code na tela do computador.',noCam:'Não consegui abrir a câmera. Digite o código.',notOurs:'Este QR code não é um convite do Quanta.',invited:'Convite lido. Toque em Entrar.',enter:'Entrar',entering:'Entrando…',back:'Voltar',change:'Entrar em outro laboratório',
+ off:'O servidor {url} está desligado.',offHelp:'Ligue-o e deixe esta janela aberta: ela entra sozinha.'}
+const en={opening:'Opening your notebook…',looking:'Looking for the hub {lab}…',lookingHelp:'Check that the hub computer is on. This window enters by itself as soon as it shows up.',without:'Write without the hub',
+ refused:'The hub {lab} no longer knows this device.',refusedHelp:'It was removed from the list of devices. Ask for a new code to enter again.',
+ failed:'The server did not start.',failedHelp:'The reason is in the file servidor.log, in Quanta’s data folder.',
+ who:'How will you use Quanta on this computer?',here:'Start on this computer',hereHelp:'A notebook of your own, or the first computer of a new lab. Others can connect to it later.',
+ join:'Join a lab that already uses Quanta',joinHelp:'You will need a code, shown on the lab’s computer.',
+ hubs:'Labs found on your network',none:'Looking on the network…',noneHelp:'Somewhere else, or nothing shows up? Paste the invitation link below; it starts with “quanta:”.',
+ code:'Invitation code or link',codeHelp:'On the lab’s computer: Devices › Connect a device.',scan:'Scan the QR code',scanning:'Point at the QR code on the computer’s screen.',noCam:'Couldn’t open the camera. Type the code.',notOurs:'This QR code is not a Quanta invitation.',invited:'Invitation read. Tap Enter.',enter:'Enter',entering:'Entering…',back:'Back',change:'Join another lab',
+ off:'The server {url} is off.',offHelp:'Turn it on and leave this window open: it enters by itself.'}
+const pick=navigator.language.startsWith('pt'),T=pick?pt:en,at=document.getElementById('at');document.documentElement.lang=pick?'pt-BR':'en'
+// on the phone (mobile/) the app answers these addresses itself
+const phone='QuantaPhone' in window,call=phone?async(c,a)=>{const j=await(await fetch('/pedido/'+c+'?'+new URLSearchParams({...a,hub:a?.hub??'',token:'%TOKEN%'}))).json();if(j.error)throw j.error;return j.ok}:(c,a)=>window.__TAURI__.core.invoke(c,a)
+// text always goes in as text: the hub's name comes from the network
+const el=(tag,o={},...kids)=>{const e=Object.assign(document.createElement(tag),o);e.append(...kids);return e}
+const say=(k,v={})=>T[k].replace(/\{(\w+)\}/g,(_,n)=>v[n]??'')
+let shown='',joining=false,hub=null,busy=false,last={},stopped=false
+const wait=(k,v,spin=true)=>at.replaceChildren(...(spin?[el('div',{className:'spin'})]:[]),el('p',{textContent:say(k,v)}),...(T[k+'Help']?[el('p',{className:'dim',textContent:say(k+'Help')})]:[]))
+const change=()=>el('button',{className:'link',textContent:T.change,onclick:()=>{location.href='quanta-app:trocar'}})
+let invite=''
+async function scan(){
+ const video=el('video',{className:'scan',muted:true,playsInline:true}),msg=el('p',{className:'dim',textContent:T.scanning}),end=t=>{done=true;stream?.getTracks().forEach(x=>x.stop());busy=false;invite=t||'';form()}
+ let stream,done=false;busy=true
+ at.replaceChildren(video,msg,el('button',{className:'link',textContent:T.back,onclick:()=>end()}))
+ try{
+  if(!window.jsQR)await new Promise((ok,no)=>document.head.append(el('script',{src:'/jsqr.js',onload:ok,onerror:no})))
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});if(done)return stream.getTracks().forEach(x=>x.stop())
+  video.srcObject=stream;await video.play()
+  const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true})
+  while(!done){
+   const k=Math.min(1,900/Math.max(video.videoWidth,1));c.width=video.videoWidth*k;c.height=video.videoHeight*k
+   if(c.width&&c.height){g.drawImage(video,0,0,c.width,c.height);const r=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height)
+    if(r&&r.data){if(r.data.startsWith('quanta:'))return end(r.data);msg.textContent=T.notOurs}}
+   await new Promise(r=>setTimeout(r,120))}
+ }catch{if(!done){end();document.getElementById('err').textContent=T.noCam}}}
+function choose(){
+ if(phone){joining=true;return form()}
+ at.replaceChildren(el('p',{textContent:T.who}),
+  el('button',{className:'big',onclick:()=>{call('here');shown=''}},el('b',{textContent:T.here}),el('span',{className:'dim',textContent:T.hereHelp})),
+  el('button',{className:'big',onclick:()=>{joining=true;form()}},el('b',{textContent:T.join}),el('span',{className:'dim',textContent:T.joinHelp})),
+  ...(last.back?[el('button',{className:'link',textContent:T.back,onclick:()=>{call('back');shown=''}})]:[]))}
+function form(){
+ const list=el('div',{id:'hubs'}),input=el('input',{id:'code',placeholder:'ABCD-EFGH',autocomplete:'off',spellcheck:false,oninput:ready}),err=el('p',{className:'err',id:'err'}),ok=el('button',{className:'main',id:'ok',textContent:T.enter})
+ const f=el('form',{onsubmit:async e=>{e.preventDefault();busy=true;ready();ok.textContent=T.entering;err.textContent='';err.className='err'
+   try{await call('enter',{hub,text:input.value});joining=false}catch(x){err.textContent=String(x)}busy=false;ok.textContent=T.enter;ready()}},
+  ...(phone?[el('button',{type:'button',className:'main qr',textContent:T.scan,onclick:scan})]:[]),el('label',{textContent:T.hubs}),list,el('label',{htmlFor:'code',textContent:T.code}),input,el('p',{className:'dim',style:'text-align:left',textContent:T.codeHelp}),err,
+  el('div',{className:'row'},phone&&!last.back?el('span'):el('button',{type:'button',className:'link',textContent:T.back,onclick:()=>{joining=false;if(phone){call('back');shown=''}else choose()}}),ok))
+ at.replaceChildren(f);list.dataset.k='';if(invite){input.value=invite;err.className='dim';err.style.textAlign='left';err.textContent=T.invited;invite=''}hubs();ready();if(!phone)input.focus()}
+function ready(){const i=document.getElementById('code'),b=document.getElementById('ok');if(b)b.disabled=busy||!(i.value.trim().startsWith('quanta:')||hub&&i.value.replace(/[^a-z0-9]/gi,'').length===8)}
+function hubs(){
+ const list=document.getElementById('hubs');if(!list||busy)return
+ const all=last.hubs||[];if(hub&&!all.some(h=>h.id===hub))hub=null;if(all.length===1)hub=all[0].id
+ const k=JSON.stringify([all,hub]);if(list.dataset.k===k)return;list.dataset.k=k
+ list.replaceChildren(...(all.length?all.map(h=>el('button',{type:'button',className:'hub',ariaPressed:String(h.id===hub),onclick:()=>{hub=h.id;hubs();ready()}},el('i'),el('span',{textContent:h.name}))):[el('p',{className:'dim',style:'text-align:left',textContent:T.none+' '+T.noneHelp})]));ready()}
+const off=u=>{stopped=true;wait('off',{url:u})}
+async function tick(){
+ if(stopped)return
+ try{last=await call('how')}catch{return}
+ if(last.url){stopped=true;location.replace(last.url);return}
+ if(last.invite){invite=last.invite;joining=true;shown=''}
+ const k=last.view+last.lab
+ if(last.view==='choose'&&joining)hubs()
+ if(k===shown||busy)return;shown=k
+ if(last.view==='choose')joining?form():choose()
+ else{wait(last.view==='connected'?'opening':last.view,{lab:last.lab},!['refused','failed'].includes(last.view));
+  if(last.view==='looking'&&last.lab)at.append(el('button',{className:'main',textContent:T.without,onclick:()=>{stopped=true;location.href='http://localhost:8642/notebook?app=device'}})) // the copies on this device (frontend/src/offline/)
+  if(!['opening','connected'].includes(last.view))at.append(change())}}
+wait('opening');if((phone||window.__TAURI__)&&!location.pathname.includes('caneta')){tick();setInterval(tick,600)}
+</script></body></html>

@@ -1,0 +1,129 @@
+# The desktop installers. Run by hand (Actions > Instaladores > Run workflow); the files stay in the run for 30 days.
+# Built on an old Ubuntu on purpose: a program made there opens on newer systems, not the other way round.
+name: Instaladores
+# A tag such as v1.0.0 also leaves them in a DRAFT release: nobody sees it until it is published by hand, with the Android file (mobile/build.py) added.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      sistema: { description: Para qual sistema, type: choice, options: [todos, linux, windows], default: todos }
+permissions:
+  contents: read
+jobs:
+  linux:
+    if: inputs.sistema != 'windows'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: pipx install uv
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev squashfs-tools xvfb dbus-x11 imagemagick
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/src-tauri/target
+          key: cargo-22.04-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: uv run --no-project --python 3.13 desktop/build.py --deb
+      - name: Abre o .AppImage e o .deb instalado
+        run: |
+          sudo apt-get install -y ./desktop/dist/*.deb
+          mkdir telas
+          try() {
+            name=$1; shift
+            HOME=$PWD/casa-$name; export HOME
+            # an empty notebook skips the first question (this computer or the lab's hub), which nobody is here to answer
+            mkdir -p $HOME/.local/share/io.github.mey3rnery.quanta; touch $HOME/.local/share/io.github.mey3rnery.quanta/quanta.sqlite3
+            xvfb-run -a -s '-screen 0 1280x860x24' dbus-run-session sh -c '"$@" & app=$!; for i in $(seq 60); do curl -sf localhost:8642/api/health && break; sleep 1; done; sleep 10; import -window root telas/'$name'.png; kill $app; sleep 4' sh "$@"
+            cat $HOME/.local/share/io.github.mey3rnery.quanta/servidor.log
+            grep -q 'GET /api/auth/status HTTP/1.1" 200' $HOME/.local/share/io.github.mey3rnery.quanta/servidor.log
+          }
+          try appimage ./desktop/dist/*.AppImage --appimage-extract-and-run
+          try deb quanta-desktop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: telas, path: telas, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: quanta-linux, path: desktop/dist, retention-days: 30, compression-level: 0 }
+  windows:
+    if: inputs.sistema != 'linux'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: pipx install uv
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/src-tauri/target
+          key: cargo-windows-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: uv run --no-project --python 3.13 desktop/build.py
+        env: { PYTHONUTF8: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: quanta-windows, path: desktop/dist, retention-days: 30, compression-level: 0 }
+      - name: Instala, abre, fecha e confere
+        shell: pwsh
+        run: |
+          $data = "$env:APPDATA\io.github.mey3rnery.quanta"
+          mkdir telas, $data | Out-Null
+          # an empty notebook skips the first question (this computer or the lab's hub), which nobody is here to answer
+          New-Item "$data\quanta.sqlite3" | Out-Null
+          Start-Process (Get-ChildItem desktop\dist\*.exe).FullName -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Quanta\quanta-desktop.exe"
+          $app = Start-Process $exe -PassThru
+          $ok = $false
+          foreach ($i in 1..90) { try { Invoke-RestMethod http://localhost:8642/api/health; $ok = $true; break } catch { Start-Sleep 1 } }
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size)
+          $img.Save("$PWD\telas\windows.png")
+          Get-Content "$data\servidor.log"
+          if (-not $ok) { throw 'o servidor não abriu' }
+          if (-not (Select-String -Quiet 'GET /api/auth/status HTTP/1.1" 200' "$data\servidor.log")) { throw 'a janela não abriu o Quanta' }
+          # even killed, the app takes its server along
+          Stop-Process $app.Id -Force
+          Start-Sleep 6
+          if (Get-Process python -ErrorAction SilentlyContinue | Where-Object Path -like "$env:LOCALAPPDATA\Quanta\*") { throw 'o servidor ficou ligado' }
+          Get-Content "$data\servidor.log" -Tail 3
+      - name: O print da loja
+        run: uv run --no-project --python 3.13 --with websockets --with pillow desktop/prova_loja.py "$env:LOCALAPPDATA\Quanta\quanta-desktop.exe" telas
+        env: { PYTHONUTF8: 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: telas-windows, path: telas, if-no-files-found: ignore }
+  windows-testes:
+    if: inputs.sistema != 'linux'
+    continue-on-error: true
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx install uv
+      - run: uv run pytest -q --ignore tests/test_mail.py
+        env: { PYTHONUTF8: 1 }
+      - run: cargo test
+        working-directory: desktop/link
+  rascunho:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: quanta-*, path: files, merge-multiple: true }
+      - run: cd files && sha256sum * > SHA256SUMS.txt && gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Quanta ${GITHUB_REF_NAME#v}" --generate-notes *
+        env: { GH_TOKEN: '${{ github.token }}' }

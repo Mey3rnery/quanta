@@ -1,0 +1,21 @@
+{
+  "name": "Quanta — caderno e gestão de laboratório",
+  "short_name": "Quanta",
+  "description": "Caderno de laboratório eletrônico e gestor de laboratório",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#4c6ef5",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Caderno", "url": "/notebook" },
+    { "name": "Agendamentos", "url": "/bookings" },
+    { "name": "Inventário", "url": "/inventory" }
+  ]
+}

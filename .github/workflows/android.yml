@@ -1,0 +1,46 @@
+# The Android app on a virtual phone: built, installed, and it has to ring while closed. Run by hand (Actions > Android > Run workflow).
+# The .apk made here is signed with a key that only exists during the run: the one for people comes from mobile/build.py on the owner's computer.
+name: Android
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: pipx install uv
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            mobile/target
+            desktop/link/target
+          key: cargo-android-${{ hashFiles('mobile/Cargo.lock', 'desktop/link/Cargo.lock') }}
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: frontend
+      - run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          rustup target add aarch64-linux-android x86_64-linux-android
+          mkdir -p ~/Android
+          JAVA_HOME=$JAVA_HOME_17_X64 python3 mobile/build.py --emulator
+      - run: sudo apt-get install -y libudev-dev && cargo build --release
+        working-directory: desktop/link
+      - run: uv sync --frozen
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: uv run --with websockets python mobile/prova.py telas-android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: telas-android, path: telas-android, if-no-files-found: ignore }

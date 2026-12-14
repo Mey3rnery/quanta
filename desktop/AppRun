@@ -1,0 +1,20 @@
+#!/bin/sh
+# Starts Quanta from inside the .AppImage. The only thing it needs from the system is WebKitGTK 4.1.
+here="$(dirname "$(readlink -f "$0")")"
+if [ -x /sbin/ldconfig ] && ! /sbin/ldconfig -p | grep -q 'libwebkit2gtk-4\.1\.so\.0'; then
+  text="Falta um componente do sistema para o Quanta abrir: o WebKitGTK 4.1.
+
+Para instalar, abra um terminal e use o comando do seu sistema:
+
+Ubuntu, Debian, Mint:  sudo apt install libwebkit2gtk-4.1-0
+Fedora:  sudo dnf install webkit2gtk4.1
+Arch, Manjaro:  sudo pacman -S webkit2gtk-4.1"
+  echo "$text" >&2
+  if command -v zenity >/dev/null; then zenity --error --title=Quanta --no-markup --width=520 --text="$text"
+  elif command -v kdialog >/dev/null; then kdialog --title Quanta --error "$text"
+  elif command -v xmessage >/dev/null; then xmessage "$text"
+  elif command -v notify-send >/dev/null; then notify-send Quanta "$text"; fi
+  exit 1
+fi
+export APPDIR="$here"
+exec "$here/usr/bin/quanta-desktop" "$@"
