@@ -108,7 +108,7 @@ No app de Android dá para escrever até longe do computador do laboratório: el
 | **Windows** 10/11 | `Quanta-…-setup.exe` | [Como instalar](docs/instalar.md#windows) |
 | **Linux** | `Quanta-…-x86_64.AppImage`, `.deb` ou `.rpm` | [Como instalar](docs/instalar.md#linux) |
 | **Android** 10+ | `Quanta-….apk` | [Como instalar](docs/instalar.md#android) |
-| **Servidor** (opcional) | Docker | [How to install](docs/instalar.md#servidor-com-docker) |
+| **Servidor** (opcional) | Docker | [Como instalar](docs/instalar.md#servidor-com-docker) |
 
 Todos estão em **[Releases](../../releases/latest)**. Comece pelo app de computador: ele funciona sozinho e depois pode virar o hub do laboratório.
 
