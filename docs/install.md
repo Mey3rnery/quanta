@@ -29,9 +29,9 @@ It uses the system's WebKitGTK 4.1. If it is missing, Quanta shows the command t
 
 | | |
 |---|---|
-| Ubuntu / Debian | `sudo apt install libwebkit2gtk-4.1-0 gstreamer1.0-plugins-good` |
-| Fedora | `sudo dnf install webkit2gtk4.1 gstreamer1-plugins-good` |
-| Arch | `sudo pacman -S webkit2gtk-4.1 gst-plugins-good` |
+| Ubuntu / Debian | `sudo apt install libwebkit2gtk-4.1-0 gstreamer1.0-plugins-good ocl-icd-libopencl1` |
+| Fedora | `sudo dnf install webkit2gtk4.1 gstreamer1-plugins-good ocl-icd` |
+| Arch | `sudo pacman -S webkit2gtk-4.1 gst-plugins-good ocl-icd` |
 
 **Ubuntu / Debian** and **Fedora** can use the packages instead, which bring what is needed:
 

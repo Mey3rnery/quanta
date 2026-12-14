@@ -2033,6 +2033,7 @@ const ptBR = {
       q_normal: "Normal",
       q_precise: "Alta",
       runHere: "Rodar aqui",
+      raspaOpencl: "Para rodar aqui falta o OpenCL, uma peça do sistema. No Windows, atualize o programa da placa de vídeo (NVIDIA, AMD ou Intel). No Linux, instale ocl-icd-libopencl1 (Ubuntu, Debian) ou ocl-icd (Fedora, Arch). Depois abra o Quanta de novo.",
       raspaMissing: "O RASPA3 (raspalib) não está instalado neste servidor: baixe os arquivos e rode com pip install raspalib.",
       raspaHelp: "Uma simulação por pressão. Rodando aqui, a isoterma aparece sozinha em Dados e medidas. No cluster, envie a pasta output (ou um .zip dela) que a isoterma sai pronta.",
       material: "Material e simulação",

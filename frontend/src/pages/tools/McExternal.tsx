@@ -9,7 +9,7 @@ import { api } from '../../api'
 
 // Monte Carlo with specialised programs (RASPA3, VAMPIRE): generate the input, run here or on the cluster, read the result.
 
-export interface McStatus { raspa: boolean; vampire: boolean; gases: Record<string, string> }
+export interface McStatus { raspa: boolean; raspa_problem?: string; vampire: boolean; gases: Record<string, string> }
 interface Job { id: string; kind: string; title: string; status: 'running' | 'done' | 'error' | 'cancelled'; error: string; datasets: number[]; done: number; total: number; elapsed: number; log: string }
 
 export const useMcStatus = () => useQuery({ queryKey: ['mc-status'], queryFn: () => api<McStatus>('/tools/mc/status') })
@@ -154,7 +154,7 @@ export function RaspaPanel() {
                 onClick={() => download('/tools/mc/raspa/zip', body, `raspa_${gas}_${temperature}K.zip`)}>{t('tools.downloadZip')}</Button>
               <Button leftSection={<IconPlayerPlay size={16} />} disabled={!plan || !status.data?.raspa} loading={busy} onClick={() => run(body)}>{t('tools.mcx.runHere')}</Button>
             </Group>
-            <Text size="xs" c="dimmed">{status.data?.raspa === false ? t('tools.mcx.raspaMissing') : t('tools.mcx.raspaHelp')}</Text>
+            <Text size="xs" c="dimmed">{status.data?.raspa === false ? t(status.data.raspa_problem === 'opencl' ? 'tools.mcx.raspaOpencl' : 'tools.mcx.raspaMissing') : t('tools.mcx.raspaHelp')}</Text>
           </Stack>
         </Paper>
       </SimpleGrid>

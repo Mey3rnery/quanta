@@ -12,6 +12,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONUNBUFFERED=1 \
     QUANTA_DATA_DIR=/data
 WORKDIR /app
+# RASPA3 (Monte Carlo) does not load without the OpenCL loader, even to run on the processor
+RUN apt-get update && apt-get install -y --no-install-recommends ocl-icd-libopencl1 && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --extra postgres --no-install-project

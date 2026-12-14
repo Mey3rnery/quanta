@@ -129,8 +129,8 @@ def appimage(version: str) -> Path:
 def packages():
     """.deb and .rpm, which ask the system for WebKitGTK by themselves."""
     conf = {"bundle": {"active": True, "targets": ["deb", "rpm"], "resources": {str(SERVER): "server"}, "category": "Education",
-                       "shortDescription": "Caderno e gestor de laboratório", "license": "AGPL-3.0-or-later",
-                       "linux": {"deb": {"depends": ["gstreamer1.0-plugins-good"]}, "rpm": {"depends": ["gstreamer1-plugins-good"]}}}}  # sound: see engine.rs
+                       "shortDescription": "Caderno e gestor de laboratório", "license": "AGPL-3.0-only",
+                       "linux": {"deb": {"depends": ["gstreamer1.0-plugins-good", "ocl-icd-libopencl1 | libopencl1"]}, "rpm": {"depends": ["gstreamer1-plugins-good", "libOpenCL.so.1()(64bit)"]}}}}  # sound: see engine.rs; OpenCL: RASPA3
     (WORK / "bundle.json").write_text(json.dumps(conf))
     run("npx", "--yes", "@tauri-apps/cli@2", "build", "--config", WORK / "bundle.json", cwd=HERE / "src-tauri")
     for p in (HERE / "src-tauri/target/release/bundle").glob("*/*.[dr][ep][bm]"):
@@ -140,7 +140,7 @@ def packages():
 def windows_installer():
     """Asks nothing but the language, installs for this person only (no administrator) and brings WebView2 when it is missing."""
     conf = {"bundle": {"active": True, "targets": ["nsis"], "resources": {str(SERVER): "server"}, "icon": ["icons/icon.ico"], "category": "Education",
-                       "publisher": "Quanta", "shortDescription": "Caderno e gestor de laboratório", "license": "AGPL-3.0-or-later",
+                       "publisher": "Quanta", "shortDescription": "Caderno e gestor de laboratório", "license": "AGPL-3.0-only",
                        "windows": {"webviewInstallMode": {"type": "downloadBootstrapper", "silent": True},
                                    "nsis": {"installMode": "currentUser", "languages": ["PortugueseBR", "English"], "installerIcon": "icons/icon.ico"}}}}
     (WORK / "bundle.json").write_text(json.dumps(conf), encoding="utf-8")

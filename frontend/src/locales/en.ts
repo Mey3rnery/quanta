@@ -2035,6 +2035,7 @@ const en: Messages = {
       q_normal: "Normal",
       q_precise: "High",
       runHere: "Run here",
+      raspaOpencl: "To run here, OpenCL is missing from the system. On Windows, update the graphics card driver (NVIDIA, AMD or Intel). On Linux, install ocl-icd-libopencl1 (Ubuntu, Debian) or ocl-icd (Fedora, Arch). Then open Quanta again.",
       raspaMissing: "RASPA3 (raspalib) is not installed on this server: download the files and run them with pip install raspalib.",
       raspaHelp: "One simulation per pressure. Run here, the isotherm appears by itself in Data. From a cluster, upload the output folder (or a .zip of it) and the isotherm comes out ready.",
       material: "Material and simulation",

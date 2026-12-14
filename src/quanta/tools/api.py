@@ -314,7 +314,7 @@ def _zip(folder: str, files: dict[str, str], readme: str) -> Response:
 @router.get("/mc/status")
 def mc_status():
     """Which programs can run on this server."""
-    return {"raspa": jobs.raspa_available(), "vampire": jobs.vampire_executable() is not None,
+    return {"raspa": not (problem := jobs.raspa_problem()), "raspa_problem": problem, "vampire": jobs.vampire_executable() is not None,
             "gases": {k: v["label"] for k, v in montecarlo.GASES.items()}}
 
 
@@ -368,8 +368,8 @@ def _jobs_root(request: Request):
 
 @router.post("/mc/raspa/run", status_code=201)
 def raspa_run(data: RaspaIn, request: Request, user: User = Depends(current_user)):
-    if not jobs.raspa_available():
-        raise HTTPException(503, "o RASPA3 (raspalib) não está instalado neste servidor")
+    if problem := jobs.raspa_problem():
+        raise HTTPException(503, "falta o OpenCL neste computador, e o RASPA3 precisa dele" if problem == "opencl" else "o RASPA3 (raspalib) não está instalado neste servidor")
     plan, files = _raspa(data)
 
     def collect(folder):

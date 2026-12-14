@@ -13,6 +13,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Callable
 
@@ -54,12 +55,14 @@ def vampire_executable() -> str | None:
     return os.environ.get("QUANTA_VAMPIRE") or shutil.which("vampire-serial") or shutil.which("vampire")
 
 
-def raspa_available() -> bool:
+def raspa_problem() -> str:
+    """Empty when RASPA3 can run here; "missing" without raspalib; "opencl" when it is here but the system lacks the OpenCL loader, which it
+    needs even to run on the processor (it usually comes with the programs of the graphics card)."""
     try:
         import raspalib  # noqa: F401
-    except ImportError:
-        return False
-    return True
+    except ImportError as e:
+        return "opencl" if "opencl" in str(e).lower() or (os.name == "nt" and find_spec("raspalib")) else "missing"
+    return ""
 
 
 def running(user_id: int | None = None) -> list[Job]:

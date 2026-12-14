@@ -29,9 +29,9 @@ Ele usa o WebKitGTK 4.1 do sistema. Se faltar, o Quanta mostra o comando para in
 
 | | |
 |---|---|
-| Ubuntu / Debian | `sudo apt install libwebkit2gtk-4.1-0 gstreamer1.0-plugins-good` |
-| Fedora | `sudo dnf install webkit2gtk4.1 gstreamer1-plugins-good` |
-| Arch | `sudo pacman -S webkit2gtk-4.1 gst-plugins-good` |
+| Ubuntu / Debian | `sudo apt install libwebkit2gtk-4.1-0 gstreamer1.0-plugins-good ocl-icd-libopencl1` |
+| Fedora | `sudo dnf install webkit2gtk4.1 gstreamer1-plugins-good ocl-icd` |
+| Arch | `sudo pacman -S webkit2gtk-4.1 gst-plugins-good ocl-icd` |
 
 No **Ubuntu / Debian** e no **Fedora** também há pacotes, que já trazem o que precisa:
 

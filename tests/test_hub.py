@@ -114,6 +114,9 @@ def test_database_is_kept_before_an_update(tmp_path):
     engine.dispose()
     create_app(settings)
     kept = tmp_path / "backups" / "antes-de-atualizar-f8c0e2a4b6d7.sqlite3"
-    assert sqlite3.connect(kept).execute("select version_num from alembic_version").fetchone() == ("f8c0e2a4b6d7",)
+    db = sqlite3.connect(kept)
+    version = db.execute("select version_num from alembic_version").fetchone()
+    db.close()  # left open, its -wal and -shm files would count below
+    assert version == ("f8c0e2a4b6d7",)
     create_app(settings)
     assert len(list((tmp_path / "backups").iterdir())) == 1

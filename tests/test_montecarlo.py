@@ -95,3 +95,17 @@ def test_vampire_runs_here_with_installed_program(app, admin, monkeypatch, tmp_p
 def test_no_vampire_means_503(app, admin, monkeypatch):
     monkeypatch.setattr(jobs, "vampire_executable", lambda: None)
     assert admin.post("/api/tools/mc/vampire/run", json={}).status_code == 503
+
+
+def test_raspa_says_when_opencl_is_missing(admin, monkeypatch):
+    class NoOpenCL:
+        def find_spec(self, name, path=None, target=None):
+            if name == "raspalib":
+                raise ImportError("libOpenCL.so.1: cannot open shared object file: No such file or directory")
+
+    monkeypatch.delitem(sys.modules, "raspalib", raising=False)
+    monkeypatch.setattr(sys, "meta_path", [NoOpenCL(), *sys.meta_path])
+    status = admin.get("/api/tools/mc/status").json()
+    assert status["raspa"] is False and status["raspa_problem"] == "opencl"
+    r = admin.post("/api/tools/mc/raspa/run", json={"text": MFI, "filename": "MFI_SI.cif", "gas": "methane", "temperature": 300, "pressures": [1]})
+    assert r.status_code == 503 and "OpenCL" in r.json()["detail"]
