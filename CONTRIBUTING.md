@@ -28,7 +28,7 @@ What we keep to:
 - **Compatible licenses.** New libraries must be compatible with the AGPL-3.0 and work on Windows, Linux and macOS.
 - A fix comes with a test that fails without it.
 
-Versions are prepared in a separate working copy and arrive here together, so an accepted change may come in with the next version instead of through the merge button.
+Every pull request is read and tested before it is accepted. When it is, it goes in under your name, and you appear among the project's contributors.
 
 By contributing, you agree that your work is released under the [AGPL-3.0](LICENSE).
 
@@ -37,4 +37,4 @@ By contributing, you agree that your work is released under the [AGPL-3.0](LICEN
 Obrigado por ajudar! Não precisa programar: contar o que deu errado, ou o que falta no seu laboratório, já ajuda muito.
 
 - **Problemas e ideias:** [abra uma issue](https://github.com/Mey3rnery/quanta/issues/new/choose) e escolha um formulário. Pode ser em português. Não envie dados reais de pesquisa, senhas nem códigos de conexão. Para falhas de segurança, siga o [SECURITY.md](SECURITY.md).
-- **Código:** antes de uma mudança grande, abra uma issue para combinarmos. O [guia para quem programa](docs/desenvolvimento.md) mostra como rodar e testar. As regras são as da lista acima, e as mudanças aceitas podem entrar junto com a versão seguinte.
+- **Código:** antes de uma mudança grande, abra uma issue para combinarmos. O [guia para quem programa](docs/desenvolvimento.md) mostra como rodar e testar. As regras são as da lista acima. Toda mudança é lida e testada antes de entrar; quando entra, vai com o seu nome, e você aparece entre os contribuidores do projeto.

@@ -3,7 +3,9 @@ message: "If Quanta helped your research, please cite it."
 title: "Quanta: lab notebook and lab manager"
 type: software
 authors:
-  - name: "Mey3rnery"
+  - family-names: "Vicente"
+    given-names: "Pedro Henrique de Jesus"
+    alias: "Mey3rnery"
 version: "1.0.0"
 date-released: "2026-12-14"
 license: AGPL-3.0-only

@@ -121,7 +121,7 @@ All of them are in **[Releases](../../releases/latest)**. Start with the compute
 - Away from the hub only the notebook works; chat, bookings and stock wait for it.
 - Keep backups. Quanta makes one a day by itself, on the same computer: copy it somewhere else from time to time.
 
-Found a problem or have an idea? [Tell us](../../issues/new/choose).
+Found a problem or have an idea? [Tell us](../../issues/new/choose). Want to help build it? [Everyone is welcome](CONTRIBUTING.md).
 
 ## For developers
 

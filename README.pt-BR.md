@@ -121,7 +121,7 @@ Todos estão em **[Releases](../../releases/latest)**. Comece pelo app de comput
 - Longe do hub só o caderno funciona; conversas, reservas e estoque esperam por ele.
 - Guarde cópias de segurança. O Quanta faz uma por dia, no mesmo computador: copie para outro lugar de vez em quando.
 
-Achou um problema ou tem uma ideia? [Conte para a gente](../../issues/new/choose).
+Achou um problema ou tem uma ideia? [Conte para a gente](../../issues/new/choose). Quer ajudar a construir? [Toda ajuda é bem-vinda](CONTRIBUTING.md).
 
 ## Para quem programa
 
