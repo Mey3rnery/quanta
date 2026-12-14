@@ -1,6 +1,7 @@
 """Database engine, declarative base and migrations (SQLite or PostgreSQL)."""
 
-from datetime import UTC, datetime
+import threading
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import DateTime, create_engine, event
@@ -11,8 +12,20 @@ from sqlalchemy.types import TypeDecorator
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
+_last = datetime.min.replace(tzinfo=UTC)
+_clock = threading.Lock()
+
+
 def utcnow() -> datetime:
-    return datetime.now(UTC)
+    """Never the same instant twice: the Windows clock can move in steps of some 15 ms, and what is done within one step would lose its
+    order (or, in the trash, be taken for one thing). A clock that was set back is followed."""
+    global _last
+    with _clock:
+        now = datetime.now(UTC)
+        if timedelta(0) <= _last - now < timedelta(seconds=1):
+            now = _last + timedelta(microseconds=1)
+        _last = now
+        return now
 
 
 class UTCDateTime(TypeDecorator):
