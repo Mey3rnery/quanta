@@ -14,7 +14,7 @@ Escreva, desenhe, meça, reserve, calcule e compre, tudo num lugar só. Nos seus
 ![Linux](https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-3b5bdb)
 ![Android](https://img.shields.io/badge/Android-10%2B-3b5bdb)
 
-**[⬇️ Baixar](../../releases/latest)** · **[Como instalar](docs/instalar.md)** · **[English](README.md)**
+**[⬇️ Baixar](../../releases/latest)** · **[Site](https://mey3rnery.github.io/quanta/pt/)** · **[Como instalar](docs/instalar.md)** · **[English](README.md)**
 
 <img src="docs/images/pt/cover.webp" alt="O Quanta no computador, no tablet e no celular">
 

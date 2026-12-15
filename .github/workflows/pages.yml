@@ -1,0 +1,35 @@
+# The website (GitHub Pages), built by site/build.py. Runs only in the public repository: on changes to the site or the pictures,
+# and on every published release (so the download buttons point to the new files).
+name: Site
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/images/**', 'frontend/public/**', '.github/workflows/pages.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  build:
+    if: github.repository == 'Mey3rnery/quanta'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: pip install pillow  # only for the PNG preview of links
+      - run: python site/build.py _site
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.deployment.outputs.page_url }}' }
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

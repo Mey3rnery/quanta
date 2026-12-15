@@ -14,7 +14,7 @@ Write, draw, measure, book, calculate and buy, all in one place. On your own com
 ![Linux](https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-3b5bdb)
 ![Android](https://img.shields.io/badge/Android-10%2B-3b5bdb)
 
-**[⬇️ Download](../../releases/latest)** · **[Install guide](docs/install.md)** · **[Português](README.pt-BR.md)**
+**[⬇️ Download](../../releases/latest)** · **[Website](https://mey3rnery.github.io/quanta/)** · **[Install guide](docs/install.md)** · **[Português](README.pt-BR.md)**
 
 <img src="docs/images/en/cover.webp" alt="Quanta on a computer, a tablet and a phone">
 
